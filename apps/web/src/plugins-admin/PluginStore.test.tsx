@@ -147,6 +147,31 @@ describe('instalar de arquivo', () => {
       ]),
     );
   });
+
+  it.each([
+    ['habilita', json({ message: 'Plugin habilitado.' }), 'Plugin habilitado.'],
+    ['falha ao habilitar', json({ message: 'O plugin não subiu.' }, 422), 'O plugin não subiu.'],
+  ])('com a opção marcada, instala e %s, voltando à lista', async (_, response, message) => {
+    const fetchMock = mockApi((url) => {
+      if (url === '/api/plugins/contacts/enable') return response.clone();
+      return undefined;
+    });
+    // O GET da lista e o POST de instalação usam a mesma URL.
+    fetchMock.mockImplementationOnce(() => Promise.resolve(json({ plugin: { id: 'contacts' } })));
+    const user = userEvent.setup();
+    renderApp('/plugins/upload');
+    await user.upload(screen.getByLabelText('Pacote (.p365)'), new File(['abc'], 'a.p365'));
+    await user.upload(screen.getByLabelText('Assinatura (.sig)'), new File(['xy'], 'a.p365.sig'));
+    await user.click(screen.getByRole('checkbox', { name: /Habilitar após instalar/ }));
+    await user.click(screen.getByRole('button', { name: 'Instalar' }));
+    await user.click(screen.getByRole('button', { name: 'Aceito o risco, instalar' }));
+    expect(await screen.findByText(/^Nenhum plugin instalado\./)).toBeTruthy();
+    expect(screen.getByText(message)).toBeTruthy();
+    expect(writes(fetchMock).map(([url]) => url)).toEqual([
+      '/api/plugins',
+      '/api/plugins/contacts/enable',
+    ]);
+  });
 });
 
 describe('chaves confiáveis', () => {

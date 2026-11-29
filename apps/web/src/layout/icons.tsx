@@ -2,9 +2,10 @@ import type { ReactNode } from 'react';
 import type { NavIcon } from './nav';
 
 const PATHS: Record<
-  NavIcon | 'menu' | 'sun-mode' | 'moon' | 'logout' | 'close' | 'warning',
+  NavIcon | 'menu' | 'sun-mode' | 'moon' | 'logout' | 'close' | 'warning' | 'chevron',
   ReactNode
 > = {
+  chevron: <path d="m6 9 6 6 6-6" />,
   'calendar-check': (
     <>
       <path d="M8 2v4M16 2v4" />
