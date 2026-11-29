@@ -111,6 +111,15 @@ describe('menu por papel', () => {
     expect(nav.textContent).not.toContain('Férias coletivas');
   });
 
+  it('nome do app no menu leva para a home', async () => {
+    mockApi(user('member'));
+    renderAt('/profile');
+    const brand = await screen.findByRole('link', { name: 'Plantão365' });
+    expect(brand.getAttribute('href')).toBe('/home');
+    await userEvent.setup().click(brand);
+    expect(await screen.findByRole('heading', { name: 'Plantão' })).toBeTruthy();
+  });
+
   it('perfil abre pela foto do usuário, não por item do menu', async () => {
     mockApi(user('member'));
     renderAt('/my-schedule');

@@ -64,6 +64,7 @@ export function App() {
       <Route element={<RequireAuth />}>
         <Route element={<Layout />}>
           <Route index element={<HomeRedirect />} />
+          <Route path="home" element={<HomeRedirect />} />
           <Route path="schedule" element={<TeamSchedulePage />} />
           {/* Telas dos plugins: o papel de cada rota é checado em PluginRoutes. */}
           <Route path="ext/:pluginId/*" element={<PluginRoutes />} />
