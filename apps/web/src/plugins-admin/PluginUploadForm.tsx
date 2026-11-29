@@ -21,6 +21,7 @@ export function PluginUploadForm() {
   const navigate = useNavigate();
   const [archive, setArchive] = useState<File | null>(null);
   const [signature, setSignature] = useState<File | null>(null);
+  const [enable, setEnable] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -37,10 +38,14 @@ export function PluginUploadForm() {
     if (!archive || !signature) return;
     setBusy(true);
     try {
-      await api.post('/api/plugins', {
+      const installed = await api.post<{ plugin: { id: string } }>('/api/plugins', {
         archive: await toBase64(archive),
         signature: await toBase64(signature),
       });
+      // Se só a habilitação falhar, o plugin já está instalado: volta à lista, que mostra a situação.
+      if (enable) {
+        await api.post(`/api/plugins/${installed.plugin.id}/enable`).catch(() => undefined);
+      }
       back();
     } catch {
       // erro exibido pelo toast do interceptor
@@ -84,6 +89,19 @@ export function PluginUploadForm() {
           </p>
           {picker('Pacote (.p365)', '.p365', setArchive)}
           {picker('Assinatura (.sig)', '.sig', setSignature)}
+          <label className="ui-field ui-field--wide">
+            <span>
+              <input
+                type="checkbox"
+                checked={enable}
+                onChange={(e) => setEnable(e.target.checked)}
+              />{' '}
+              Habilitar após instalar
+            </span>
+            <span className="muted block">
+              Desmarcado, um plugin novo fica só instalado; um já habilitado continua habilitado.
+            </span>
+          </label>
           {error && (
             <p className="alert" role="alert">
               {error}
