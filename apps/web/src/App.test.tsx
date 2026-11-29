@@ -111,6 +111,24 @@ describe('menu por papel', () => {
     expect(nav.textContent).not.toContain('Férias coletivas');
   });
 
+  it('recolhe a seção, lembra a escolha e expande de novo', async () => {
+    const events = userEvent.setup();
+    const section = () => screen.findByRole('button', { name: 'Gestão' });
+    mockApi(user('manager'));
+    const { unmount } = renderAt('/profile');
+    await events.click(await section());
+    expect((await section()).getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('link', { name: 'Membros' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Saldo' })).toBeTruthy();
+
+    unmount();
+    renderAt('/profile');
+    expect((await section()).getAttribute('aria-expanded')).toBe('false');
+    await events.click(await section());
+    expect(screen.getByRole('link', { name: 'Membros' })).toBeTruthy();
+    localStorage.clear();
+  });
+
   it('perfil abre pela foto do usuário, não por item do menu', async () => {
     mockApi(user('member'));
     renderAt('/my-schedule');

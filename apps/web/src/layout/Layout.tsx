@@ -12,6 +12,32 @@ import { PluginProvider, usePlugins } from '../plugins/PluginContext';
 
 const GROUP_ORDER: NavGroup[] = ['schedule', 'admin', 'settings'];
 
+const COLLAPSED_KEY = 'plantao365-nav-collapsed';
+
+/** Seções recolhidas do menu, lembradas neste navegador. */
+function useCollapsedGroups() {
+  const [collapsed, setCollapsed] = useState<string[]>(() => {
+    try {
+      const saved: unknown = JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? '[]');
+      return Array.isArray(saved) ? saved : [];
+    } catch {
+      return [];
+    }
+  });
+  const toggle = (group: NavGroup) => {
+    const next = collapsed.includes(group)
+      ? collapsed.filter((g) => g !== group)
+      : [...collapsed, group];
+    setCollapsed(next);
+    try {
+      localStorage.setItem(COLLAPSED_KEY, JSON.stringify(next));
+    } catch {
+      // Sem armazenamento (modo privado): vale só nesta sessão.
+    }
+  };
+  return [collapsed, toggle] as const;
+}
+
 function ThemeToggle() {
   const [theme, setCurrent] = useState<Theme>(effectiveTheme);
   const next: Theme = theme === 'dark' ? 'light' : 'dark';
@@ -84,6 +110,7 @@ function LayoutShell() {
   const { plugins } = usePlugins();
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
+  const [collapsed, toggleGroup] = useCollapsedGroups();
 
   // Esc fecha o drawer no mobile.
   useEffect(() => {
@@ -124,16 +151,29 @@ function LayoutShell() {
               <Icon name="close" />
             </button>
           </div>
-          <nav aria-label="Principal" className="sidebar-nav" onClick={() => setOpen(false)}>
+          <nav
+            aria-label="Principal"
+            className="sidebar-nav"
+            // Só navegar fecha o drawer no mobile; recolher seção mantém aberto.
+            onClick={(e) => (e.target as Element).closest('a') && setOpen(false)}
+          >
             {GROUP_ORDER.map((group) => {
               const groupItems = items.filter((item) => item.group === group);
               if (groupItems.length === 0) return null;
+              const expanded = !collapsed.includes(group);
               return (
                 <div key={group} className="nav-group">
-                  <p className="nav-group-label" aria-hidden="true">
+                  <button
+                    type="button"
+                    className="nav-group-toggle"
+                    aria-expanded={expanded}
+                    aria-controls={`nav-${group}`}
+                    onClick={() => toggleGroup(group)}
+                  >
                     {NAV_GROUP_LABELS[group]}
-                  </p>
-                  <ul>
+                    <Icon name="chevron" size={14} />
+                  </button>
+                  <ul id={`nav-${group}`} hidden={!expanded}>
                     {groupItems.map((item) => (
                       <li key={item.to}>
                         <NavLink to={item.to}>
