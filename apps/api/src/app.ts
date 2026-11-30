@@ -32,6 +32,7 @@ import {
   impactConfirmationResponse,
 } from './schedule-impact/index.js';
 import { createOnSwapEvent } from './notifications/swap-events.js';
+import { createRolesRouter } from './roles/index.js';
 import { createSwapsRouter } from './swaps/index.js';
 import { createSystemRouter, type ConfigWarning } from './system/index.js';
 import { createTeamsRouter, teamMiddleware } from './teams/index.js';
@@ -143,6 +144,7 @@ export function createApp({
     }
     app.route('/api', createTeamsRouter({ db }));
     app.route('/api', createSystemRouter({ warnings: configWarnings }));
+    app.route('/api', createRolesRouter({ db }));
     app.route('/api', createAuditRouter({ db, guard: requirePermission('audit:view') }));
     app.route(
       '/api',
