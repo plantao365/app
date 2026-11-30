@@ -15,6 +15,7 @@ import {
 } from '../schedule-impact/index.js';
 import {
   deleteUnavailability,
+  findReachableUsers,
   getUnavailability,
   insertUnavailability,
   listUnavailabilities,
@@ -222,11 +223,12 @@ export function createUnavailabilityRouter({
       to,
       userId,
       visibleTo: isManager ? undefined : user.id,
-      selfId: user.id,
-      teamId: c.get('teamId') ?? undefined,
+      ...scopeOf(c),
     });
     return c.json({ items });
   });
+
+  const scopeOf = (c: Ctx) => ({ teamId: c.get('teamId'), selfId: c.get('user')!.id });
 
   router.post('/unavailabilities', async (c) => {
     const user = c.get('user')!;
@@ -247,8 +249,7 @@ export function createUnavailabilityRouter({
       targets = [null];
       if (input.userIds) {
         const ids = [...new Set(input.userIds)];
-        const found = await db<{ id: string; active: boolean }[]>`
-          select id, active from users where id in ${db(ids)}`;
+        const found = await findReachableUsers(db, ids, scopeOf(c));
         if (found.length !== ids.length) {
           return fail(c, 404, 'user_not_found', 'Usuário não encontrado');
         }
@@ -263,8 +264,7 @@ export function createUnavailabilityRouter({
       if (!isManager && targetId !== user.id) {
         return fail(c, 403, 'forbidden', 'Você só pode cadastrar exceções para si mesmo');
       }
-      const [target] = await db<{ active: boolean }[]>`
-        select active from users where id = ${targetId}`;
+      const [target] = await findReachableUsers(db, [targetId], scopeOf(c));
       if (!target) return fail(c, 404, 'user_not_found', 'Usuário não encontrado');
       if (!target.active) return fail(c, 400, 'user_inactive', 'Usuário inativo');
       targets = [targetId];
@@ -319,7 +319,7 @@ export function createUnavailabilityRouter({
     const patch = parsed.data;
 
     const outcome = await db.begin(async (tx) => {
-      const before = await getUnavailability(tx, id.data, true);
+      const before = await getUnavailability(tx, id.data, scopeOf(c));
       if (!before || (!canTouch(user, before) && before.userId !== null)) {
         return { status: 404 as const };
       }
@@ -373,7 +373,7 @@ export function createUnavailabilityRouter({
     if (!id.success) return fail(c, 404, 'not_found', 'Exceção não encontrada');
 
     const status = await db.begin(async (tx) => {
-      const before = await getUnavailability(tx, id.data, true);
+      const before = await getUnavailability(tx, id.data, scopeOf(c));
       if (!before || (!canTouch(user, before) && before.userId !== null)) return 404 as const;
       if (!canTouch(user, before)) return 403 as const;
       await deleteUnavailability(tx, id.data);

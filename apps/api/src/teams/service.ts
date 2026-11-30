@@ -63,6 +63,13 @@ export async function listAccessibleTeams(db: Sql, user: AuthUser): Promise<Acce
 }
 
 /**
+ * Subconsulta dos usuários com vínculo na equipe, para restringir registros por usuário à equipe
+ * ativa. Sem equipe ativa não casa ninguém.
+ */
+export const teamUserIds = (sql: Sql, teamId: string | null) =>
+  sql`select user_id from team_members where team_id = ${teamId}`;
+
+/**
  * users.role é o papel global: gestor se for gestor em alguma equipe, senão membro. Quem tem
  * ao menos uma equipe deixa de ser convidado (somente leitura).
  */
