@@ -1,19 +1,32 @@
 import type { Sql } from '../db.js';
 import type { SqlOrTx } from '../audit/index.js';
+import { teamUserIds } from '../teams/index.js';
 import type { UnavailabilityDto, UnavailabilityKind, UnavailableByDate } from './types.js';
 
 const columns = (sql: Sql) => sql`
   id, user_id as "userId", (select name from users where id = user_id) as "userName", team_id as "teamId", kind, start_date::text as "startDate", end_date::text as "endDate",
   note, created_by as "createdBy", created_at::text as "createdAt", updated_at::text as "updatedAt"`;
 
+/** Quem consulta ou altera: a equipe ativa e o próprio usuário. */
+export interface TeamScope {
+  teamId: string | null;
+  /** As próprias exceções valem mesmo sem ser membro da equipe (ex.: master). */
+  selfId?: string | undefined;
+}
+
+/** Férias coletivas da equipe (ou legadas, sem equipe), exceções de membros dela e as próprias. */
+const inScope = (sql: Sql, { teamId, selfId }: TeamScope) => sql`(
+  (user_id is null and (team_id is null or team_id = ${teamId}))
+  or user_id in (${teamUserIds(sql, teamId)})
+  ${selfId ? sql`or user_id = ${selfId}` : sql``})`;
+
 export interface ListFilters {
   from?: string | undefined;
   to?: string | undefined;
   userId?: string | undefined;
   visibleTo?: string | undefined;
-  /** Férias coletivas desta equipe (ou legadas, sem equipe) e exceções de qualquer usuário. */
-  teamId?: string | undefined;
-  /** Quem consulta: as próprias exceções aparecem mesmo sem ser membro da equipe (ex.: master). */
+  /** Restringe ao alcance da equipe (`TeamScope`); omitido, não filtra. */
+  teamId?: string | null | undefined;
   selfId?: string | undefined;
 }
 
@@ -25,29 +38,36 @@ export async function listUnavailabilities(
     select ${columns(db)} from unavailabilities
     where true
       ${visibleTo ? db`and (user_id = ${visibleTo} or user_id is null)` : db``}
-      ${
-        teamId
-          ? db`and ((user_id is null and (team_id is null or team_id = ${teamId}))
-            or user_id in (select user_id from team_members where team_id = ${teamId})
-            ${selfId ? db`or user_id = ${selfId}` : db``})`
-          : db``
-      }
+      ${teamId === undefined ? db`` : db`and ${inScope(db, { teamId, selfId })}`}
       ${userId ? db`and user_id = ${userId}` : db``}
       ${from ? db`and end_date >= ${from}::date` : db``}
       ${to ? db`and start_date <= ${to}::date` : db``}
     order by start_date, end_date, id`;
 }
 
+/** Registro dentro do alcance; fora dele responde como inexistente. Trava a linha. */
 export async function getUnavailability(
   db: SqlOrTx,
   id: string,
-  forUpdate = false,
+  scope: TeamScope,
 ): Promise<UnavailabilityDto | null> {
   const sql = db as Sql;
   const [row] = await sql<UnavailabilityDto[]>`
-    select ${columns(sql)} from unavailabilities where id = ${id}
-    ${forUpdate ? sql`for update` : sql``}`;
+    select ${columns(sql)} from unavailabilities where id = ${id} and ${inScope(sql, scope)}
+    for update`;
   return row ?? null;
+}
+
+/** Entre `ids`, os usuários para quem se pode cadastrar: membros da equipe ou o próprio. */
+export async function findReachableUsers(
+  db: Sql,
+  ids: string[],
+  { teamId, selfId }: TeamScope,
+): Promise<{ id: string; active: boolean }[]> {
+  return db<{ id: string; active: boolean }[]>`
+    select id, active from users
+    where id in ${db(ids)}
+      and (id in (${teamUserIds(db, teamId)}) ${selfId ? db`or id = ${selfId}` : db``})`;
 }
 
 export async function insertUnavailability(

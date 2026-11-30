@@ -135,6 +135,13 @@ export async function listAccessibleTeams(db: Sql, user: AccessUser): Promise<Ac
   }));
 }
 
+/**
+ * Subconsulta dos usuários com vínculo na equipe, para restringir registros por usuário à equipe
+ * ativa. Sem equipe ativa não casa ninguém.
+ */
+export const teamUserIds = (sql: Sql, teamId: string | null) =>
+  sql`select user_id from team_members where team_id = ${teamId}`;
+
 /** Nome antigo do papel do vínculo de alias `m`: 'manager' se ele administra a equipe. */
 const memberRole = (sql: Sql) => sql`
   case when ${rolesGrant(sql, TEAM_ADMIN_PERMISSION, sql`m.role_id`)} then 'manager'
