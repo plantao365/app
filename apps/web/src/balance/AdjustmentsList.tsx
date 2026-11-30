@@ -1,3 +1,4 @@
+import { usePermissions } from '../auth/usePermissions';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { api } from '../api/client';
@@ -105,11 +106,12 @@ export function AdjustmentsList({ year }: { year: number }) {
     setSign('');
   };
 
-  const cta = (
+  const { can } = usePermissions();
+  const cta = can('balance-adjustment:create') ? (
     <Link to={ADJUSTMENTS_NEW_PATH} className="btn primary">
       Novo ajuste
     </Link>
-  );
+  ) : undefined;
 
   return (
     <section>

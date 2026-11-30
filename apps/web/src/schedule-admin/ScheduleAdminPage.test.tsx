@@ -14,6 +14,10 @@ import { ShiftEditForm } from './ShiftEditForm';
 import { ShiftTimeForm } from './ShiftTimeForm';
 import { WorkHoursForm } from './WorkHoursForm';
 
+vi.mock('../auth/AuthContext', () =>
+  import('../test/mock-auth').then((m) => m.authModule('manager')),
+);
+
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 

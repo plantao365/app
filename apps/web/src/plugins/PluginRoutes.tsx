@@ -1,23 +1,20 @@
 import { Route, Routes, useParams } from 'react-router';
-import type { PluginRoute, Role } from '@plantao365/web-sdk';
+import type { PluginRoute } from '@plantao365/web-sdk';
+import { PLUGIN_ROLE_PERMISSION } from '../auth/plugin-role';
+import { usePermissions } from '../auth/usePermissions';
 import { NotFoundPage } from '../pages/pages';
-import { useRole } from '../team/TeamContext';
 import { PluginBoundary } from './PluginBoundary';
 import { usePlugins } from './PluginContext';
 
-const RANK: Record<Role, number> = { guest: 0, member: 1, manager: 2 };
-
 function Gate({ route }: { route: PluginRoute }) {
-  const role = useRole();
-  const needed = route.role ?? 'member';
-  if (!role || RANK[role] < RANK[needed]) {
+  const { can } = usePermissions();
+  // O SDK ainda declara papel mínimo (#106); aqui vira a permissão equivalente do core.
+  if (!can(PLUGIN_ROLE_PERMISSION[route.role ?? 'member'])) {
     return (
       <section>
         <h1>Acesso restrito</h1>
         <p className="muted">
-          {needed === 'manager'
-            ? 'Esta página é exclusiva para gestores.'
-            : 'Esta página é exclusiva para membros.'}
+          Você não tem permissão para acessar esta página. Procure quem administra os papéis.
         </p>
       </section>
     );
@@ -26,7 +23,7 @@ function Gate({ route }: { route: PluginRoute }) {
   return <Page />;
 }
 
-/** `/ext/:pluginId/*`: rotas declaradas pelo plugin, com papel e isolamento de erro. */
+/** `/ext/:pluginId/*`: rotas declaradas pelo plugin, com permissão e isolamento de erro. */
 export function PluginRoutes() {
   const { pluginId } = useParams();
   const { plugins, loading } = usePlugins();

@@ -1,3 +1,4 @@
+import { usePermissions } from '../auth/usePermissions';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { api } from '../api/client';
@@ -61,11 +62,12 @@ export function MembersList() {
     setTeam('');
   };
 
-  const cta = (
+  const { can } = usePermissions();
+  const cta = can('member:create') ? (
     <Link to={MEMBERS_NEW_PATH} className="btn primary">
       Novo membro
     </Link>
-  );
+  ) : undefined;
 
   return (
     <section>

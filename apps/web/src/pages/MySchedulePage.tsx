@@ -7,6 +7,7 @@ import { api } from '../api/client';
 import { formatHours, holidayMap, sumHours, todayLocal } from '../schedule/format';
 import { ShiftItem } from '../schedule/ShiftItem';
 import type { HolidayDto, ShiftDto } from '../schedule/types';
+import { usePermissions } from '../auth/usePermissions';
 import { SwapRequestAction } from '../swaps/SwapRequestAction';
 import '../schedule/schedule.css';
 import { PageTitle } from '../team/PageTitle';
@@ -115,6 +116,7 @@ function MyScheduleView({
   onYear,
   currentYear,
 }: ViewProps) {
+  const { can } = usePermissions();
   const upcoming = data.shifts
     .filter((s) => s.date >= today)
     .sort((a, b) => a.date.localeCompare(b.date));
@@ -185,11 +187,9 @@ function MyScheduleView({
                 shift={shift}
                 holidayName={data.holidays.get(shift.date)}
                 actions={
-                  renderActions ? (
-                    renderActions(shift)
-                  ) : (
-                    <SwapRequestAction shift={shift} today={today} />
-                  )
+                  renderActions
+                    ? renderActions(shift)
+                    : can('swap:create') && <SwapRequestAction shift={shift} today={today} />
                 }
               />
             ))}

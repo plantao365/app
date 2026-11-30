@@ -67,6 +67,16 @@ export function setUnauthorizedHandler(handler: (() => void) | null): () => void
   };
 }
 
+let forbiddenHandler: (() => void) | null = null;
+
+/** Registra o callback chamado em toda resposta 403 (a permissão pode ter sido revogada). */
+export function setForbiddenHandler(handler: (() => void) | null): () => void {
+  forbiddenHandler = handler;
+  return () => {
+    if (forbiddenHandler === handler) forbiddenHandler = null;
+  };
+}
+
 /** Controle do interceptor de toasts (aplicado só a POST/PUT/PATCH/DELETE). */
 export interface ToastOptions {
   /** Texto do toast de sucesso; sobrepõe `message`/`notice` do corpo e o padrão do verbo. */
@@ -229,7 +239,10 @@ async function send<T>(path: string, { method = 'GET', body, signal }: RequestOp
     unauthorizedHandler?.();
     throw new UnauthorizedError(data);
   }
-  if (res.status === 403) throw new ForbiddenError(data);
+  if (res.status === 403) {
+    forbiddenHandler?.();
+    throw new ForbiddenError(data);
+  }
   const message =
     typeof data === 'object' && data !== null && 'message' in data
       ? String((data as { message: unknown }).message)

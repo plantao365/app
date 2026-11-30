@@ -1,13 +1,13 @@
 import { PageTitle } from '../team/PageTitle';
-import { useRole } from '../team/TeamContext';
+import { usePermissions } from '../auth/usePermissions';
 import { UnavailabilityList } from './UnavailabilityList';
 
 export function VacationsPage() {
-  const role = useRole();
-  if (role !== 'manager') {
+  const { can } = usePermissions();
+  if (!can('unavailability:view-team')) {
     return (
       <p className="alert" role="alert">
-        Apenas o gestor gerencia férias.
+        Você não tem permissão para gerenciar férias.
       </p>
     );
   }

@@ -9,17 +9,19 @@ import {
   usePagination,
 } from '@plantao365/web-sdk';
 import { api } from '../api/client';
+import { usePermissions } from '../auth/usePermissions';
 import { PLUGIN_UPLOAD_PATH, pluginAdminPath } from './paths';
 import { STATUS_LABELS, type PluginStatus, type PluginSummary } from './types';
 
 /** Plugins instalados: versão e situação. A gestão fica no formulário. */
 export function PluginsList() {
   const navigate = useNavigate();
-  const cta = (
+  const { can } = usePermissions();
+  const cta = can('plugin:install') ? (
     <Link to={PLUGIN_UPLOAD_PATH} className="btn primary">
       Instalar de arquivo
     </Link>
-  );
+  ) : undefined;
   const [items, setItems] = useState<PluginSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');

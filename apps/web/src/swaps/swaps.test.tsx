@@ -12,7 +12,16 @@ import type { SwapDto } from './types';
 const auth = vi.hoisted(() => ({
   user: { id: 'me', role: 'member' } as { id: string; role: 'member' | 'manager' },
 }));
-vi.mock('../auth/AuthContext', () => ({ useAuth: () => ({ user: auth.user }) }));
+vi.mock('../auth/AuthContext', async () => {
+  const { permissionsFor } = await import('../test/permissions');
+  const permissions = {
+    member: permissionsFor('member'),
+    manager: permissionsFor('manager'),
+  };
+  return {
+    useAuth: () => ({ user: { id: auth.user.id, permissions: permissions[auth.user.role] } }),
+  };
+});
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });

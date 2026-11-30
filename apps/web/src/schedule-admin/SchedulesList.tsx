@@ -1,3 +1,4 @@
+import { usePermissions } from '../auth/usePermissions';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { api } from '../api/client';
@@ -65,11 +66,12 @@ export function SchedulesList() {
     setOnDate('');
   };
 
-  const cta = (
+  const { can } = usePermissions();
+  const cta = can('schedule:create') ? (
     <Link to={SCHEDULE_NEW_PATH} className="btn primary">
       Gerar escala
     </Link>
-  );
+  ) : undefined;
 
   return (
     <section className="sad-block">

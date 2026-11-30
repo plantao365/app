@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { api } from '../api/client';
+import { usePermissions } from '../auth/usePermissions';
 import type { ApiError } from '../api/client';
 import { toast } from '../toast/toast-store';
 import { ConfirmDialog, FormActions, FormPage, FormSection } from '@plantao365/web-sdk';
@@ -30,6 +31,7 @@ const saveError = (err: ApiError) => errorMessage(err, 'Não foi possível concl
 export function HolidayForm() {
   const { id } = useParams<{ id: string }>();
   const isNew = id === undefined;
+  const { can } = usePermissions();
   const navigate = useNavigate();
   const [values, setValues] = useState<HolidayFormValues | null>(isNew ? EMPTY_FORM : null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -168,9 +170,15 @@ export function HolidayForm() {
           warnings={warnings}
           onDismiss={back}
           action={
-            <button type="button" className="btn primary" onClick={() => setConfirmingRecalc(true)}>
-              Recalcular horas
-            </button>
+            can('holiday:recalculate') ? (
+              <button
+                type="button"
+                className="btn primary"
+                onClick={() => setConfirmingRecalc(true)}
+              >
+                Recalcular horas
+              </button>
+            ) : undefined
           }
         />
         <div className="ui-actions">
@@ -249,7 +257,7 @@ export function HolidayForm() {
         <FormActions
           busy={busy}
           onCancel={back}
-          onDelete={isNew ? undefined : () => setConfirmingDelete(true)}
+          onDelete={isNew || !can('holiday:delete') ? undefined : () => setConfirmingDelete(true)}
         />
       </FormPage>
       {confirmingDelete && (

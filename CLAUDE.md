@@ -48,7 +48,8 @@ Convenções do Plantão365 para agentes e pessoas. Visão geral e setup no [REA
   - **Rotas e abas**: abas da página pai são controladas por `?tab=` (`tabPath()` em `paths.ts`); centralize os paths da funcionalidade em um `paths.ts`. Rota de formulário nova entra em `App.tsx` dentro do mesmo guard da listagem.
   - **Configuração única** (sem cadastro de itens) também segue o padrão: um registro por linha, "Editar" e formulário em rota própria; toda listagem tem `FilterBar`, mesmo curta.
   - **Testes**: cobrir listagem (busca, filtros, vazio), formulário (criar, editar, validação, excluir só após confirmação, registro inexistente) com `MemoryRouter`; ao migrar uma tela, os testes antigos dela são reescritos para o novo fluxo.
-- Guardas de rota em `auth/guards.tsx` (`RequireAuth`, `RequireRole`).
+- Guardas de rota em `auth/guards.tsx` (`RequireAuth`, `RequirePermission`).
+- **Permissões**: o web nunca compara papel. `/auth/me` traz `permissions` e `activeRole` da equipe ativa; `usePermissions()` (`can('recurso:ação')`, lista = basta uma) e `<Can>` decidem menu (`layout/nav.ts`), rota (`RequirePermission` em `App.tsx`), abas e botões. Áreas que o menu e a rota compartilham ficam em `auth/access.ts`. Menu e telas só renderizam com as permissões da equipe ativa carregadas (troca de equipe e 403 recarregam). Esconder no front é só experiência; a API decide. `useRole` (`auth/plugin-role.ts`) existe só para o SDK de plugins.
 
 ## Domínio (`packages/shared`)
 

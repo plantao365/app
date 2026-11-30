@@ -1,3 +1,4 @@
+import { usePermissions } from '../auth/usePermissions';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { api } from '../api/client';
@@ -61,11 +62,13 @@ export function HolidaysPage() {
     setScope('');
   };
 
-  const cta = (
+  const { can } = usePermissions();
+  const canEdit = can('holiday:edit');
+  const cta = can('holiday:create') ? (
     <Link to={HOLIDAYS_NEW_PATH} className="btn primary">
       Novo feriado
     </Link>
-  );
+  ) : undefined;
 
   return (
     <section>
@@ -135,8 +138,12 @@ export function HolidaysPage() {
                   {pager.slice.map((h) => (
                     <tr
                       key={h.id}
-                      onClick={() => void navigate(holidayPath(h.id))}
-                      style={{ cursor: 'pointer' }}
+                      {...(canEdit
+                        ? {
+                            onClick: () => void navigate(holidayPath(h.id)),
+                            style: { cursor: 'pointer' },
+                          }
+                        : {})}
                     >
                       <td>{formatHolidayDate(h.date)}</td>
                       <td>{h.name}</td>
@@ -144,14 +151,16 @@ export function HolidaysPage() {
                         <span className="ui-tag">{scopeLabel(h.scope)}</span>
                       </td>
                       <td className="ui-col-actions">
-                        <Link
-                          to={holidayPath(h.id)}
-                          className="btn sm"
-                          aria-label={`Editar ${h.name}`}
-                          onClick={(ev) => ev.stopPropagation()}
-                        >
-                          Editar
-                        </Link>
+                        {canEdit && (
+                          <Link
+                            to={holidayPath(h.id)}
+                            className="btn sm"
+                            aria-label={`Editar ${h.name}`}
+                            onClick={(ev) => ev.stopPropagation()}
+                          >
+                            Editar
+                          </Link>
+                        )}
                       </td>
                     </tr>
                   ))}

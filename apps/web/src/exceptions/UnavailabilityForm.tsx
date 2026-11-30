@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
-import { useActiveTeam, useRole } from '../team/TeamContext';
+import { usePermissions } from '../auth/usePermissions';
+import { useActiveTeam } from '../team/TeamContext';
 import { ConfirmDialog, type Crumb, FormActions, FormPage, FormSection } from '@plantao365/web-sdk';
 import { PROFILE_EXCEPTIONS_PATH, SCOPES, VACATIONS_PATH } from './paths';
 import type { UnavailabilityMode } from './paths';
@@ -64,9 +65,13 @@ export function UnavailabilityForm({ mode }: { mode: UnavailabilityMode }) {
   const { id } = useParams<{ id: string }>();
   const isNew = id === undefined;
   const { user } = useAuth();
-  const role = useRole();
+  const { can } = usePermissions();
   const vacations = mode === 'vacations';
-  const showMembers = role === 'manager' && vacations;
+  // Escolher o membro exige poder cadastrar para outros e listar as pessoas (`/api/users`).
+  const showMembers =
+    vacations &&
+    can(['unavailability:create-team', 'collective-vacation:create']) &&
+    can('member:view');
   const texts = TEXTS[mode];
   const [members, setMembers] = useState<MemberOption[]>([]);
   const [item, setItem] = useState<Unavailability | null>(null);
@@ -173,6 +178,14 @@ function UnavailabilityFormBody({
   const texts = TEXTS[mode];
   const listPath = SCOPES[mode].listPath;
   const isNew = item === null;
+  const { can } = usePermissions();
+  const canDelete = can(
+    vacations
+      ? item?.kind === 'collective_vacation'
+        ? 'collective-vacation:delete'
+        : 'unavailability:delete-team'
+      : 'unavailability:delete-own',
+  );
 
   const [values, setValues] = useState<Values>({
     kind: item?.kind ?? 'time_off',
@@ -457,7 +470,7 @@ function UnavailabilityFormBody({
         <FormActions
           busy={busy}
           onCancel={() => void navigate(listPath)}
-          onDelete={isNew ? undefined : () => setConfirming(true)}
+          onDelete={isNew || !canDelete ? undefined : () => setConfirming(true)}
         />
       </FormPage>
       {confirming && item && (

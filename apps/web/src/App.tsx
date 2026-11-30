@@ -1,5 +1,8 @@
 import { Navigate, Route, Routes } from 'react-router';
-import { RequireAuth, RequireRole } from './auth/guards';
+import { ACCESS } from './auth/access';
+import { RequireAuth, RequirePermission } from './auth/guards';
+import { usePermissions } from './auth/usePermissions';
+import { firstAllowedPath } from './layout/nav';
 import { Layout } from './layout/Layout';
 import { AuditPage } from './pages/AuditPage';
 import { AdjustmentForm } from './balance/AdjustmentForm';
@@ -51,62 +54,120 @@ const LEGACY_PATHS: Record<string, string> = {
   auditoria: '/audit',
 };
 
+/** Rota inicial: a primeira tela do menu que o usuário pode abrir. */
+function InitialRoute() {
+  const { can } = usePermissions();
+  return <Navigate to={firstAllowedPath(can)} replace />;
+}
+
 export function App() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route element={<RequireAuth />}>
         <Route element={<Layout />}>
-          <Route index element={<Navigate to="/home" replace />} />
+          <Route index element={<InitialRoute />} />
           <Route path="home" element={<HomePage />} />
-          <Route path="schedule" element={<TeamSchedulePage />} />
           {/* Telas dos plugins: o papel de cada rota é checado em PluginRoutes. */}
           <Route path="ext/:pluginId/*" element={<PluginRoutes />} />
-          <Route element={<RequireRole role="member" />}>
+          <Route element={<RequirePermission permission={ACCESS.calendar} />}>
+            <Route path="schedule" element={<TeamSchedulePage />} />
+          </Route>
+          <Route element={<RequirePermission permission={ACCESS.mySchedule} />}>
             <Route path="my-schedule" element={<MySchedulePage />} />
+          </Route>
+          <Route element={<RequirePermission permission={ACCESS.swaps} />}>
             <Route path="swaps" element={<SwapsPage />} />
+          </Route>
+          <Route element={<RequirePermission permission={ACCESS.balance} />}>
             <Route path="balance" element={<BalancePage />} />
+          </Route>
+          <Route element={<RequirePermission permission="balance-adjustment:create" />}>
+            <Route path="balance/adjustments/new" element={<AdjustmentForm />} />
+            <Route path="balance/adjustments/:id" element={<AdjustmentForm />} />
+          </Route>
+          <Route element={<RequirePermission permission={ACCESS.profile} />}>
             <Route path="profile" element={<ProfilePage />} />
+          </Route>
+          <Route element={<RequirePermission permission={ACCESS.ownUnavailabilityForm} />}>
             <Route path="profile/exceptions/new" element={<MemberExceptionForm />} />
             <Route path="profile/exceptions/:id" element={<MemberExceptionForm />} />
           </Route>
-          <Route element={<RequireRole role="manager" />}>
-            <Route path="balance/adjustments/new" element={<AdjustmentForm />} />
-            <Route path="balance/adjustments/:id" element={<AdjustmentForm />} />
+          <Route element={<RequirePermission permission={ACCESS.teams} />}>
             <Route path="teams" element={<TeamsPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="team:create" />}>
             <Route path="teams/new" element={<TeamForm />} />
+          </Route>
+          <Route element={<RequirePermission permission="team:edit" />}>
             <Route path="teams/:id" element={<TeamForm />} />
+          </Route>
+          <Route element={<RequirePermission permission="team-member:view" />}>
             <Route path="teams/:id/members" element={<TeamMembersPage />} />
+          </Route>
+          <Route element={<RequirePermission permission={ACCESS.members} />}>
             <Route path="members" element={<MembersPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="member:create" />}>
             <Route path="members/new" element={<MemberForm />} />
+          </Route>
+          <Route element={<RequirePermission permission="member:edit" />}>
             <Route path="members/:id" element={<MemberForm />} />
+          </Route>
+          <Route element={<RequirePermission permission={ACCESS.vacations} />}>
             <Route path="vacations" element={<VacationsPage />} />
+          </Route>
+          <Route element={<RequirePermission permission={ACCESS.vacationForm} />}>
             <Route path="vacations/new" element={<VacationForm />} />
             <Route path="vacations/:id" element={<VacationForm />} />
+          </Route>
+          <Route element={<RequirePermission permission={ACCESS.scheduleAdmin} />}>
             <Route path="schedule-admin" element={<ScheduleAdminPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="schedule:create" />}>
             <Route path="schedule-admin/schedules/new" element={<ScheduleGenerateForm />} />
+          </Route>
+          <Route element={<RequirePermission permission={ACCESS.scheduleEditor} />}>
             <Route path="schedule-admin/schedules/:id" element={<ScheduleEditorPage />} />
             <Route path="schedule-admin/schedules/:id/export" element={<ScheduleCsvExport />} />
+          </Route>
+          <Route element={<RequirePermission permission="schedule:edit" />}>
             <Route
               path="schedule-admin/schedules/:id/shifts/:shiftId"
               element={<ShiftEditForm />}
             />
+          </Route>
+          <Route element={<RequirePermission permission="work-hours:edit" />}>
             <Route path="schedule-admin/shift-times/new" element={<ShiftTimeForm />} />
             <Route path="schedule-admin/shift-times/:key" element={<ShiftTimeForm />} />
             <Route path="schedule-admin/work-hours/new" element={<WorkHoursForm />} />
             <Route path="schedule-admin/work-hours/:position" element={<WorkHoursForm />} />
+          </Route>
+          <Route element={<RequirePermission permission={ACCESS.shiftExceptions} />}>
             <Route path="schedule-admin/exceptions/new" element={<ShiftExceptionForm />} />
             <Route path="schedule-admin/exceptions/:date" element={<ShiftExceptionForm />} />
+          </Route>
+          <Route element={<RequirePermission permission={ACCESS.holidays} />}>
             <Route path="holidays" element={<HolidaysPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="holiday:create" />}>
             <Route path="holidays/new" element={<HolidayForm />} />
+          </Route>
+          <Route element={<RequirePermission permission="holiday:edit" />}>
             <Route path="holidays/:id" element={<HolidayForm />} />
+          </Route>
+          <Route element={<RequirePermission permission={ACCESS.audit} />}>
             <Route path="audit" element={<AuditPage />} />
+          </Route>
+          <Route element={<RequirePermission permission={ACCESS.plugins} />}>
             <Route path="plugins" element={<PluginsPage />} />
+            <Route path="plugins/:id" element={<PluginForm />} />
+          </Route>
+          <Route element={<RequirePermission permission={ACCESS.pluginInstall} />}>
             <Route path="plugins/upload" element={<PluginUploadForm />} />
             {PLUGIN_STORE_ENABLED && (
               <Route path="plugins/store/:id" element={<StorePluginForm />} />
             )}
-            <Route path="plugins/:id" element={<PluginForm />} />
           </Route>
           {Object.entries(LEGACY_PATHS).map(([from, to]) => (
             <Route key={from} path={from} element={<Navigate to={to} replace />} />

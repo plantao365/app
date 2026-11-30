@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { APP_NAME } from '@plantao365/shared';
 import { useAuth } from '../auth/AuthContext';
-import { TeamProvider, useRole, useTeam } from '../team/TeamContext';
+import { ACCESS } from '../auth/access';
+import { usePermissions } from '../auth/usePermissions';
+import { TeamProvider, useTeam } from '../team/TeamContext';
 import { effectiveTheme, setTheme, type Theme } from '../theme';
 import { Avatar } from './Avatar';
 import { ConfigWarningsBanner } from './ConfigWarningsBanner';
@@ -106,7 +108,7 @@ export function Layout() {
 function LayoutShell() {
   const { user, logout } = useAuth();
   const { activeTeam, loading } = useTeam();
-  const role = useRole();
+  const { can, activeRole } = usePermissions();
   const { plugins } = usePlugins();
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
@@ -120,18 +122,19 @@ function LayoutShell() {
     return () => document.removeEventListener('keydown', onKey);
   }, [open]);
 
-  if (!user || !role) return null;
-  const items = navItemsFor(role, pluginNavItems(plugins));
-  const roleLabel = user.isMaster
-    ? 'Master'
-    : { manager: 'Gestor', member: 'Membro', guest: 'Convidado' }[role];
+  if (!user) return null;
+  // Sem as permissões da equipe ativa (carga inicial ou troca de equipe) não há menu: nenhum item
+  // proibido pisca na tela.
+  const items = loading ? [] : navItemsFor(can, pluginNavItems(plugins));
+  const roleLabel = loading ? '' : user.isMaster ? 'Master' : (activeRole?.name ?? 'Convidado');
+  const hasProfile = can(ACCESS.profile);
   const current = pathname.startsWith(PROFILE_PATH)
     ? { label: 'Perfil' }
     : items.find((item) => pathname === item.to || pathname.startsWith(`${item.to}/`));
 
   return (
     <>
-      {role === 'manager' && <ConfigWarningsBanner />}
+      {!loading && can('system-warning:view') && <ConfigWarningsBanner />}
       <div className="app">
         <a className="skip-link" href="#conteudo">
           Ir para o conteúdo
@@ -151,48 +154,52 @@ function LayoutShell() {
               <Icon name="close" />
             </button>
           </div>
-          <nav
-            aria-label="Principal"
-            className="sidebar-nav"
-            // Só navegar fecha o drawer no mobile; recolher seção mantém aberto.
-            onClick={(e) => (e.target as Element).closest('a') && setOpen(false)}
-          >
-            {GROUP_ORDER.map((group) => {
-              const groupItems = items.filter((item) => item.group === group);
-              if (groupItems.length === 0) return null;
-              const expanded = !collapsed.includes(group);
-              return (
-                <div key={group} className="nav-group">
-                  <button
-                    type="button"
-                    className="nav-group-toggle"
-                    aria-expanded={expanded}
-                    aria-controls={`nav-${group}`}
-                    onClick={() => toggleGroup(group)}
-                  >
-                    {NAV_GROUP_LABELS[group]}
-                    <Icon name="chevron" size={14} />
-                  </button>
-                  <ul id={`nav-${group}`} hidden={!expanded}>
-                    {groupItems.map((item) => (
-                      <li key={item.to}>
-                        <NavLink to={item.to}>
-                          <Icon name={item.icon} paths={item.iconPaths} />
-                          {item.label}
-                        </NavLink>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              );
-            })}
-          </nav>
+          {loading ? (
+            <div className="sidebar-nav" aria-busy="true" />
+          ) : (
+            <nav
+              aria-label="Principal"
+              className="sidebar-nav"
+              // Só navegar fecha o drawer no mobile; recolher seção mantém aberto.
+              onClick={(e) => (e.target as Element).closest('a') && setOpen(false)}
+            >
+              {GROUP_ORDER.map((group) => {
+                const groupItems = items.filter((item) => item.group === group);
+                if (groupItems.length === 0) return null;
+                const expanded = !collapsed.includes(group);
+                return (
+                  <div key={group} className="nav-group">
+                    <button
+                      type="button"
+                      className="nav-group-toggle"
+                      aria-expanded={expanded}
+                      aria-controls={`nav-${group}`}
+                      onClick={() => toggleGroup(group)}
+                    >
+                      {NAV_GROUP_LABELS[group]}
+                      <Icon name="chevron" size={14} />
+                    </button>
+                    <ul id={`nav-${group}`} hidden={!expanded}>
+                      {groupItems.map((item) => (
+                        <li key={item.to}>
+                          <NavLink to={item.to}>
+                            <Icon name={item.icon} paths={item.iconPaths} />
+                            {item.label}
+                          </NavLink>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                );
+              })}
+            </nav>
+          )}
           <TeamSwitcher />
           <div className="sidebar-foot">
             <NavLink
-              to={role === 'guest' ? '/schedule' : PROFILE_PATH}
+              to={hasProfile ? PROFILE_PATH : (items[0]?.to ?? '/home')}
               className="who-link"
-              title={role === 'guest' ? user.email : 'Meu perfil'}
+              title={hasProfile ? 'Meu perfil' : user.email}
               onClick={() => setOpen(false)}
             >
               <Avatar userId={user.id} name={user.name} />
