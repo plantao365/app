@@ -124,6 +124,8 @@ a {
   gap: 10px;
   font-weight: 600;
   letter-spacing: -0.01em;
+  color: inherit;
+  text-decoration: none;
 }
 
 .sidebar-nav {
@@ -659,6 +661,37 @@ input[type='radio'] {
 
 .login h1 {
   margin: 0;
+}
+
+/* ---------- Home ---------- */
+
+.home {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space);
+  /* altura da tela menos aviso, topbar e respiro do .content */
+  min-height: calc(100dvh - var(--banner-h, 0px) - 52px - 112px);
+}
+
+.home-mark {
+  display: grid;
+  place-items: center;
+  width: 96px;
+  height: 96px;
+  border-radius: 20px;
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.home-mark svg {
+  width: 68px;
+  height: 68px;
+}
+
+.home .plugin-slot {
+  width: 100%;
 }
 
 .login p {

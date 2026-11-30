@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router';
+import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { APP_NAME } from '@plantao365/shared';
 import { useAuth } from '../auth/AuthContext';
 import { TeamProvider, useRole, useTeam } from '../team/TeamContext';
@@ -138,10 +138,10 @@ function LayoutShell() {
         </a>
         <aside id="sidebar" className={open ? 'sidebar open' : 'sidebar'}>
           <div className="sidebar-head">
-            <span className="brand">
+            <Link to="/home" className="brand" onClick={() => setOpen(false)}>
               <BrandMark />
               {APP_NAME}
-            </span>
+            </Link>
             <button
               type="button"
               className="icon-btn sidebar-close"

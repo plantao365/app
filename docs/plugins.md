@@ -54,7 +54,7 @@ A loja é um `catalog.json` estático com os pacotes ao lado, servido por CDN so
 
 - **Rotas**: em `/ext/<id>/<path>`, com papel mínimo por rota (`role`).
 - **Menu**: `nav` com grupo (`schedule` ou `admin`), papel e ícone como dados `d` de paths SVG 24x24 em traço.
-- **Slots**: `schedule.toolbar`, `my-schedule.aside` e `profile.sections`. O host dá a moldura e o isolamento de erro.
+- **Slots**: `home` (kernel `1.2.0`), `schedule.toolbar`, `my-schedule.aside` e `profile.sections`. O host dá a moldura e o isolamento de erro. O conteúdo de `home` aparece abaixo da marca do app na tela inicial, para todos os papéis (use `useRole` para restringir).
 - **Componentes e serviços**: só do `web-sdk` (`PluginPage`, `PageHeader`, `FilterBar`, `ui-table`, `FormPage`/`FormSection`/`FormActions`, `ConfirmDialog`, `EmptyState`, `Pagination`, `api`, `toast`, `useRole`, `useActiveTeam`). Siga o padrão de telas do [CLAUDE.md](../CLAUDE.md) e o [checklist visual](../packages/web-sdk/README.md#checklist-visual-do-plugin).
 - **CSS**: todo seletor sob `.plg-<id>` (o host aplica essa classe), só tokens semânticos. A CLI reprova no build e o kernel reprova no install o que fugir disso.
 
@@ -64,7 +64,7 @@ A loja é um `catalog.json` estático com os pacotes ao lado, servido por CDN so
 
 ## Versionamento do contrato (`KERNEL_API_VERSION`)
 
-O contrato do kernel tem versão própria, `KERNEL_API_VERSION` em `apps/api/src/plugins/types.ts` (hoje `1.1.0`), independente da versão do app. O plugin declara a faixa aceita em `kernelApi`, sempre no formato `^MAJOR.MINOR.PATCH`.
+O contrato do kernel tem versão própria, `KERNEL_API_VERSION` em `apps/api/src/plugins/types.ts` (hoje `1.2.0`), independente da versão do app. O plugin declara a faixa aceita em `kernelApi`, sempre no formato `^MAJOR.MINOR.PATCH`.
 
 - O kernel instala o plugin se o **major** for o mesmo e o kernel for **igual ou mais novo** que o pedido. Exemplo: kernel `1.1.0` aceita `^1.0.0` e `^1.1.0`, recusa `^1.2.0` e `^2.0.0`.
 - **Patch**: correção sem mudar o contrato.

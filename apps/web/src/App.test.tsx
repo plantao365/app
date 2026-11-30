@@ -111,6 +111,31 @@ describe('menu por papel', () => {
     expect(nav.textContent).not.toContain('Férias coletivas');
   });
 
+  it('nome do app no menu leva para a home', async () => {
+    mockApi(user('member'));
+    renderAt('/profile');
+    const brand = await screen.findByRole('link', { name: 'Plantão365' });
+    expect(brand.getAttribute('href')).toBe('/home');
+    await userEvent.setup().click(brand);
+    expect(await screen.findByRole('heading', { name: 'Início' })).toBeTruthy();
+  });
+
+  it('a raiz, destino do login, abre a home com o menu lateral para qualquer papel', async () => {
+    for (const role of ['manager', 'member', 'guest'] as const) {
+      mockApi(user(role));
+      const { unmount } = renderAt('/');
+      expect(await screen.findByRole('heading', { name: 'Início' })).toBeTruthy();
+      expect(screen.getByRole('navigation', { name: 'Principal' })).toBeTruthy();
+      unmount();
+    }
+  });
+
+  it('a home exige autenticação', async () => {
+    mockApi(null);
+    renderAt('/home');
+    expect(await screen.findByRole('button', { name: 'Entrar com Microsoft' })).toBeTruthy();
+  });
+
   it('recolhe a seção, lembra a escolha e expande de novo', async () => {
     const events = userEvent.setup();
     const section = () => screen.findByRole('button', { name: 'Gestão' });
@@ -140,9 +165,9 @@ describe('menu por papel', () => {
 });
 
 describe('convidado', () => {
-  it('vai para o calendário e só vê o item Calendário no menu', async () => {
+  it('só vê o item Calendário no menu', async () => {
     mockApi(user('guest'));
-    renderAt('/');
+    renderAt('/schedule');
     expect(await screen.findByRole('heading', { name: 'Calendário' })).toBeTruthy();
     const nav = screen.getByRole('navigation', { name: 'Principal' });
     expect(nav.textContent).toContain('Calendário');

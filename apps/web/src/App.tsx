@@ -1,5 +1,4 @@
 import { Navigate, Route, Routes } from 'react-router';
-import { useAuth } from './auth/AuthContext';
 import { RequireAuth, RequireRole } from './auth/guards';
 import { Layout } from './layout/Layout';
 import { AuditPage } from './pages/AuditPage';
@@ -11,6 +10,7 @@ import { VacationsPage } from './exceptions/VacationsPage';
 import { LoginPage } from './pages/LoginPage';
 import { HolidayForm } from './holidays/HolidayForm';
 import { HolidaysPage } from './pages/HolidaysPage';
+import { HomePage } from './pages/HomePage';
 import { ScheduleAdminPage } from './pages/ScheduleAdminPage';
 import { ScheduleCsvExport } from './schedule-admin/ScheduleCsvExport';
 import { ScheduleEditorPage } from './schedule-admin/ScheduleEditorPage';
@@ -52,18 +52,14 @@ const LEGACY_PATHS: Record<string, string> = {
   auditoria: '/audit',
 };
 
-function HomeRedirect() {
-  const { user } = useAuth();
-  return <Navigate to={user?.role === 'guest' ? '/schedule' : '/my-schedule'} replace />;
-}
-
 export function App() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route element={<RequireAuth />}>
         <Route element={<Layout />}>
-          <Route index element={<HomeRedirect />} />
+          <Route index element={<Navigate to="/home" replace />} />
+          <Route path="home" element={<HomePage />} />
           <Route path="schedule" element={<TeamSchedulePage />} />
           {/* Telas dos plugins: o papel de cada rota é checado em PluginRoutes. */}
           <Route path="ext/:pluginId/*" element={<PluginRoutes />} />
