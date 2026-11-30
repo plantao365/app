@@ -14,6 +14,15 @@ export function scaffold(id: string, kernelApi: string): Record<string, string> 
       version: '0.1.0',
       description: '',
       kernelApi,
+      // Declarar não concede acesso: só o Admin recebe; o resto é configurado em Papéis.
+      permissions: [
+        {
+          resource: 'note',
+          action: 'view',
+          label: 'Ver notas',
+          description: `Ver as notas do plugin ${id}.`,
+        },
+      ],
       settingsSchema: {
         type: 'object',
         properties: {
@@ -47,6 +56,10 @@ export default definePlugin({
     ctx.router.get('/hello', ctx.auth.requireAuth(), (c) =>
       c.json({ message: String(ctx.settings.greeting ?? 'Olá') }),
     );
+    // Permissão declarada em plantao365.plugin.json (\`permissions\`), prefixada com o id do plugin.
+    ctx.router.get('/notes', ctx.auth.requirePermission('${id}.note:view'), async (c) =>
+      c.json(await ctx.withSchema((tx) => tx\`select id, body from notes order by id\`)),
+    );
   },
 });
 `,
@@ -69,8 +82,15 @@ function Home() {
 }
 
 export default definePluginWeb({
-  routes: [{ path: '', component: Home }],
-  nav: [{ label: '${id}', group: 'schedule', icon: ['M12 3v18', 'M3 12h18'] }],
+  routes: [{ path: '', component: Home, permission: '${id}.note:view' }],
+  nav: [
+    {
+      label: '${id}',
+      group: 'schedule',
+      icon: ['M12 3v18', 'M3 12h18'],
+      permission: '${id}.note:view',
+    },
+  ],
 });
 `,
     // Todo seletor começa por .plg-<id> (o host aplica essa classe) e só usa tokens semânticos.

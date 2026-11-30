@@ -28,7 +28,7 @@ const pkg = (id: string, server: string, extra: Partial<PluginManifest> = {}) =>
     id,
     name: id,
     version: '1.0.0',
-    kernelApi: '^1.0.0',
+    kernelApi: '^2.0.0',
     server: { entry: 'server/index.js' },
     ...extra,
   };
@@ -199,7 +199,7 @@ describe.skipIf(!TEST_DATABASE_URL)('hooks de plugin no core', () => {
       'public-board',
       `export default { setup(ctx) {
         for (const path of ['/board', '/items/:id', '/admin']) {
-          ctx.router.get(path, (c) => c.json({ role: c.get('user').role }));
+          ctx.router.get(path, (c) => c.json({ use: c.get('user').permissions.includes('plugin:use') }));
           ctx.router.post(path, (c) => c.text('ok'));
         }
       } };`,
@@ -212,14 +212,14 @@ describe.skipIf(!TEST_DATABASE_URL)('hooks de plugin no core', () => {
     const base = '/api/extensions/public-board';
 
     const board = await call('GET', `${base}/board`, guest);
-    expect(await board.json()).toEqual({ role: 'guest' });
+    expect(await board.json()).toEqual({ use: false });
     expect((await call('GET', `${base}/items/42`, guest)).status).toBe(200);
     expect((await call('GET', `${base}/admin`, guest)).status).toBe(403);
     expect((await call('POST', `${base}/board`, guest)).status).toBe(403);
     expect((await call('GET', '/api/extensions/blocks/blocks', guest)).status).toBe(403);
 
-    // Quem tem plugin:use chega a todas as rotas e o contrato 1.x continua entregando `role`.
-    expect(await (await call('GET', `${base}/admin`, blocked)).json()).toEqual({ role: 'member' });
-    expect(await (await call('GET', `${base}/admin`, master)).json()).toEqual({ role: 'manager' });
+    // Quem tem plugin:use chega a todas as rotas e o usuário do plugin traz as permissões efetivas.
+    expect(await (await call('GET', `${base}/admin`, blocked)).json()).toEqual({ use: true });
+    expect(await (await call('GET', `${base}/admin`, master)).json()).toEqual({ use: true });
   });
 });

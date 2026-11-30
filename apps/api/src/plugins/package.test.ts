@@ -7,13 +7,13 @@ import {
   isKernelCompatible,
   PACKAGE_FORMAT,
 } from './package.js';
-import type { PluginManifest } from './types.js';
+import { KERNEL_API_VERSION, type PluginManifest } from './types.js';
 
 const manifest: PluginManifest = {
   id: 'demo',
   name: 'Demo',
   version: '1.0.0',
-  kernelApi: '^1.0.0',
+  kernelApi: '^2.0.0',
   server: { entry: 'server/index.js' },
 };
 
@@ -58,6 +58,45 @@ describe('pacote de plugin', () => {
     );
     // Decodificar (ativação/extração) não roda o gate.
     expect(() => decodePackage(encodePackage(passed, bad))).not.toThrow();
+  });
+
+  it('valida as permissões declaradas: formato, tamanho e duplicidade', () => {
+    const ok = {
+      resource: 'contact',
+      action: 'view-own',
+      label: 'Ver',
+      description: 'Ver contatos.',
+    };
+    const decode = (permissions: unknown[]) =>
+      decodePackage(
+        encodePackage({ ...manifest, permissions } as PluginManifest, {
+          'server/index.js': '',
+        }),
+      );
+    expect(decode([ok]).manifest.permissions).toEqual([ok]);
+    expect(() => decode([ok, { ...ok, label: 'Outra' }])).toThrow(
+      /permissions\.1: permissão duplicada: contact:view-own/,
+    );
+    expect(() => decode([{ ...ok, resource: 'Contact' }])).toThrow(/permissions\.0\.resource/);
+    expect(() => decode([{ ...ok, action: 'a:b' }])).toThrow(/permissions\.0\.action/);
+    expect(() => decode([{ ...ok, resource: 'x.y' }])).toThrow(/permissions\.0\.resource/);
+    expect(() => decode([{ ...ok, label: ' ' }])).toThrow(/permissions\.0\.label/);
+    expect(() => decode([{ resource: 'a', action: 'b' }])).toThrow(/permissions\.0/);
+    expect(() =>
+      decode(Array.from({ length: 101 }, (_, i) => ({ ...ok, resource: `r${i}` }))),
+    ).toThrow(/permissions/);
+  });
+
+  it('reserva o id core: é a origem das permissões do core no catálogo', () => {
+    expect(() =>
+      decodePackage(encodePackage({ ...manifest, id: 'core' }, { 'server/index.js': '' })),
+    ).toThrow(/inválido/);
+  });
+
+  it('o kernel atual exige o contrato 2.x (plugin 1.x é recusado)', () => {
+    expect(KERNEL_API_VERSION).toBe('2.0.0');
+    expect(isKernelCompatible('^2.0.0')).toBe(true);
+    expect(isKernelCompatible('^1.2.0')).toBe(false);
   });
 
   it('checa compatibilidade com o contrato do kernel', () => {

@@ -66,7 +66,7 @@ describe('loja de plugins', () => {
       const publish = async (files: Record<string, string>) => {
         await writeFile(
           file,
-          encodePackage({ id: 'demo', name: 'Demo', version: '1.0.0', kernelApi: '^1.0.0' }, files),
+          encodePackage({ id: 'demo', name: 'Demo', version: '1.0.0', kernelApi: '^2.0.0' }, files),
         );
         await signFile(file, pem);
         return addToCatalog(file, path.join(dir, 'store'), 'https://github.com/x/demo');

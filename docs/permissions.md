@@ -21,7 +21,8 @@ O papel é por equipe (`team_members.role_id`), com um papel global opcional no 
 
 Os padrões abaixo valem quando a permissão aparece pela primeira vez no banco. Depois disso a
 sincronização só atualiza os textos e preserva o que cada papel tiver. Permissão removida do
-código fica inativa. Permissão de plugin entra só no Admin.
+código fica inativa. Permissão de plugin não tem concessão padrão: só o Admin a recebe (ver
+[Permissões de plugins](#permissões-de-plugins)).
 
 ## Matriz do core
 
@@ -133,12 +134,28 @@ nela como Gestor.
 
 ### Nome antigo (`role`)
 
-O front (até a [#104](https://github.com/plantao365/app/issues/104)), o SDK de plugins (até a
-[#106](https://github.com/plantao365/app/issues/106)) e o vínculo de membros (até a
+O front (até a [#104](https://github.com/plantao365/app/issues/104)) e o vínculo de membros (até a
 [#103](https://github.com/plantao365/app/issues/103)) ainda usam `manager`, `member` e `guest`.
 Em `permissions/compat.ts` o nome é derivado das permissões: `manager` para quem tem
-`team-member:edit`, `member` para quem tem `schedule:view-own`, `guest` nos demais casos. Nas rotas
-de plugin, quem não tem `plugin:use` só lê o que o manifesto libera em `guestReadPaths`.
+`team-member:edit`, `member` para quem tem `schedule:view-own`, `guest` nos demais casos. O SDK de plugins
+não usa mais papel: o plugin recebe as permissões efetivas do usuário. Nas rotas de plugin, quem não
+tem `plugin:use` só lê o que o manifesto libera em `guestReadPaths`.
+
+## Permissões de plugins
+
+O `plantao365.plugin.json` declara `permissions: [{ resource, action, label, description }]` e o
+kernel publica cada uma como `<id-do-plugin>.<resource>:<action>` (`source` = id do plugin, que agrupa o catálogo). Formato,
+tamanho e duplicidade são validados na instalação.
+
+- **Instalar ou atualizar**: sincroniza o catálogo. A permissão que a versão nova deixou de declarar
+  sai do catálogo e dos papéis que a tinham.
+- **Habilitar / desabilitar**: ativa / inativa as permissões do plugin (inativa não é concedida a
+  ninguém); os vínculos dos papéis ficam.
+- **Desinstalar**: as permissões ficam inativas e os vínculos são mantidos para a reinstalação.
+  `DELETE /api/plugins/:id?purge=true` apaga o catálogo e os vínculos.
+- **Declarar não concede acesso**: só o Admin as recebe automaticamente; o resto é configurado nos
+  papéis. A rota de plugin continua exigindo `plugin:use` (o papel precisa dela além da permissão
+  do plugin).
 
 ## Reverter a migração 0027
 

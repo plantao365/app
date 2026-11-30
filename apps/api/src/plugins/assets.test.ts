@@ -51,7 +51,7 @@ describe.skipIf(!TEST_DATABASE_URL)('front dos plugins (/plugins-assets)', () =>
         id: 'web-demo',
         name: 'Web demo',
         version: '1.2.0',
-        kernelApi: '^1.0.0',
+        kernelApi: '^2.0.0',
         server: { entry: 'server/index.js' },
         web: { entry: 'web/remoteEntry.js' },
         styleCheck: 'passed',

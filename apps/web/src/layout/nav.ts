@@ -1,6 +1,5 @@
 import type { PluginNavItem } from '@plantao365/web-sdk';
 import { ACCESS } from '../auth/access';
-import { PLUGIN_ROLE_PERMISSION } from '../auth/plugin-role';
 import type { PermissionRequirement } from '../auth/permissions';
 
 export type NavIcon =
@@ -118,7 +117,6 @@ export const pluginNavItems = (
       icon: 'layers' as const,
       ...(item.icon && { iconPaths: item.icon }),
       group: item.group,
-      // O SDK ainda declara papel mínimo (#106); aqui vira a permissão equivalente do core.
-      permission: PLUGIN_ROLE_PERMISSION[item.role ?? 'member'],
+      permission: (item.permission ?? 'plugin:use') as PermissionRequirement,
     })),
   );

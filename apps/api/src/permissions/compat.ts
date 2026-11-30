@@ -1,6 +1,6 @@
-// shortcut: o web (#104), o SDK de plugins (#106) e o vínculo de membros (#103) ainda falam
-// 'manager' | 'member' | 'guest'. O nome é derivado das permissões e nunca decide acesso no core;
-// remover quando essas três não precisarem mais dele.
+// shortcut: o web (#104) e o vínculo de membros (#103) ainda falam 'manager' | 'member' | 'guest'.
+// O nome é derivado das permissões e nunca decide acesso no core; remover quando essas duas não
+// precisarem mais dele.
 import { TEAM_ADMIN_PERMISSION, type CorePermissionKey } from './catalog.js';
 import { MANAGER_ROLE_ID, MEMBER_ROLE_ID } from './types.js';
 

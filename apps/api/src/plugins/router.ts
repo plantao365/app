@@ -9,7 +9,6 @@ import {
   requirePermission,
   type AuthEnv,
 } from '../auth/index.js';
-import { compatRole } from '../permissions/index.js';
 import { isKernelCompatible } from './package.js';
 import type { PluginRegistry } from './registry.js';
 import { describeCatalogPlugin, type PluginStore } from './store.js';
@@ -227,8 +226,14 @@ export function createPluginsRouter({
     url.pathname = url.pathname.slice(url.pathname.indexOf(prefix) + prefix.length) || '/';
     const user = c.get('user');
     return plugin.fetch(new Request(url, c.req.raw), {
-      // O contrato 1.x do SDK expõe `role`; permissões de plugin chegam na #106.
-      user: user && { ...user, role: compatRole(user.permissions) },
+      // Só o que o contrato expõe: o plugin decide por `permissions` (efetivas na equipe ativa).
+      user: user && {
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        isMaster: user.isMaster,
+        permissions: user.permissions,
+      },
       teamId: c.get('teamId'),
     });
   };

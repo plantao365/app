@@ -7,6 +7,7 @@ import { parseArgs } from 'node:util';
 import { gunzipSync } from 'node:zlib';
 import { encodePackage } from './package.js';
 import { checkPluginStyles } from './style-check.js';
+import type { PluginPermissionDeclaration } from './index.js';
 import { scaffold } from './templates.js';
 
 /*
@@ -16,12 +17,13 @@ import { scaffold } from './templates.js';
  */
 
 export const MANIFEST_FILE = 'plantao365.plugin.json';
-const KERNEL_API = '^1.2.0';
+const KERNEL_API = '^2.0.0';
 
 interface Manifest {
   id: string;
   name: string;
   version: string;
+  permissions?: PluginPermissionDeclaration[];
   server?: { entry: string };
   web?: { entry: string };
   styleCheck?: 'passed';
@@ -33,8 +35,39 @@ class CliError extends Error {}
 const readManifest = async (dir: string): Promise<Manifest> => {
   const file = path.join(dir, MANIFEST_FILE);
   if (!existsSync(file)) throw new CliError(`${MANIFEST_FILE} não encontrado em ${dir}.`);
-  return JSON.parse(await readFile(file, 'utf8')) as Manifest;
+  const manifest = JSON.parse(await readFile(file, 'utf8')) as Manifest;
+  const errors = checkPermissions(manifest.permissions);
+  if (errors.length > 0) throw new CliError(`permissions inválido: ${errors.join(' ')}`);
+  return manifest;
 };
+
+const PERMISSION_PART = /^[a-z][a-z0-9-]{0,39}$/;
+
+/** Mesmas regras que o kernel aplica no install: formato, textos e duplicidade; vazio = válido. */
+export function checkPermissions(list: unknown): string[] {
+  if (list === undefined) return [];
+  if (!Array.isArray(list)) return ['deve ser uma lista.'];
+  const errors: string[] = [];
+  const seen = new Set<string>();
+  list.forEach((p: Partial<PluginPermissionDeclaration> | null, i) => {
+    const at = `permissions[${i}]`;
+    if (!p || typeof p !== 'object') return void errors.push(`${at}: objeto esperado.`);
+    for (const field of ['resource', 'action'] as const) {
+      if (typeof p[field] !== 'string' || !PERMISSION_PART.test(p[field])) {
+        errors.push(`${at}.${field}: use kebab-case (ex.: contact, view-own).`);
+      }
+    }
+    for (const field of ['label', 'description'] as const) {
+      if (typeof p[field] !== 'string' || p[field].trim() === '') {
+        errors.push(`${at}.${field}: obrigatório.`);
+      }
+    }
+    const key = `${p.resource}:${p.action}`;
+    if (seen.has(key)) errors.push(`${at}: permissão duplicada ${key}.`);
+    seen.add(key);
+  });
+  return errors;
+}
 
 /** Arquivos de uma pasta, com caminho relativo em barra normal (como o pacote exige). */
 async function listFiles(root: string, rel = ''): Promise<string[]> {

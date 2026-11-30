@@ -1,6 +1,13 @@
 export { CORE_PERMISSIONS, TEAM_ADMIN_PERMISSION, type CorePermissionKey } from './catalog.js';
 export { compatRole, memberRoleId, ROLE_MARKERS, type MemberRole, type Role } from './compat.js';
 export {
+  deletePluginPermissions,
+  pluginPermissionSource,
+  setPluginPermissionsActive,
+  syncPluginPermissions,
+  type PluginPermissionEntry,
+} from './plugin-catalog.js';
+export {
   permissionsOfRoles,
   permissionsOfUser,
   rolesGrant,

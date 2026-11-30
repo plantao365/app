@@ -20,7 +20,7 @@ npx plantao-plugin install contacts-0.1.0.p365 --url https://plantao.exemplo --t
 
 | Arquivo                  | Papel                                                                 |
 | ------------------------ | --------------------------------------------------------------------- |
-| `plantao365.plugin.json` | Manifesto: `id`, `name`, `version`, `kernelApi`, `settingsSchema`…    |
+| `plantao365.plugin.json` | Manifesto: `id`, `name`, `version`, `kernelApi`, `permissions`…       |
 | `server/index.ts`        | `definePlugin({ setup(ctx) { … } })`; rotas em `/api/extensions/<id>` |
 | `web/index.tsx`          | `definePluginWeb({ routes, nav, slots })`; telas em `/ext/<id>`       |
 | `web/vite.config.ts`     | Remote Module Federation `plugin_<id>`, expõe `./web`                 |

@@ -22,8 +22,12 @@ import {
 } from '../schedule-impact/index.js';
 import type { RotationAdjustersProvider } from '../schedules/index.js';
 import type { SwapGuard } from '../swaps/index.js';
-import { requireAuth, requirePermission } from '../auth/index.js';
-import { ROLE_MARKERS, type MemberRole } from '../permissions/index.js';
+import { FORBIDDEN, requireAuth } from '../auth/index.js';
+import {
+  deletePluginPermissions,
+  setPluginPermissionsActive,
+  syncPluginPermissions,
+} from '../permissions/index.js';
 import type { Sql } from '../db.js';
 import { enqueueEmail, renderEmail } from '../email/index.js';
 import { publishEvent } from '../events/index.js';
@@ -37,6 +41,7 @@ import {
   KERNEL_API_VERSION,
   packagePath,
   PluginError,
+  pluginPermissionKey,
   type PluginManifest,
   type PluginStatus,
   type PluginSummary,
@@ -85,6 +90,7 @@ interface PackageRow {
   settings: Record<string, unknown>;
 }
 
+const majorOf = (version: string) => Number(version.split('.')[0]);
 const MIN_JOB_INTERVAL_MS = 1000;
 const SYNC_CHANNEL = 'plugins_changed';
 
@@ -352,9 +358,13 @@ export class PluginRegistry implements DeliveryTarget {
       }
       assertStyleCheck(pkg);
       if (!isKernelCompatible(manifest.kernelApi)) {
+        const older = majorOf(manifest.kernelApi.slice(1)) < majorOf(KERNEL_API_VERSION);
         throw new PluginError(
           'incompatible_kernel',
-          `O plugin exige o kernel ${manifest.kernelApi}; esta versão é ${KERNEL_API_VERSION}.`,
+          `O plugin exige o kernel ${manifest.kernelApi}; esta versão é ${KERNEL_API_VERSION}.` +
+            (older
+              ? ' Instale uma versão do plugin feita para o kernel atual (contrato de permissões).'
+              : ''),
         );
       }
       const hash = sha256(archive);
@@ -379,6 +389,17 @@ export class PluginRegistry implements DeliveryTarget {
             values (${manifest.id}, ${manifest.version}, ${hash},
               ${tx.json(JSON.parse(JSON.stringify(manifest)))}, ${archive})`;
         }
+        // Catálogo de permissões: entra o que o plugin declara e sai o que a versão removeu.
+        await syncPluginPermissions(
+          tx,
+          manifest.id,
+          (manifest.permissions ?? []).map((p) => ({
+            key: pluginPermissionKey(manifest.id, p),
+            label: p.label,
+            description: p.description,
+          })),
+          row!.status !== 'disabled',
+        );
         await recordAudit(tx, {
           actorId,
           action: 'plugin.install',
@@ -463,6 +484,9 @@ export class PluginRegistry implements DeliveryTarget {
       await this.deps.sql.begin(async (txRaw) => {
         const tx = txRaw as unknown as Sql;
         await tx`delete from plugins where id = ${id}`;
+        // Sem purge as permissões ficam inativas e os papéis mantêm os vínculos para a reinstalação.
+        if (purge) await deletePluginPermissions(tx, id);
+        else await setPluginPermissionsActive(tx, id, false);
         await recordAudit(tx, {
           actorId,
           action: 'plugin.uninstall',
@@ -511,6 +535,9 @@ export class PluginRegistry implements DeliveryTarget {
       await tx`
         update plugins set status = ${status}, error = ${error}, updated_at = now()
         where id = ${id}`;
+      if (status === 'enabled' || status === 'disabled') {
+        await setPluginPermissionsActive(tx, id, status === 'enabled');
+      }
       if (action) {
         await recordAudit(tx, { actorId, action, entityType: 'plugin', entityId: id });
       }
@@ -697,13 +724,26 @@ export class PluginRegistry implements DeliveryTarget {
       },
       auth: {
         requireAuth: () => requireAuth() as unknown as MiddlewareHandler<PluginEnv>,
-        // Contrato 1.x: o papel pedido vira a permissão que o representa (muda na #106).
-        requireRole: (role) => {
-          const marker = (
-            ROLE_MARKERS as Partial<Record<string, (typeof ROLE_MARKERS)[MemberRole]>>
-          )[role];
-          const guard = marker ? requirePermission(marker) : requireAuth();
-          return guard as unknown as MiddlewareHandler<PluginEnv>;
+        // Só as permissões que o próprio plugin declara no manifesto protegem rotas dele.
+        requirePermission: (...keys) => {
+          const declared = new Set(
+            (row.manifest.permissions ?? []).map((p) => pluginPermissionKey(id, p)),
+          );
+          const foreign = keys.filter((k) => !declared.has(k));
+          if (keys.length === 0 || foreign.length > 0) {
+            throw new Error(
+              `requirePermission: ${foreign.join(', ') || 'nenhuma permissão'} não declarada em ` +
+                `permissions do manifesto (só vale <id>.recurso:ação do próprio plugin, ex.: ` +
+                `${id}.recurso:ação)`,
+            );
+          }
+          const guard: MiddlewareHandler<PluginEnv> = async (c, next) => {
+            const user = c.get('user');
+            if (!user) return c.json({ error: 'unauthenticated' }, 401);
+            if (!keys.some((k) => user.permissions.includes(k))) return c.json(FORBIDDEN, 403);
+            await next();
+          };
+          return guard;
         },
       },
       hooks: {

@@ -3,7 +3,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { meFor } from '../test/permissions';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import { PageHeader, definePluginWeb } from '@plantao365/web-sdk';
+import { Can, PageHeader, definePluginWeb } from '@plantao365/web-sdk';
 import { App } from '../App';
 import { AuthProvider } from '../auth/AuthContext';
 import { PluginProvider } from './PluginContext';
@@ -17,9 +17,23 @@ const demo = definePluginWeb({
       path: '',
       component: () => <PageHeader title="Contatos de emergência" description="Quem acionar" />,
     },
-    { path: 'admin', role: 'manager', component: () => <p>Configuração dos contatos</p> },
+    {
+      path: 'admin',
+      permission: 'demo.contact:edit',
+      component: () => (
+        <>
+          <p>Configuração dos contatos</p>
+          <Can permission="demo.contact:delete" fallback={<p>Sem exclusão</p>}>
+            <button type="button">Excluir contato</button>
+          </Can>
+        </>
+      ),
+    },
   ],
-  nav: [{ label: 'Contatos', group: 'schedule', icon: ['M3 12h18'] }],
+  nav: [
+    { label: 'Contatos', group: 'schedule', icon: ['M3 12h18'] },
+    { label: 'Config. contatos', group: 'admin', path: 'admin', permission: 'demo.contact:edit' },
+  ],
   slots: {
     home: () => <p>Aviso do plugin na home</p>,
     'profile.sections': () => <p>Seção do plugin</p>,
@@ -40,7 +54,11 @@ vi.mock('./loader', () => ({ loadFederatedPlugins: () => Promise.resolve(plugins
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
-const user = (role: 'manager' | 'member') => meFor(role);
+// Permissões de plugin entram na lista efetiva; o papel de teste só dá as do core.
+const user = (role: 'manager' | 'member', extra: string[] = []) => {
+  const me = meFor(role);
+  return { ...me, permissions: [...(me.permissions ?? []), ...extra] };
+};
 
 const manifest = {
   plugins: [
@@ -53,11 +71,11 @@ const manifest = {
   ],
 };
 
-function stubApi(role: 'manager' | 'member', manifestStatus = 200) {
+function stubApi(role: 'manager' | 'member', manifestStatus = 200, extra: string[] = []) {
   vi.stubGlobal(
     'fetch',
     vi.fn((url: string) => {
-      if (url === '/auth/me') return Promise.resolve(json(user(role)));
+      if (url === '/auth/me') return Promise.resolve(json(user(role, extra)));
       if (url === '/api/teams') return Promise.resolve(json([{ id: 't1', name: 'Infra', role }]));
       if (url === '/api/plugins/manifest') return Promise.resolve(json(manifest, manifestStatus));
       return Promise.resolve(json({}));
@@ -105,7 +123,7 @@ describe('kernel de plugins no front', () => {
     expect(document.querySelector('.home-mark svg')).not.toBeNull();
   });
 
-  it('respeita o papel da rota do plugin', async () => {
+  it('respeita a permissão da rota do plugin', async () => {
     plugins = [loaded()];
     stubApi('member');
     renderApp('/ext/demo/admin');
@@ -113,11 +131,27 @@ describe('kernel de plugins no front', () => {
     expect(screen.queryByText('Configuração dos contatos')).toBeNull();
   });
 
-  it('gestor acessa a rota restrita', async () => {
+  it('papel com a permissão do plugin acessa a rota; o botão segue <Can>', async () => {
+    plugins = [loaded()];
+    stubApi('member', 200, ['demo.contact:edit']);
+    renderApp('/ext/demo/admin');
+    expect(await screen.findByText('Configuração dos contatos')).toBeTruthy();
+    expect(screen.getByText('Sem exclusão')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Excluir contato' })).toBeNull();
+    expect(screen.getByRole('link', { name: /Config. contatos/ })).toBeTruthy();
+    cleanup();
+    stubApi('member', 200, ['demo.contact:edit', 'demo.contact:delete']);
+    renderApp('/ext/demo/admin');
+    expect(await screen.findByRole('button', { name: 'Excluir contato' })).toBeTruthy();
+  });
+
+  it('item de menu e rota do plugin somem sem a permissão (gestor do core não basta)', async () => {
     plugins = [loaded()];
     stubApi('manager');
     renderApp('/ext/demo/admin');
-    expect(await screen.findByText('Configuração dos contatos')).toBeTruthy();
+    expect(await screen.findByText('Acesso restrito')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /Config. contatos/ })).toBeNull();
+    expect(screen.getByRole('link', { name: /^Contatos/ })).toBeTruthy();
   });
 
   it('plugin inexistente é página não encontrada; front que falhou mostra aviso', async () => {

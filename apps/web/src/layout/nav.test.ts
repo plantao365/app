@@ -60,14 +60,14 @@ describe('menu por permissão', () => {
     expect(firstAllowedPath(canOf([]))).toBe('/home');
   });
 
-  it('item de plugin exige a permissão equivalente ao papel declarado', () => {
+  it('item de plugin exige a permissão declarada (padrão plugin:use)', () => {
     const items = pluginNavItems([
       {
         id: 'x',
         module: {
           nav: [
             { path: '', label: 'Aberto', group: 'schedule' },
-            { path: 'admin', label: 'Admin', group: 'admin', role: 'manager' },
+            { path: 'admin', label: 'Admin', group: 'admin', permission: 'demo.thing:edit' },
           ],
         },
       },
@@ -77,7 +77,8 @@ describe('menu por permissão', () => {
         .filter((i) => i.to.startsWith('/ext/'))
         .map((i) => i.label);
     expect(visible(permissionsFor('member'))).toEqual(['Aberto']);
-    expect(visible(permissionsFor('manager'))).toEqual(['Aberto', 'Admin']);
+    expect(visible([...permissionsFor('member'), 'demo.thing:edit'])).toEqual(['Aberto', 'Admin']);
+    expect(visible(permissionsFor('manager'))).toEqual(['Aberto']);
     expect(visible(permissionsFor('guest'))).toEqual([]);
   });
 });
