@@ -39,7 +39,10 @@ export const pluginManifestSchema = z.object({
     .string()
     .regex(/^[a-z][a-z0-9-]{1,39}$/)
     // Colidiriam com rotas de /api/plugins e do front.
-    .refine((id) => !['catalog', 'keys', 'manifest', 'store', 'upload'].includes(id), 'reservado'),
+    .refine(
+      (id) => !['catalog', 'core', 'keys', 'manifest', 'store', 'upload'].includes(id),
+      'reservado',
+    ),
   name: z.string().trim().min(1).max(100),
   version: z.string().regex(SEMVER),
   description: z.string().trim().max(500).optional(),

@@ -87,6 +87,12 @@ describe('pacote de plugin', () => {
     ).toThrow(/permissions/);
   });
 
+  it('reserva o id core: é a origem das permissões do core no catálogo', () => {
+    expect(() =>
+      decodePackage(encodePackage({ ...manifest, id: 'core' }, { 'server/index.js': '' })),
+    ).toThrow(/inválido/);
+  });
+
   it('o kernel atual exige o contrato 2.x (plugin 1.x é recusado)', () => {
     expect(KERNEL_API_VERSION).toBe('2.0.0');
     expect(isKernelCompatible('^2.0.0')).toBe(true);

@@ -144,7 +144,7 @@ tem `plugin:use` só lê o que o manifesto libera em `guestReadPaths`.
 ## Permissões de plugins
 
 O `plantao365.plugin.json` declara `permissions: [{ resource, action, label, description }]` e o
-kernel publica cada uma como `<id-do-plugin>.<resource>:<action>` (`source = plugin:<id>`). Formato,
+kernel publica cada uma como `<id-do-plugin>.<resource>:<action>` (`source` = id do plugin, que agrupa o catálogo). Formato,
 tamanho e duplicidade são validados na instalação.
 
 - **Instalar ou atualizar**: sincroniza o catálogo. A permissão que a versão nova deixou de declarar

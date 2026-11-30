@@ -7,8 +7,8 @@ export interface PluginPermissionEntry {
   description: string;
 }
 
-/** `source` das linhas de `permissions` que pertencem ao plugin. */
-export const pluginPermissionSource = (pluginId: string) => `plugin:${pluginId}`;
+/** `source` das linhas de `permissions` do plugin: o próprio id (o do core é 'core'). */
+export const pluginPermissionSource = (pluginId: string) => pluginId;
 
 /**
  * Sincroniza o catálogo do plugin com o que o manifesto declara: insere as novas, atualiza os

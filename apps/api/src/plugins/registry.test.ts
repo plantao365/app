@@ -254,7 +254,7 @@ describe.skipIf(!TEST_DATABASE_URL)('kernel de plugins', () => {
   it('declarar permissão não concede acesso: o papel precisa recebê-la', async () => {
     const [perm] = await sql<{ key: string; source: string; active: boolean }[]>`
       select key, source, active from permissions where key = 'demo.note:write'`;
-    expect(perm).toMatchObject({ source: 'plugin:demo', active: true });
+    expect(perm).toMatchObject({ source: 'demo', active: true });
     // Admin recebe por ser calculado; Gestor e Membro só com vínculo explícito.
     expect(await permissionsOfRoles(sql, [ADMIN_ROLE_ID])).toContain('demo.note:write');
     const who = await (await call('GET', '/extensions/demo/whoami', member)).json();
@@ -278,7 +278,7 @@ describe.skipIf(!TEST_DATABASE_URL)('kernel de plugins', () => {
         { 'server/index.js': 'export default { setup() {} };' },
       );
     const catalog = () => sql<{ key: string; active: boolean }[]>`
-      select key, active from permissions where source = 'plugin:perm' order by key`;
+      select key, active from permissions where source = 'perm' order by key`;
     const grants = () => sql<{ key: string }[]>`
       select permission_key as key from role_permissions where permission_key like 'perm.%'`;
 
