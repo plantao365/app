@@ -86,14 +86,19 @@ test.describe('papéis e permissões', () => {
     const carla = await userWithSession('carla@e2e.test', 'Carla');
     const [team] = await sql<{ name: string }[]>`
       select name from teams where id = ${env.DEFAULT_TEAM_ID}`;
-    await page.goto(`/teams/${env.DEFAULT_TEAM_ID}/members`);
+    await page.goto(`/teams/${env.DEFAULT_TEAM_ID}/members/new`);
     await page
-      .getByLabel(`Adicionar membro a ${team!.name}`)
+      .getByRole('combobox', { name: 'Membro', exact: true })
       .selectOption({ label: 'Carla (carla@e2e.test)' });
-    await page.getByLabel('Papel do novo membro').selectOption({ label: ROLE_NAME });
-    await page.getByRole('button', { name: `Vincular a ${team!.name}` }).click();
-    await expect(page.getByText('Carla', { exact: false }).first()).toBeVisible();
-    await expect(page.getByLabel(`Papel de Carla em ${team!.name}`)).toHaveValue(roleId);
+    await page
+      .getByRole('combobox', { name: 'Papel', exact: true })
+      .selectOption({ label: ROLE_NAME });
+    await page.getByRole('button', { name: 'Vincular', exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/teams/${env.DEFAULT_TEAM_ID}/members$`));
+    const row = page
+      .getByRole('table', { name: `Membros de ${team!.name}` })
+      .getByRole('row', { name: /Carla/ });
+    await expect(row).toContainText(ROLE_NAME);
 
     member = await contextOf(browser, carla.token);
     const mine = await member.newPage();
