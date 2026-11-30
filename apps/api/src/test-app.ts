@@ -4,6 +4,7 @@ import { csrfProtection, sessionMiddleware, SESSION_COOKIE } from './auth/index.
 import type { AuthEnv } from './auth/index.js';
 import { createSession } from './auth/sessions.js';
 import type { Sql } from './db.js';
+import { memberRoleId } from './permissions/index.js';
 import { teamMiddleware } from './teams/index.js';
 import { OidcError, type OidcProvider } from './auth/oidc.js';
 
@@ -32,13 +33,13 @@ export async function loginAs(
   },
 ): Promise<TestUser> {
   const [u] = await sql<{ id: string }[]>`
-    insert into users (email, name, role, active, participates_in_rotation)
-    values (${opts.email}, ${opts.name ?? 'Fulano'}, ${opts.role ?? 'member'},
+    insert into users (email, name, active, participates_in_rotation)
+    values (${opts.email}, ${opts.name ?? 'Fulano'},
       ${opts.active ?? true}, ${opts.participatesInRotation ?? true})
     returning id`;
   await sql`
-    insert into team_members (team_id, user_id, role, participates_in_rotation)
-    values (${DEFAULT_TEAM_ID}, ${u!.id}, ${opts.role ?? 'member'},
+    insert into team_members (team_id, user_id, role_id, participates_in_rotation)
+    values (${DEFAULT_TEAM_ID}, ${u!.id}, ${memberRoleId(opts.role ?? 'member')},
       ${opts.participatesInRotation ?? true})`;
   const { token } = await createSession(sql, u!.id, 3600);
   return { id: u!.id, cookie: `${SESSION_COOKIE}=${token}` };

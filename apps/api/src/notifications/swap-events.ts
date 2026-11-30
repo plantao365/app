@@ -4,6 +4,7 @@ import type { Sql } from '../db.js';
 import type { Logger } from '../logger.js';
 import { publishEvent } from '../events/publisher.js';
 import type { SwapEvent, SwapShiftInfo } from '../swaps/index.js';
+import { MANAGER_ROLE_ID } from '../permissions/index.js';
 
 export interface SwapEventsDeps {
   db: Sql;
@@ -38,7 +39,7 @@ async function activeManagers(sql: Sql, memberId: string): Promise<Recipient[]> 
     select id, name, email from users
     where active and not is_master
       and id in (
-        select user_id from team_members where role = 'manager' and team_id in (
+        select user_id from team_members where role_id = ${MANAGER_ROLE_ID} and team_id in (
           select team_id from team_members where user_id = ${memberId}))
     order by id`;
 }

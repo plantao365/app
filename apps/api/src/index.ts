@@ -11,6 +11,7 @@ import { startEventWorker } from './events/index.js';
 import { createLogger } from './logger.js';
 import { loadMigrations, migrateUpLocked } from './migrator.js';
 import { createEventHandlers } from './notifications/handlers.js';
+import { syncCorePermissions } from './permissions/index.js';
 import {
   createPluginStore,
   DEFAULT_CATALOG_URL,
@@ -72,6 +73,7 @@ if (config.AUTO_MIGRATE) {
   }
 }
 
+await syncCorePermissions(db);
 await bootstrapManagers(db, config.MANAGER_EMAILS);
 await syncMasterUser(db, authOptions.master);
 const mailer = createMailer(smtp, logger);

@@ -5,6 +5,7 @@ import { createSession } from './auth/sessions.js';
 import { SESSION_COOKIE, type AuthOptions } from './auth/index.js';
 import { createLogger } from './logger.js';
 import { createTestDb, TEST_DATABASE_URL, type TestDb } from './test-utils.js';
+import { memberRoleId } from './permissions/index.js';
 
 const authOptions: AuthOptions = {
   appBaseUrl: 'http://localhost:5173',
@@ -21,11 +22,11 @@ describe.skipIf(!TEST_DATABASE_URL)('authz integration', () => {
   let managerCookie: string;
   let memberCookie: string;
 
-  async function login(email: string, role: string): Promise<string> {
+  async function login(email: string, role: 'manager' | 'member'): Promise<string> {
     const [u] = await t.sql<{ id: string }[]>`
-      insert into users (email, name, role) values (${email}, 'Fulano', ${role}) returning id`;
-    await t.sql`insert into team_members (team_id, user_id, role)
-      values (${DEFAULT_TEAM}, ${u!.id}, ${role === 'manager' ? 'manager' : 'member'})`;
+      insert into users (email, name) values (${email}, 'Fulano') returning id`;
+    await t.sql`insert into team_members (team_id, user_id, role_id)
+      values (${DEFAULT_TEAM}, ${u!.id}, ${memberRoleId(role)})`;
     const { token } = await createSession(t.sql, u!.id, 3600);
     return `${SESSION_COOKIE}=${token}`;
   }

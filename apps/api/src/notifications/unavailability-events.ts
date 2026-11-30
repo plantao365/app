@@ -3,6 +3,7 @@ import type { Sql } from '../db.js';
 import type { Logger } from '../logger.js';
 import { publishEvent } from '../events/publisher.js';
 import type { UnavailabilityConflictEvent } from '../unavailability/index.js';
+import { MANAGER_ROLE_ID } from '../permissions/index.js';
 
 export interface UnavailabilityEventsDeps {
   db: Sql;
@@ -31,7 +32,7 @@ export async function notifyUnavailabilityConflict(
     select id, email from users
     where active and not is_master
       and id in (
-        select user_id from team_members where role = 'manager' and team_id in (
+        select user_id from team_members where role_id = ${MANAGER_ROLE_ID} and team_id in (
           select team_id from team_members where user_id = ${event.userId}))
     order by id`;
   const appUrl = opts.appBaseUrl ? new URL('/schedule', opts.appBaseUrl).href : undefined;
