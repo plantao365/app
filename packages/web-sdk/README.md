@@ -8,7 +8,7 @@ Design system compartilhado e SDK do front para plugins do Plantão365. O app e 
   - **Primários**: escala crua (`--color-gray-*`, `--color-blue-*`, `--space-*`, `--radius-*`, `--font-*`, `--ease-*`). Não use direto.
   - **Semânticos**: papel na interface, com claro/escuro (`--bg`, `--surface`, `--surface-2`, `--border`, `--text`, `--muted`, `--accent`, `--danger`, `--success`, `--warning`, `--ring`, `--radius`, `--space`, `--font`…). Componentes e plugins usam só estes.
 - Componentes "dumb" (só props → visual, sem estado de app nem HTTP): `PageHeader`, `FilterBar` (+ `normalizeSearch`), `EmptyState`, `FormPage`/`FormSection`/`FormActions`, `Breadcrumb`, `ConfirmDialog`, `InfoDialog`, `Pagination` (+ `usePagination`) e `PluginPage`. Tabela: classes `ui-table-wrap` / `ui-table`.
-- Serviços do host (registrados pelo app com `registerWebSdk`): `api`, `toast`, `useActiveTeam`, `useRole`.
+- Serviços do host (registrados pelo app com `registerWebSdk`): `api`, `toast`, `useActiveTeam`, `usePermissions` (`can`, `permissions`) e o componente `<Can permission="...">` para esconder botões e blocos sem a permissão. `PluginRoute` e `PluginNavItem` aceitam `permission` (uma chave ou lista; padrão `plugin:use`).
 
 O host carrega `tokens.css`, `ui.css` (estilos dos componentes) e os estilos globais (botões `.btn`, campos de formulário). O plugin não importa nem redefine nada disso.
 

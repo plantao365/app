@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { settingsSchemaSchema, type SettingsSchema } from './settings-schema.js';
 
 /** Versão do contrato do kernel (ver packages/plugin-sdk). Mude o major ao quebrar o contrato. */
-export const KERNEL_API_VERSION = '1.2.0';
+export const KERNEL_API_VERSION = '2.0.0';
 
 export const PLUGIN_STATUSES = ['installed', 'enabled', 'disabled', 'failed'] as const;
 export type PluginStatus = (typeof PLUGIN_STATUSES)[number];
@@ -15,6 +15,24 @@ export const packagePath = z
   .max(200)
   .regex(/^[A-Za-z0-9_.-]+(\/[A-Za-z0-9_.-]+)*$/)
   .refine((p) => p.split('/').every((s) => s !== '.' && s !== '..'), 'caminho inválido');
+
+const PERMISSION_PART = /^[a-z][a-z0-9-]{0,39}$/;
+export const MAX_PLUGIN_PERMISSIONS = 100;
+
+/** Permissão declarada pelo plugin; o kernel a publica como `<id>.<resource>:<action>`. */
+export const pluginPermissionSchema = z.object({
+  resource: z.string().regex(PERMISSION_PART, 'resource em kebab-case (ex.: contact)'),
+  action: z.string().regex(PERMISSION_PART, 'action em kebab-case (ex.: view-own)'),
+  label: z.string().trim().min(1).max(100),
+  description: z.string().trim().min(1).max(300),
+});
+export type PluginPermissionDeclaration = z.infer<typeof pluginPermissionSchema>;
+
+/** Chave completa da permissão declarada, prefixada com o id do plugin. */
+export const pluginPermissionKey = (
+  pluginId: string,
+  p: Pick<PluginPermissionDeclaration, 'resource' | 'action'>,
+) => `${pluginId}.${p.resource}:${p.action}`;
 
 export const pluginManifestSchema = z.object({
   id: z
@@ -41,6 +59,24 @@ export const pluginManifestSchema = z.object({
   styleCheck: z.literal('passed').optional(),
   /** Campos da configuração (subconjunto de JSON Schema); gera o formulário em /plugins/:id. */
   settingsSchema: settingsSchemaSchema.optional(),
+  /**
+   * Permissões que o plugin oferece ao cadastro de papéis. Declarar não concede acesso: só o Admin
+   * recebe automaticamente; o resto é configurado nos papéis.
+   */
+  permissions: z
+    .array(pluginPermissionSchema)
+    .max(MAX_PLUGIN_PERMISSIONS)
+    .superRefine((list, ctx) => {
+      const seen = new Set<string>();
+      list.forEach((p, index) => {
+        const key = `${p.resource}:${p.action}`;
+        if (seen.has(key)) {
+          ctx.addIssue({ code: 'custom', path: [index], message: `permissão duplicada: ${key}` });
+        }
+        seen.add(key);
+      });
+    })
+    .optional(),
 });
 export type PluginManifest = z.infer<typeof pluginManifestSchema>;
 

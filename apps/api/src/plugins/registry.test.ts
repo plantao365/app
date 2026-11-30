@@ -7,6 +7,12 @@ import type { AuthEnv } from '../auth/index.js';
 import type { Sql } from '../db.js';
 import { processDomainEvents } from '../events/index.js';
 import { createLogger } from '../logger.js';
+import {
+  ADMIN_ROLE_ID,
+  MANAGER_ROLE_ID,
+  permissionsOfRoles,
+  permissionsOfUser,
+} from '../permissions/index.js';
 import { buildTestApp, csrfHeaders, loginAs, TEST_ORIGIN, type TestUser } from '../test-app.js';
 import { createTestDb, TEST_DATABASE_URL, type TestDb } from '../test-utils.js';
 import { processPluginDeliveries } from './deliveries.js';
@@ -24,7 +30,7 @@ export default {
       const rows = await ctx.withSchema((tx) => tx\`select body from notes order by id\`);
       return c.json({ label: '${label}', notes: rows.map((r) => r.body), user: c.get('user').email, settings: ctx.settings });
     });
-    ctx.router.post('/notes', ctx.auth.requireRole('manager'), async (c) => {
+    ctx.router.post('/notes', ctx.auth.requirePermission('demo.note:write'), async (c) => {
       const { body } = await c.req.json();
       await ctx.withSchema(async (tx) => {
         await tx\`insert into notes (body) values (\${body})\`;
@@ -33,6 +39,7 @@ export default {
       });
       return c.json({ ok: true }, 201);
     });
+    ctx.router.get('/whoami', ctx.auth.requireAuth(), (c) => c.json({ user: c.get('user') }));
     ctx.router.get('/boom', () => { throw new Error('kaboom'); });
     ctx.events.subscribe('demo.note.created', async (tx, event) => {
       await tx\`insert into plugin_demo.notes (body) values (\${'echo:' + event.payload.body})\`;
@@ -45,7 +52,7 @@ const manifest = (id: string, version = '1.0.0'): PluginManifest => ({
   id,
   name: `Plugin ${id}`,
   version,
-  kernelApi: '^1.0.0',
+  kernelApi: '^2.0.0',
   server: { entry: 'server/index.js' },
 });
 
@@ -58,6 +65,9 @@ const demoPackage = (version = '1.0.0', label = 'v1') =>
   upload(
     {
       ...manifest('demo', version),
+      permissions: [
+        { resource: 'note', action: 'write', label: 'Escrever notas', description: 'Criar notas.' },
+      ],
       settingsSchema: {
         type: 'object',
         properties: { color: { type: 'string', title: 'Cor', enum: ['azul', 'verde'] } },
@@ -158,7 +168,7 @@ describe.skipIf(!TEST_DATABASE_URL)('kernel de plugins', () => {
       versions: [
         {
           version: '1.0.0',
-          kernelApi: '^1.0.0',
+          kernelApi: '^2.0.0',
           url: 'loja.p365',
           sha256: sha256(archive),
           signature: signature.toString('base64'),
@@ -208,7 +218,7 @@ describe.skipIf(!TEST_DATABASE_URL)('kernel de plugins', () => {
   });
 
   it('recusa kernelApi incompatível', async () => {
-    const pkg = upload({ ...manifest('future'), kernelApi: '^2.0.0' }, { 'server/index.js': '' });
+    const pkg = upload({ ...manifest('future'), kernelApi: '^3.0.0' }, { 'server/index.js': '' });
     const res = await call('POST', '/plugins', master, pkg);
     expect(res.status).toBe(422);
     expect(await res.json()).toMatchObject({ error: 'incompatible_kernel' });
@@ -219,6 +229,9 @@ describe.skipIf(!TEST_DATABASE_URL)('kernel de plugins', () => {
     expect((await call('GET', '/extensions/demo/notes', member)).status).toBe(404);
 
     expect((await call('POST', '/plugins/demo/enable', master)).status).toBe(200);
+    await sql`
+      insert into role_permissions (role_id, permission_key)
+      values (${MANAGER_ROLE_ID}, 'demo.note:write')`;
     expect((await call('POST', '/extensions/demo/notes', member, { body: 'x' })).status).toBe(403);
     expect((await call('POST', '/extensions/demo/notes', manager, { body: 'oi' })).status).toBe(
       201,
@@ -236,6 +249,120 @@ describe.skipIf(!TEST_DATABASE_URL)('kernel de plugins', () => {
 
     const list = await (await call('GET', '/plugins', manager)).json();
     expect(list.plugins).toMatchObject([{ id: 'demo', status: 'enabled', active: true }]);
+  });
+
+  it('declarar permissão não concede acesso: o papel precisa recebê-la', async () => {
+    const [perm] = await sql<{ key: string; source: string; active: boolean }[]>`
+      select key, source, active from permissions where key = 'demo.note:write'`;
+    expect(perm).toMatchObject({ source: 'plugin:demo', active: true });
+    // Admin recebe por ser calculado; Gestor e Membro só com vínculo explícito.
+    expect(await permissionsOfRoles(sql, [ADMIN_ROLE_ID])).toContain('demo.note:write');
+    const who = await (await call('GET', '/extensions/demo/whoami', member)).json();
+    expect(who.user.permissions).toContain('plugin:use');
+    expect(who.user.permissions).not.toContain('demo.note:write');
+    expect(who.user).not.toHaveProperty('role');
+    const mine = await (await call('GET', '/extensions/demo/whoami', manager)).json();
+    expect(mine.user.permissions).toContain('demo.note:write');
+  });
+
+  it('catálogo acompanha instalar, desabilitar, atualizar, desinstalar e purge', async () => {
+    const item = (action: string) => ({
+      resource: 'item',
+      action,
+      label: `Item ${action}`,
+      description: `Permite ${action} em itens.`,
+    });
+    const version = (v: string, actions: string[]) =>
+      upload(
+        { ...manifest('perm', v), permissions: actions.map(item) },
+        { 'server/index.js': 'export default { setup() {} };' },
+      );
+    const catalog = () => sql<{ key: string; active: boolean }[]>`
+      select key, active from permissions where source = 'plugin:perm' order by key`;
+    const grants = () => sql<{ key: string }[]>`
+      select permission_key as key from role_permissions where permission_key like 'perm.%'`;
+
+    const v1 = version('1.0.0', ['view', 'edit']);
+    expect((await call('POST', '/plugins', master, v1)).status).toBe(201);
+    expect(await catalog()).toMatchObject([
+      { key: 'perm.item:edit', active: true },
+      { key: 'perm.item:view', active: true },
+    ]);
+    await sql`
+      insert into role_permissions (role_id, permission_key)
+      values (${MANAGER_ROLE_ID}, 'perm.item:edit'), (${MANAGER_ROLE_ID}, 'perm.item:view')`;
+    expect(await permissionsOfUser(sql, manager.id)).toContain('perm.item:edit');
+
+    // Desabilitado: inativas (ninguém as recebe), vínculos mantidos.
+    await call('POST', '/plugins/perm/enable', master);
+    await call('POST', '/plugins/perm/disable', master);
+    expect(await catalog()).toMatchObject([{ active: false }, { active: false }]);
+    expect(await permissionsOfUser(sql, manager.id)).not.toContain('perm.item:edit');
+    expect(await grants()).toHaveLength(2);
+    await call('POST', '/plugins/perm/enable', master);
+    expect(await permissionsOfUser(sql, manager.id)).toContain('perm.item:edit');
+
+    // A versão nova remove `view`: sai do catálogo e dos papéis; `edit` fica com o vínculo.
+    const v11 = version('1.1.0', ['edit']);
+    expect((await call('POST', '/plugins', master, v11)).status).toBe(201);
+    expect(await catalog()).toMatchObject([{ key: 'perm.item:edit', active: true }]);
+    expect(await grants()).toMatchObject([{ key: 'perm.item:edit' }]);
+
+    // Desinstalar sem purge: inativas, vínculos preservados para a reinstalação.
+    await call('DELETE', '/plugins/perm', master);
+    expect(await catalog()).toMatchObject([{ key: 'perm.item:edit', active: false }]);
+    expect(await grants()).toHaveLength(1);
+    expect((await call('POST', '/plugins', master, v11)).status).toBe(201);
+    expect(await catalog()).toMatchObject([{ active: true }]);
+    expect(await permissionsOfUser(sql, manager.id)).toContain('perm.item:edit');
+
+    // --purge apaga o catálogo e os vínculos.
+    expect((await call('DELETE', '/plugins/perm?purge=true', master)).status).toBe(200);
+    expect(await catalog()).toHaveLength(0);
+    expect(await grants()).toHaveLength(0);
+  });
+
+  it('valida permissions no install e o prefixo na rota', async () => {
+    const withPerms = (permissions: unknown[]) =>
+      upload({ ...manifest('badperm'), permissions } as PluginManifest, {
+        'server/index.js': '',
+      });
+    const ok = { resource: 'item', action: 'view', label: 'Ver', description: 'Ver itens.' };
+    const cases: [unknown[], RegExp][] = [
+      [[ok, ok], /duplicada: item:view/],
+      [[{ ...ok, resource: 'Item' }], /resource/],
+      [[{ ...ok, action: 'ver:tudo' }], /action/],
+    ];
+    for (const [list, message] of cases) {
+      const res = await call('POST', '/plugins', master, withPerms(list));
+      expect(res.status).toBe(400);
+      const body = await res.json();
+      expect(body.error).toBe('invalid_package');
+      expect(body.message).toMatch(message);
+    }
+    expect(await sql`select 1 from plugins where id = 'badperm'`).toHaveLength(0);
+
+    // Permissão que o plugin não declarou (ou de outro dono) não protege rota dele.
+    const rogue = upload(manifest('rogue'), {
+      'server/index.js': `export default { setup(ctx) {
+        ctx.router.get('/x', ctx.auth.requirePermission('demo.note:write'), (c) => c.text('x'));
+      } };`,
+    });
+    await call('POST', '/plugins', master, rogue);
+    const res = await call('POST', '/plugins/rogue/enable', master);
+    expect(res.status).toBe(422);
+    expect((await res.json()).message).toContain('não declarada');
+    await call('DELETE', '/plugins/rogue?purge=true', master);
+  });
+
+  it('recusa plugin do contrato antigo com mensagem clara', async () => {
+    const old = upload({ ...manifest('old'), kernelApi: '^1.2.0' }, { 'server/index.js': '' });
+    const res = await call('POST', '/plugins', master, old);
+    expect(res.status).toBe(422);
+    const body = await res.json();
+    expect(body.error).toBe('incompatible_kernel');
+    expect(body.message).toContain('^1.2.0');
+    expect(body.message).toContain('kernel atual');
   });
 
   it('erro na rota do plugin vira 500 sem derrubar o core', async () => {

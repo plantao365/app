@@ -2,7 +2,7 @@ import type { Hono, MiddlewareHandler } from 'hono';
 import type postgres from 'postgres';
 
 /*
- * Contrato v1.2.0 do kernel (KERNEL_API_VERSION em apps/api/src/plugins/types.ts). O manifesto
+ * Contrato v2.0.0 do kernel (KERNEL_API_VERSION em apps/api/src/plugins/types.ts). O manifesto
  * declara `kernelApi: "^MAJOR.MINOR.PATCH"`; o kernel recusa outro major ou minor/patch mais novo.
  * Quase só tipos; em runtime a API usa o lint de estilo e o formato do pacote. A CLI
  * (`plantao-plugin`, em cli.ts) não é exportada aqui.
@@ -14,15 +14,34 @@ export { checkPluginStyles, type StyleViolation } from './style-check.js';
 export type PluginSql = postgres.Sql;
 export type PluginTx = postgres.Sql | postgres.TransactionSql;
 
-export type PluginRole = 'manager' | 'member' | 'guest';
+/**
+ * Permissão de plugin: `<pluginId>.recurso:ação`. O manifesto declara só `resource` e `action`; o
+ * kernel prefixa com o id do plugin.
+ */
+export type PluginPermission = `${string}.${string}:${string}`;
+
+/** Item de `permissions` no `plantao365.plugin.json`. */
+export interface PluginPermissionDeclaration {
+  /** Recurso em kebab-case (ex.: `contact`). */
+  resource: string;
+  /** Ação em kebab-case (ex.: `view`, `edit`). */
+  action: string;
+  /** Nome exibido no cadastro de papéis. */
+  label: string;
+  description: string;
+}
 
 /** Usuário da requisição, como o core o resolve (sessão + equipe ativa). */
 export interface PluginUser {
   id: string;
   email: string;
   name: string;
-  role: PluginRole;
   isMaster: boolean;
+  /**
+   * Permissões efetivas do usuário na equipe ativa (as do core e as de plugins). Só aparecem as
+   * ativas: plugin desabilitado não concede nada.
+   */
+  permissions: readonly string[];
 }
 
 export interface PluginEnv {
@@ -183,7 +202,14 @@ export interface PluginContext {
   };
   auth: {
     requireAuth(): MiddlewareHandler<PluginEnv>;
-    requireRole(role: PluginRole): MiddlewareHandler<PluginEnv>;
+    /**
+     * Exige sessão e ao menos uma das permissões (negado por padrão: 401 sem sessão, 403 sem a
+     * permissão). Só vale permissão declarada em `permissions` no manifesto deste plugin
+     * (`<id>.recurso:ação`); outra chave lança no `setup` e o plugin fica `failed`.
+     */
+    requirePermission(
+      ...keys: [PluginPermission, ...PluginPermission[]]
+    ): MiddlewareHandler<PluginEnv>;
   };
 }
 

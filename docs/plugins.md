@@ -35,40 +35,57 @@ A loja é um `catalog.json` estático com os pacotes ao lado, servido por CDN so
 
 ### Servidor (`definePlugin({ setup(ctx) })`)
 
-| `ctx`                                                   | Uso                                                                                                                                  |
-| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `router`                                                | Rotas em `/api/extensions/<id>/...`, já com sessão, CSRF e equipe ativa (`c.get('user')`, `c.get('teamId')`).                        |
-| `auth.requireAuth()` / `auth.requireRole('manager')`    | `manager` exige `team-member:edit`; `member`, `schedule:view-own`. Sem `plugin:use` (ex.: convidado), só lê `guestReadPaths`.        |
-| `db`, `withSchema(fn)`                                  | SQL (`postgres.js`). `withSchema` abre transação com `search_path` no schema `plugin_<id>`.                                          |
-| migrações (`migrations/NNNN_nome.up.sql` / `.down.sql`) | Rodam no schema do plugin ao ativar, uma vez entre réplicas (advisory lock). Nunca edite migração publicada.                         |
-| `audit(tx, entry)`                                      | Grava no `audit_log`; a ação ganha o prefixo `<id>.`. Toda mutação feita por gestor audita na mesma transação.                       |
-| `events.publish` / `events.subscribe`                   | Outbox de eventos do core. Assine eventos do core (ex.: `team.member_added`) ou de outros plugins; erro no handler = nova tentativa. |
-| `enqueueEmail(tx, email)`                               | E-mail na outbox do core com o layout base. O plugin manda texto (parágrafos, linhas, ação); nunca HTML próprio.                     |
-| `jobs.register({ name, intervalMs, run })`              | Job periódico (mínimo 1 s); parado no disable/upgrade.                                                                               |
-| `hooks.rotation.prepare` / `hooks.swaps.beforeAction`   | Ajustes na geração da escala e veto de ações de troca.                                                                               |
-| `scheduleImpact.run(tx, trigger)`                       | Regra core: mutação que pode invalidar plantão publicado passa por aqui, na transação.                                               |
-| `settings`                                              | Configuração salva pela master key, validada contra o `settingsSchema` do manifesto.                                                 |
+| `ctx`                                                   | Uso                                                                                                                                             |
+| ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `router`                                                | Rotas em `/api/extensions/<id>/...`, já com sessão, CSRF e equipe ativa (`c.get('user')`, `c.get('teamId')`).                                   |
+| `auth.requireAuth()` / `auth.requirePermission(...)`    | Permissão declarada no manifesto (`<id>.recurso:ação`); 401 sem sessão, 403 sem ela. Sem `plugin:use` (ex.: convidado), só lê `guestReadPaths`. |
+| `db`, `withSchema(fn)`                                  | SQL (`postgres.js`). `withSchema` abre transação com `search_path` no schema `plugin_<id>`.                                                     |
+| migrações (`migrations/NNNN_nome.up.sql` / `.down.sql`) | Rodam no schema do plugin ao ativar, uma vez entre réplicas (advisory lock). Nunca edite migração publicada.                                    |
+| `audit(tx, entry)`                                      | Grava no `audit_log`; a ação ganha o prefixo `<id>.`. Toda mutação feita por gestor audita na mesma transação.                                  |
+| `events.publish` / `events.subscribe`                   | Outbox de eventos do core. Assine eventos do core (ex.: `team.member_added`) ou de outros plugins; erro no handler = nova tentativa.            |
+| `enqueueEmail(tx, email)`                               | E-mail na outbox do core com o layout base. O plugin manda texto (parágrafos, linhas, ação); nunca HTML próprio.                                |
+| `jobs.register({ name, intervalMs, run })`              | Job periódico (mínimo 1 s); parado no disable/upgrade.                                                                                          |
+| `hooks.rotation.prepare` / `hooks.swaps.beforeAction`   | Ajustes na geração da escala e veto de ações de troca.                                                                                          |
+| `scheduleImpact.run(tx, trigger)`                       | Regra core: mutação que pode invalidar plantão publicado passa por aqui, na transação.                                                          |
+| `settings`                                              | Configuração salva pela master key, validada contra o `settingsSchema` do manifesto.                                                            |
 
 ### Front (`definePluginWeb({ routes, nav, slots })`)
 
-- **Rotas**: em `/ext/<id>/<path>`, com papel mínimo por rota (`role`).
-- **Menu**: `nav` com grupo (`schedule` ou `admin`), papel e ícone como dados `d` de paths SVG 24x24 em traço.
-- **Slots**: `home` (kernel `1.2.0`), `schedule.toolbar`, `my-schedule.aside` e `profile.sections`. O host dá a moldura e o isolamento de erro. O conteúdo de `home` aparece abaixo da marca do app na tela inicial, para todos os papéis (use `useRole` para restringir).
-- **Componentes e serviços**: só do `web-sdk` (`PluginPage`, `PageHeader`, `FilterBar`, `ui-table`, `FormPage`/`FormSection`/`FormActions`, `ConfirmDialog`, `EmptyState`, `Pagination`, `api`, `toast`, `useRole`, `useActiveTeam`). Siga o padrão de telas do [CLAUDE.md](../CLAUDE.md) e o [checklist visual](../packages/web-sdk/README.md#checklist-visual-do-plugin).
+- **Rotas**: em `/ext/<id>/<path>`, com a permissão da rota (`permission`; padrão `plugin:use`).
+- **Menu**: `nav` com grupo (`schedule` ou `admin`), permissão (`permission`) e ícone como dados `d` de paths SVG 24x24 em traço.
+- **Slots**: `home` (kernel `1.2.0`), `schedule.toolbar`, `my-schedule.aside` e `profile.sections`. O host dá a moldura e o isolamento de erro. O conteúdo de `home` aparece abaixo da marca do app na tela inicial, para todos os papéis (use `<Can>` para restringir).
+- **Componentes e serviços**: só do `web-sdk` (`PluginPage`, `PageHeader`, `FilterBar`, `ui-table`, `FormPage`/`FormSection`/`FormActions`, `ConfirmDialog`, `EmptyState`, `Pagination`, `api`, `toast`, `usePermissions`/`<Can>`, `useActiveTeam`). Siga o padrão de telas do [CLAUDE.md](../CLAUDE.md) e o [checklist visual](../packages/web-sdk/README.md#checklist-visual-do-plugin).
 - **CSS**: todo seletor sob `.plg-<id>` (o host aplica essa classe), só tokens semânticos. A CLI reprova no build e o kernel reprova no install o que fugir disso.
 
 ### Manifesto (`plantao365.plugin.json`)
 
-`id`, `name`, `version` (semver), `description`, `kernelApi`, `guestReadPaths`, `settingsSchema`. A CLI acrescenta `server`, `web` e `styleCheck` no build.
+`id`, `name`, `version` (semver), `description`, `kernelApi`, `guestReadPaths`, `settingsSchema`, `permissions`. A CLI acrescenta `server`, `web` e `styleCheck` no build.
+
+## Permissões
+
+O plugin declara o que oferece ao cadastro de papéis no manifesto:
+
+```json
+"permissions": [
+  { "resource": "contact", "action": "view", "label": "Ver contatos", "description": "Ver os contatos de emergência." }
+]
+```
+
+- O kernel prefixa com o id do plugin: a chave é `emergency-contacts.contact:view`. `resource` e `action` em kebab-case; sem repetir o par.
+- **Declarar não concede acesso.** Só o Admin recebe automaticamente; o administrador atribui o resto nos papéis.
+- Servidor: `ctx.auth.requirePermission('<id>.contact:view')` protege a rota (lista = basta uma). Só vale permissão declarada pelo próprio plugin: outra chave lança no `setup` e o plugin fica `failed`. `c.get('user').permissions` traz as permissões efetivas na equipe ativa (para decisões dentro do handler).
+- Front: `permission` em `PluginRoute`/`PluginNavItem`, `can(...)` de `usePermissions()` e `<Can permission="...">` para botões.
+- Ciclo de vida: instalar/atualizar sincroniza o catálogo (o que a versão tirou sai dos papéis); desabilitar inativa; desinstalar mantém os vínculos para a reinstalação e `?purge=true` os apaga. Detalhes em [permissions.md](permissions.md#permissões-de-plugins).
 
 ## Versionamento do contrato (`KERNEL_API_VERSION`)
 
-O contrato do kernel tem versão própria, `KERNEL_API_VERSION` em `apps/api/src/plugins/types.ts` (hoje `1.2.0`), independente da versão do app. O plugin declara a faixa aceita em `kernelApi`, sempre no formato `^MAJOR.MINOR.PATCH`.
+O contrato do kernel tem versão própria, `KERNEL_API_VERSION` em `apps/api/src/plugins/types.ts` (hoje `2.0.0`), independente da versão do app. O plugin declara a faixa aceita em `kernelApi`, sempre no formato `^MAJOR.MINOR.PATCH`.
 
 - O kernel instala o plugin se o **major** for o mesmo e o kernel for **igual ou mais novo** que o pedido. Exemplo: kernel `1.1.0` aceita `^1.0.0` e `^1.1.0`, recusa `^1.2.0` e `^2.0.0`.
 - **Patch**: correção sem mudar o contrato.
 - **Minor**: só adição compatível (novo campo em `ctx`, novo slot, novo evento, campo opcional no manifesto). Plugin antigo continua funcionando.
 - **Major**: qualquer quebra (remover ou mudar assinatura em `ctx`, mudar payload de evento do core, tornar obrigatório um campo do manifesto, mudar o formato do pacote). Plugins precisam de nova versão; anote no CHANGELOG do app.
+- **2.0.0**: `requireRole`/`PluginRole`/`PluginUser.role` saem; entram `permissions` no manifesto, `ctx.auth.requirePermission` e `PluginUser.permissions`; no front, `permission` substitui `role` e `usePermissions`/`<Can>` substituem `useRole`. Plugin `^1.x` é recusado no install com mensagem pedindo versão nova.
 - Mudou o contrato? Atualize `KERNEL_API_VERSION`, o comentário de versão em `packages/plugin-sdk/src/index.ts`, o `kernelApi` do template da CLI e o do plugin de referência, juntos.
 
 Eventos do core que plugins assinam (`team.member_added` etc.) fazem parte do contrato: o payload só ganha campos em minor.

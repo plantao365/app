@@ -1,6 +1,6 @@
 import { Route, Routes, useParams } from 'react-router';
 import type { PluginRoute } from '@plantao365/web-sdk';
-import { PLUGIN_ROLE_PERMISSION } from '../auth/plugin-role';
+import type { PermissionRequirement } from '../auth/permissions';
 import { usePermissions } from '../auth/usePermissions';
 import { NotFoundPage } from '../pages/pages';
 import { PluginBoundary } from './PluginBoundary';
@@ -8,8 +8,7 @@ import { usePlugins } from './PluginContext';
 
 function Gate({ route }: { route: PluginRoute }) {
   const { can } = usePermissions();
-  // O SDK ainda declara papel mínimo (#106); aqui vira a permissão equivalente do core.
-  if (!can(PLUGIN_ROLE_PERMISSION[route.role ?? 'member'])) {
+  if (!can((route.permission ?? 'plugin:use') as PermissionRequirement)) {
     return (
       <section>
         <h1>Acesso restrito</h1>

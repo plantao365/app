@@ -42,7 +42,16 @@ export function decodePackage(archive: Buffer): PluginPackage {
   }
   const parsed = packageSchema.safeParse(raw);
   if (!parsed.success) {
-    throw new PluginError('invalid_package', 'Pacote de plugin inválido: manifesto ou arquivos.');
+    // Erro de `permissions` é de quem escreveu o manifesto: aponta qual e por quê.
+    const perm = parsed.error.issues.find(
+      (i) => i.path[0] === 'manifest' && i.path[1] === 'permissions',
+    );
+    throw new PluginError(
+      'invalid_package',
+      perm
+        ? `Pacote de plugin inválido: ${perm.path.slice(1).join('.')}: ${perm.message}.`
+        : 'Pacote de plugin inválido: manifesto ou arquivos.',
+    );
   }
   const { manifest, files } = parsed.data;
   const map = new Map(Object.entries(files).map(([p, b64]) => [p, Buffer.from(b64, 'base64')]));

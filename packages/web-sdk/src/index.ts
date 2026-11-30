@@ -1,10 +1,10 @@
-import type { ComponentType } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 
 /*
  * SDK do front para plugins e design system compartilhado do Plantão365.
  * - Tokens (`tokens.css`) e componentes "dumb" (só props → visual, sem estado de app nem HTTP)
  *   moram aqui e são usados pelo próprio app e pelos plugins: mesma identidade visual.
- * - Serviços com estado do app (cliente HTTP, toasts, equipe e papel) vêm do host, que os registra
+ * - Serviços com estado do app (cliente HTTP, toasts, equipe e permissões) vêm do host, que os registra
  *   com `registerWebSdk` antes de renderizar.
  * Host e plugins compartilham este módulo como singleton (Module Federation).
  */
@@ -23,7 +23,12 @@ export {
 } from './ui/Pagination.js';
 export { PluginPage } from './ui/PluginPage.js';
 
-export type Role = 'manager' | 'member' | 'guest';
+/**
+ * Chave de permissão: a de um plugin (`<id>.recurso:ação`, declarada no manifesto) ou do core
+ * (ex.: `schedule:view`). Uma lista vale como "ao menos uma".
+ */
+export type PermissionKey = string;
+export type PermissionRequirement = PermissionKey | readonly PermissionKey[];
 
 // ---- contrato de contribuições do plugin ----
 
@@ -31,8 +36,8 @@ export type Role = 'manager' | 'member' | 'guest';
 export interface PluginRoute {
   path: string;
   component: ComponentType;
-  /** Papel mínimo; sem valor = membro ou acima. */
-  role?: Role;
+  /** Permissão exigida para abrir a tela; sem valor, `plugin:use` (usar plugins). */
+  permission?: PermissionRequirement;
 }
 
 export type PluginNavGroup = 'schedule' | 'admin';
@@ -47,7 +52,8 @@ export interface PluginNavItem {
    */
   icon?: string[];
   group: PluginNavGroup;
-  role?: Role;
+  /** Permissão para o item aparecer no menu; sem valor, `plugin:use`. */
+  permission?: PermissionRequirement;
 }
 
 /** Pontos nomeados das telas nativas onde um plugin pode inserir conteúdo. */
@@ -90,6 +96,12 @@ export interface ActiveTeam {
   name: string;
 }
 
+export interface PermissionsState {
+  permissions: readonly string[];
+  /** Tem a permissão; com uma lista, basta uma delas. Negado por padrão. */
+  can(requirement: PermissionRequirement): boolean;
+}
+
 export interface WebSdkHost {
   api: ApiClient;
   toast: {
@@ -98,7 +110,8 @@ export interface WebSdkHost {
     error(message: string): void;
   };
   useActiveTeam(): ActiveTeam | null;
-  useRole(): Role | null;
+  /** Permissões efetivas do usuário na equipe ativa (vazio sem sessão). */
+  usePermissions(): PermissionsState;
 }
 
 let host: WebSdkHost | undefined;
@@ -134,4 +147,18 @@ export const toast = {
 };
 
 export const useActiveTeam = () => h().useActiveTeam();
-export const useRole = () => h().useRole();
+export const usePermissions = () => h().usePermissions();
+
+/** Renderiza os filhos só com a permissão (ou uma de várias); sem ela, `fallback`. */
+export function Can({
+  permission,
+  fallback = null,
+  children,
+}: {
+  permission: PermissionRequirement;
+  fallback?: ReactNode;
+  children: ReactNode;
+}): ReactNode {
+  const { can } = usePermissions();
+  return can(permission) ? children : fallback;
+}

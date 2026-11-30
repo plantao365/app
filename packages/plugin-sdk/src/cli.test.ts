@@ -4,7 +4,16 @@ import os from 'node:os';
 import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { buildEnv, create, lintStyles, main, MANIFEST_FILE, pack, signFile } from './cli.js';
+import {
+  buildEnv,
+  checkPermissions,
+  create,
+  lintStyles,
+  main,
+  MANIFEST_FILE,
+  pack,
+  signFile,
+} from './cli.js';
 import { PACKAGE_FORMAT } from './package.js';
 
 describe('CLI plantao-plugin', () => {
@@ -21,11 +30,34 @@ describe('CLI plantao-plugin', () => {
     await rm(tmp, { recursive: true, force: true });
   });
 
+  it('checkPermissions aponta formato inválido e duplicidade', () => {
+    const ok = { resource: 'contact', action: 'view', label: 'Ver', description: 'Ver contatos.' };
+    expect(checkPermissions(undefined)).toEqual([]);
+    expect(checkPermissions([ok])).toEqual([]);
+    expect(checkPermissions([ok, ok])).toEqual([
+      'permissions[1]: permissão duplicada contact:view.',
+    ]);
+    expect(checkPermissions([{ ...ok, resource: 'Contact', label: '' }])).toEqual([
+      'permissions[0].resource: use kebab-case (ex.: contact, view-own).',
+      'permissions[0].label: obrigatório.',
+    ]);
+    expect(checkPermissions({})).toEqual(['deve ser uma lista.']);
+  });
+
   it('create gera o projeto com manifesto, server, web e CSS dentro do escopo', async () => {
     const dir = path.join(tmp, 'contacts');
     await create('contacts', dir);
     const manifest = JSON.parse(await readFile(path.join(dir, MANIFEST_FILE), 'utf8'));
-    expect(manifest).toMatchObject({ id: 'contacts', version: '0.1.0', kernelApi: '^1.2.0' });
+    expect(manifest).toMatchObject({ id: 'contacts', version: '0.1.0', kernelApi: '^2.0.0' });
+    expect(manifest.permissions).toMatchObject([{ resource: 'note', action: 'view' }]);
+    expect(checkPermissions(manifest.permissions)).toEqual([]);
+    // o servidor e o front do template usam a permissão declarada, com o prefixo do plugin
+    expect(await readFile(path.join(dir, 'server/index.ts'), 'utf8')).toContain(
+      "requirePermission('contacts.note:view')",
+    );
+    expect(await readFile(path.join(dir, 'web/index.tsx'), 'utf8')).toContain(
+      "permission: 'contacts.note:view'",
+    );
     const vite = await readFile(path.join(dir, 'web/vite.config.ts'), 'utf8');
     expect(vite).toContain("name: 'plugin_contacts'");
     // root relativo faz o plugin carregar um React próprio e quebrar no host

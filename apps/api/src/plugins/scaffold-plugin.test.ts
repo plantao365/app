@@ -7,6 +7,7 @@ import { create, main } from '@plantao365/plugin-sdk/cli';
 import { createApp } from '../app.js';
 import type { Sql } from '../db.js';
 import { createLogger } from '../logger.js';
+import { MEMBER_ROLE_ID } from '../permissions/index.js';
 import { csrfHeaders, loginAs, TEST_ORIGIN, type TestUser } from '../test-app.js';
 import { createTestDb, TEST_DATABASE_URL, type TestDb } from '../test-utils.js';
 import { PluginRegistry } from './registry.js';
@@ -100,6 +101,17 @@ describe.skipIf(!TEST_DATABASE_URL)('plugin gerado pela CLI', () => {
     expect(table?.name).not.toBeNull();
     const res = await call('GET', '/api/extensions/demo-plugin/hello', member);
     expect(await res.json()).toEqual({ message: 'Olá' });
+  });
+
+  it('a permissão do template protege a rota até algum papel recebê-la', async () => {
+    const notes = () => call('GET', '/api/extensions/demo-plugin/notes', member);
+    expect((await notes()).status).toBe(403);
+    await sql`
+      insert into role_permissions (role_id, permission_key)
+      values (${MEMBER_ROLE_ID}, 'demo-plugin.note:view')`;
+    const res = await notes();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual([]);
   });
 
   it('publica o front com styleCheck e entrega o remoteEntry versionado', async () => {
