@@ -1,5 +1,6 @@
 import type { SqlOrTx } from '../audit/index.js';
 import type { Sql } from '../db.js';
+import { teamUserIds } from '../teams/index.js';
 import type {
   AdjustmentDto,
   BalanceQuery,
@@ -180,20 +181,28 @@ const adjustmentColumns = (sql: Sql) => sql`
 
 export async function listAdjustments(
   db: Sql,
-  { userId, year }: { userId?: string | undefined; year: number },
+  { userId, year, teamId }: { userId?: string | undefined; year: number; teamId: string | null },
 ): Promise<AdjustmentDto[]> {
   const { from, to } = yearRange(year);
   return db<AdjustmentDto[]>`
     select ${adjustmentColumns(db)} from hour_adjustments
     where date between ${from}::date and ${to}::date
+      and user_id in (${teamUserIds(db, teamId)})
       ${userId ? db`and user_id = ${userId}` : db``}
     order by date, created_at, id`;
 }
 
-export async function getAdjustment(db: SqlOrTx, id: string): Promise<AdjustmentDto | null> {
+/** Ajuste de membro da equipe; de outra equipe responde como inexistente. Trava a linha. */
+export async function getAdjustment(
+  db: SqlOrTx,
+  id: string,
+  teamId: string | null,
+): Promise<AdjustmentDto | null> {
   const sql = db as Sql;
   const [row] = await sql<AdjustmentDto[]>`
-    select ${adjustmentColumns(sql)} from hour_adjustments where id = ${id} for update`;
+    select ${adjustmentColumns(sql)} from hour_adjustments
+    where id = ${id} and user_id in (${teamUserIds(sql, teamId)})
+    for update`;
   return row ?? null;
 }
 

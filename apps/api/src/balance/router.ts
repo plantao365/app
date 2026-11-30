@@ -137,6 +137,7 @@ export function createBalanceRouter({
     const items = await listAdjustments(db, {
       userId: parsed.data.userId,
       year: parsed.data.year ?? yearOf(now()),
+      teamId: c.get('teamId'),
     });
     return c.json({ items });
   });
@@ -145,7 +146,7 @@ export function createBalanceRouter({
     if (c.get('user')!.role !== 'manager') return forbidden(c);
     const id = z.uuid().safeParse(c.req.param('id'));
     if (!id.success) return fail(c, 404, 'not_found', 'Ajuste não encontrado');
-    const adjustment = await getAdjustment(db, id.data);
+    const adjustment = await getAdjustment(db, id.data, c.get('teamId'));
     if (!adjustment) return fail(c, 404, 'not_found', 'Ajuste não encontrado');
     return c.json({ adjustment });
   });
@@ -189,7 +190,7 @@ export function createBalanceRouter({
     const id = z.uuid().safeParse(c.req.param('id'));
     if (!id.success) return fail(c, 404, 'not_found', 'Ajuste não encontrado');
     const found = await db.begin(async (tx) => {
-      const before = await getAdjustment(tx, id.data);
+      const before = await getAdjustment(tx, id.data, c.get('teamId'));
       if (!before) return false;
       await deleteAdjustment(tx, id.data);
       await recordAudit(tx, {

@@ -5,5 +5,6 @@ export {
   createTeam,
   listAccessibleTeams,
   setTeamMemberTx,
+  teamUserIds,
   type TeamDto,
 } from './service.js';

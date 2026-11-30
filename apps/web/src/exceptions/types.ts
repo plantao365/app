@@ -35,6 +35,7 @@ export interface MemberOption {
   id: string;
   name: string;
   active: boolean;
+  teamIds?: string[];
 }
 
 export interface FormValues {

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
-import { useRole } from '../team/TeamContext';
+import { useActiveTeam, useRole } from '../team/TeamContext';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { FormActions, FormPage, FormSection } from '../ui/FormPage';
 import type { Crumb } from '../ui/FormPage';
@@ -208,7 +208,11 @@ function UnavailabilityFormBody({
     patch({ startDate: next.startDate, endDate: next.endDate, days: next.days });
   };
 
-  const activeMembers = members.filter((m) => m.active);
+  const teamId = useActiveTeam()?.id;
+  // A API só aceita cadastro para membros da equipe ativa (ou para si).
+  const activeMembers = members.filter(
+    (m) => m.active && (!teamId || m.id === selfId || m.teamIds?.includes(teamId)),
+  );
   const picking = vacations && isNew && values.collective && !values.allTeam;
   const kindOptions =
     item?.kind === 'vacation' ? [LEGACY_VACATION_OPTION, ...KIND_OPTIONS] : KIND_OPTIONS;
