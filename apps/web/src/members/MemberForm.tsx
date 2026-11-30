@@ -6,8 +6,8 @@ import { useManageableTeams } from '../team/TeamContext';
 import { toast } from '../toast/toast-store';
 import { ConfirmDialog, FormActions, FormPage, FormSection } from '@plantao365/web-sdk';
 import { MEMBERS_PATH } from './paths';
+import { RoleSelect, defaultRoleId, useRoleOptions } from './RoleSelect';
 import {
-  ROLE_OPTIONS,
   blockingShifts,
   copyInviteLink,
   describeError,
@@ -20,6 +20,8 @@ import './members.css';
 
 interface TeamPick {
   role: TeamRole;
+  /** Papel cadastrado; ausente enquanto a tela usa as opções fixas Gestor/Membro. */
+  roleId?: string | undefined;
   participatesInRotation: boolean;
 }
 
@@ -32,7 +34,9 @@ type Picks = Record<string, TeamPick>;
 const memberError = (err: ApiError) => describeError(err, 'Não foi possível concluir a operação.');
 
 const samePick = (a: TeamPick | undefined, b: TeamPick | undefined) =>
-  a?.role === b?.role && a?.participatesInRotation === b?.participatesInRotation;
+  a?.role === b?.role &&
+  a?.roleId === b?.roleId &&
+  a?.participatesInRotation === b?.participatesInRotation;
 
 /** Pré-cadastro, edição e desativação de um membro (rota própria, separada da listagem). */
 export function MemberForm() {
@@ -40,6 +44,7 @@ export function MemberForm() {
   const isNew = routeId === undefined;
   const navigate = useNavigate();
   const manageable = useManageableTeams();
+  const roles = useRoleOptions();
   const fieldId = useId();
   const [member, setMember] = useState<Member | null>(null);
   const [loaded, setLoaded] = useState(isNew);
@@ -98,6 +103,7 @@ export function MemberForm() {
           if (found) {
             current[teamId] = {
               role: found.role,
+              roleId: found.roleId,
               participatesInRotation: found.participatesInRotation,
             };
           }
@@ -119,7 +125,16 @@ export function MemberForm() {
     setPicked((prev) => {
       const rest = { ...prev };
       delete rest[teamId];
-      return on ? { ...rest, [teamId]: { role: 'member', participatesInRotation: true } } : rest;
+      return on
+        ? {
+            ...rest,
+            [teamId]: {
+              role: 'member',
+              roleId: roles ? defaultRoleId(roles) : undefined,
+              participatesInRotation: true,
+            },
+          }
+        : rest;
     });
 
   const patchTeam = (teamId: string, patch: Partial<TeamPick>) =>
@@ -130,10 +145,16 @@ export function MemberForm() {
     [manageable, picked, original],
   );
 
+  /** Com papéis cadastrados envia o `roleId`; sem eles, o `role` fixo. O rodízio é sempre explícito. */
+  const linkBody = (pick: TeamPick) => ({
+    ...(roles && pick.roleId ? { roleId: pick.roleId } : { role: pick.role }),
+    participatesInRotation: pick.participatesInRotation,
+  });
+
   const create = async () => {
     const teams = manageable
       .filter((t) => picked[t.id])
-      .map((t) => ({ teamId: t.id, ...picked[t.id]! }));
+      .map((t) => ({ teamId: t.id, ...linkBody(picked[t.id]!) }));
     const input: NewMemberInput = {
       name: name.trim(),
       email: email.trim(),
@@ -161,7 +182,7 @@ export function MemberForm() {
     for (const t of dirtyTeams) {
       const next = picked[t.id];
       const opts = { silentSuccess: true, errorMessage: memberError };
-      if (next) await api.put(`/api/teams/${t.id}/members/${current.id}`, next, opts);
+      if (next) await api.put(`/api/teams/${t.id}/members/${current.id}`, linkBody(next), opts);
       else await api.delete(`/api/teams/${t.id}/members/${current.id}`, opts);
     }
     toast.success('Membro salvo.');
@@ -314,20 +335,20 @@ export function MemberForm() {
                   </label>
                   {pick && (
                     <>
-                      <select
-                        aria-label={`Papel em ${t.name}`}
-                        value={pick.role}
-                        onChange={(e) => {
-                          const role = e.target.value as TeamRole;
-                          patchTeam(t.id, { role, participatesInRotation: role === 'member' });
-                        }}
-                      >
-                        {ROLE_OPTIONS.map((o) => (
-                          <option key={o.value} value={o.value}>
-                            {o.label}
-                          </option>
-                        ))}
-                      </select>
+                      <RoleSelect
+                        label={`Papel em ${t.name}`}
+                        roles={roles}
+                        role={pick.role}
+                        roleId={pick.roleId}
+                        onChange={(next) =>
+                          patchTeam(
+                            t.id,
+                            'roleId' in next
+                              ? next
+                              : { ...next, participatesInRotation: next.role === 'member' },
+                          )
+                        }
+                      />
                       <label className="members-check">
                         <input
                           type="checkbox"

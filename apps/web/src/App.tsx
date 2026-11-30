@@ -32,6 +32,9 @@ import { PluginForm } from './plugins-admin/PluginForm';
 import { PluginUploadForm } from './plugins-admin/PluginUploadForm';
 import { StorePluginForm } from './plugins-admin/StorePluginForm';
 import { PluginsPage } from './pages/PluginsPage';
+import { PermissionsList } from './roles-admin/PermissionsList';
+import { RoleForm } from './roles-admin/RoleForm';
+import { RolesList } from './roles-admin/RolesList';
 import { ProfilePage } from './pages/ProfilePage';
 import { SwapsPage } from './pages/SwapsPage';
 import { TeamSchedulePage } from './pages/TeamSchedulePage';
@@ -168,6 +171,16 @@ export function App() {
             {PLUGIN_STORE_ENABLED && (
               <Route path="plugins/store/:id" element={<StorePluginForm />} />
             )}
+          </Route>
+          <Route element={<RequirePermission permission={ACCESS.roles} />}>
+            <Route path="roles" element={<RolesList />} />
+            <Route path="permissions" element={<PermissionsList />} />
+          </Route>
+          <Route element={<RequirePermission permission={ACCESS.roleCreate} />}>
+            <Route path="roles/new" element={<RoleForm />} />
+          </Route>
+          <Route element={<RequirePermission permission={ACCESS.roles} />}>
+            <Route path="roles/:id" element={<RoleForm />} />
           </Route>
           {Object.entries(LEGACY_PATHS).map(([from, to]) => (
             <Route key={from} path={from} element={<Navigate to={to} replace />} />

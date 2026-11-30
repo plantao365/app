@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api/client';
-import { describeError, ROLE_OPTIONS } from '../members/types';
+import { RoleSelect, defaultRoleId, useRoleOptions } from '../members/RoleSelect';
+import { describeError } from '../members/types';
 import type { TeamRole } from '../members/types';
 import { MemberCard } from './MemberCard';
 
@@ -10,7 +11,15 @@ interface TeamMember {
   email: string;
   active: boolean;
   role: TeamRole;
+  roleId?: string;
   participatesInRotation: boolean;
+}
+
+/** Corpo do PUT: `role` fixo ou `roleId` cadastrado, e/ou o rodízio. */
+interface LinkBody {
+  role?: TeamRole;
+  roleId?: string;
+  participatesInRotation?: boolean;
 }
 
 interface Candidate {
@@ -30,7 +39,9 @@ export function TeamMembersPanel({ teamId, teamName }: Props) {
   const [members, setMembers] = useState<TeamMember[] | null>(null);
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [selected, setSelected] = useState('');
+  const roles = useRoleOptions();
   const [newRole, setNewRole] = useState<TeamRole>('member');
+  const [newRoleId, setNewRoleId] = useState<string | undefined>(undefined);
   const [newParticipates, setNewParticipates] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -56,7 +67,7 @@ export function TeamMembersPanel({ teamId, teamName }: Props) {
 
   const available = candidates.filter((u) => u.active && !members?.some((m) => m.id === u.id));
 
-  async function save(userId: string, body: { role?: TeamRole; participatesInRotation?: boolean }) {
+  async function save(userId: string, body: LinkBody) {
     setBusy(true);
     try {
       const saved = await api.put<TeamMember>(`/api/teams/${teamId}/members/${userId}`, body, {
@@ -76,7 +87,9 @@ export function TeamMembersPanel({ teamId, teamName }: Props) {
 
   async function link() {
     if (!selected) return;
-    if (await save(selected, { role: newRole, participatesInRotation: newParticipates })) {
+    const chosen = roles ? (newRoleId ?? defaultRoleId(roles)) : undefined;
+    const roleBody: LinkBody = chosen ? { roleId: chosen } : { role: newRole };
+    if (await save(selected, { ...roleBody, participatesInRotation: newParticipates })) {
       setSelected('');
     }
   }
@@ -115,18 +128,14 @@ export function TeamMembersPanel({ teamId, teamName }: Props) {
                 {!m.active && <span className="muted"> (inativo)</span>}
               </span>
               <span className="teams-member-controls">
-                <select
-                  aria-label={`Papel de ${m.name} em ${teamName}`}
-                  value={m.role}
+                <RoleSelect
+                  label={`Papel de ${m.name} em ${teamName}`}
+                  roles={roles}
+                  role={m.role}
+                  roleId={m.roleId}
                   disabled={busy}
-                  onChange={(e) => void save(m.id, { role: e.target.value as TeamRole })}
-                >
-                  {ROLE_OPTIONS.map((o) => (
-                    <option key={o.value} value={o.value}>
-                      {o.label}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(next) => void save(m.id, next)}
+                />
                 <label className="members-check">
                   <input
                     type="checkbox"
@@ -176,22 +185,18 @@ export function TeamMembersPanel({ teamId, teamName }: Props) {
               </option>
             ))}
           </select>
-          <select
-            aria-label="Papel do novo membro"
-            value={newRole}
+          <RoleSelect
+            label="Papel do novo membro"
+            roles={roles}
+            role={newRole}
+            roleId={newRoleId}
             disabled={busy}
-            onChange={(e) => {
-              const role = e.target.value as TeamRole;
-              setNewRole(role);
-              setNewParticipates(role === 'member');
+            onChange={(next) => {
+              if ('roleId' in next) return setNewRoleId(next.roleId);
+              setNewRole(next.role);
+              setNewParticipates(next.role === 'member');
             }}
-          >
-            {ROLE_OPTIONS.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </select>
+          />
           <label className="members-check">
             <input
               type="checkbox"
