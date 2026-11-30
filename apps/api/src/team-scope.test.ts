@@ -117,6 +117,11 @@ describe.skipIf(!TEST_DATABASE_URL)('isolamento por equipe ativa', () => {
       expect((await res.json()).items).toEqual([]);
     });
 
+    it('listagem por userId não traz o registro', async () => {
+      const res = await call('GET', `/api/unavailabilities?userId=${outsider.id}`);
+      expect((await res.json()).items).toEqual([]);
+    });
+
     it('alteração responde 404 e não muda o registro', async () => {
       const res = await call('PATCH', `/api/unavailabilities/${id}`, { note: 'invadido' });
       const [row] = await t.sql`select note from unavailabilities where id = ${id}`;
@@ -130,6 +135,11 @@ describe.skipIf(!TEST_DATABASE_URL)('isolamento por equipe ativa', () => {
   });
 
   describe('criação de exceção para usuário de outra equipe', () => {
+    afterEach(async () => {
+      const rows = await t.sql`select 1 from unavailabilities`;
+      expect(rows).toHaveLength(0);
+    });
+
     it('exceção individual responde 404', async () => {
       const res = await call('POST', '/api/unavailabilities', {
         kind: 'vacation',
