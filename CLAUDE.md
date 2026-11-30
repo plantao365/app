@@ -28,11 +28,11 @@ Convenções do Plantão365 para agentes e pessoas. Visão geral e setup no [REA
 
 - Um módulo por domínio (`audit`, `balance`, `holidays`, `schedules`, `swaps`, `users`, ...) com `router.ts` (HTTP, validação zod), `service.ts` (regras + SQL), `types.ts` e `index.ts` (exports públicos). Quando o módulo tem `index.ts`, os outros importam só dele.
 - Routers são fábricas `createXRouter(deps)` com dependências injetadas (db, hooks de evento) — facilita teste.
-- Autorização: `requireAuth()` / `requireRole('manager')` de `auth/`. Mutação exige header CSRF (`X-Requested-With`).
+- Autorização por permissão, negada por padrão ([docs/permissions.md](docs/permissions.md)): toda rota de `/api` declara `requirePermission('recurso:ação')` de `auth/` (ou `requireAuth()`, só nas exceções listadas em `routes.authz.test.ts`); dentro do handler use `can(user, ...)`. Permissão nova entra em `permissions/catalog.ts` e na matriz da doc. Nunca decida por nome de papel. Mutação exige header CSRF (`X-Requested-With`).
 - SQL com `postgres.js` (template tag), sem ORM. Ações do gestor que alteram dados gravam `recordAudit` na mesma transação.
 - Efeitos colaterais (e-mail) via hooks `createOn...` e fila `email_outbox`; nunca envie e-mail direto no request.
 - Migrações: novo par numerado `NNNN_nome.up.sql` / `.down.sql` em `apps/api/migrations`. Nunca edite migração aplicada.
-- **Regra core, impacto em escala publicada**: toda mutação que pode invalidar plantões já publicados (exceção/férias de membro, férias coletivas, feriado, horários e exceções de horário) chama `runScheduleImpact` (`schedule-impact/`) dentro da transação, via dependência `scheduleImpactNotifier`. Ela devolve `scheduleImpact` na resposta (o interceptor do web exibe o toast) e publica `schedule.impact` (e-mail aos gestores da equipe). Ponto de entrada novo que afete a escala deve usar o mesmo caminho (novo `source` em `schedule-impact/types.ts`).
+- **Regra core, impacto em escala publicada**: toda mutação que pode invalidar plantões já publicados (exceção/férias de membro, férias coletivas, feriado, horários e exceções de horário) chama `runScheduleImpact` (`schedule-impact/`) dentro da transação, via dependência `scheduleImpactNotifier`. Ela devolve `scheduleImpact` na resposta (o interceptor do web exibe o toast) e publica `schedule.impact` (e-mail a quem tem `schedule:edit` na equipe). Ponto de entrada novo que afete a escala deve usar o mesmo caminho (novo `source` em `schedule-impact/types.ts`).
 - Logs com pino (`logger`); não logue e-mail completo (use `maskEmail`).
 
 ## Web (`apps/web/src`)

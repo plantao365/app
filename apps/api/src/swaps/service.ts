@@ -316,7 +316,10 @@ export interface ActionInput {
   action: SwapAction;
   swapId: string;
   actorId: string;
-  actorRole: 'manager' | 'member';
+  /** Alcança trocas em que o autor não é parte. */
+  seesTeam: boolean;
+  /** Pode aprovar e rejeitar. */
+  canDecide: boolean;
   reason: string | null;
   now: Date;
 }
@@ -337,7 +340,7 @@ const nextStatus: Record<SwapAction, SwapStatus> = {
   reject: 'rejected',
 };
 
-/** Estado de origem exigido por ação (gestor só decide após o aceite do colega). */
+/** Estado de origem exigido por ação (a decisão só vem após o aceite do colega). */
 const fromStatuses: Record<SwapAction, SwapStatus[]> = {
   accept: ['pending'],
   decline: ['pending'],
@@ -362,15 +365,14 @@ export async function transitionSwap(
   >`select kind, status, requester_id, counterpart_id, requester_shift_id, counterpart_shift_id
     from swaps where id = ${i.swapId} for update`;
   const visible =
-    locked &&
-    (i.actorRole === 'manager' || [locked.requester_id, locked.counterpart_id].includes(i.actorId));
+    locked && (i.seesTeam || [locked.requester_id, locked.counterpart_id].includes(i.actorId));
   if (!locked || !visible) return fail(404, 'not_found', 'Solicitação não encontrada');
 
   let allowed: boolean;
   if (i.action === 'accept' || i.action === 'decline')
     allowed = locked.counterpart_id === i.actorId;
   else if (i.action === 'cancel') allowed = locked.requester_id === i.actorId;
-  else allowed = i.actorRole === 'manager';
+  else allowed = i.canDecide;
   if (!allowed) return fail(403, 'forbidden', 'Você não pode executar esta ação na solicitação');
   if (!fromStatuses[i.action].includes(locked.status)) {
     return fail(409, 'invalid_state', 'A solicitação não está em um estado que permita esta ação');

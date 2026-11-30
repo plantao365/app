@@ -1,7 +1,7 @@
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { recordAudit } from '../audit/index.js';
-import { requireAuth } from '../auth/authz.js';
+import { can, FORBIDDEN, requirePermission } from '../auth/authz.js';
 import type { AuthEnv, AuthUser } from '../auth/types.js';
 import type { TransactionSql } from 'postgres';
 import type { Sql } from '../db.js';
@@ -37,7 +37,7 @@ export interface UnavailabilityRouterDeps {
   collectiveImpactChecker?: CollectiveImpactChecker;
   /**
    * Chamado DENTRO da transação da mutação (antes do commit), com o `sql` dessa transação, quando
-   * uma exceção de MEMBRO conflita com plantão publicado e o autor não é gestor (o gestor já recebe
+   * uma exceção de MEMBRO conflita com plantão publicado e o autor não altera a escala (quem altera já recebe
    * os avisos na própria resposta). Roda num savepoint: se lançar, só o gancho é desfeito (a exceção
    * permanece) e o erro é registrado. Quem enfileira e-mail deve usar o `sql` recebido, para o
    * outbox ser atômico com a mudança.
@@ -116,8 +116,6 @@ export function createUnavailabilityRouter({
 }: UnavailabilityRouterDeps): Hono<AuthEnv> {
   const check: ConflictChecker = conflictChecker ?? (async () => []);
   const router = new Hono<AuthEnv>();
-  router.use('/unavailabilities', requireAuth());
-  router.use('/unavailabilities/*', requireAuth());
 
   const warningsFor = async (
     sql: Sql,
@@ -153,7 +151,7 @@ export function createUnavailabilityRouter({
     const dates = [
       ...new Set(warnings.flatMap((w) => (w.type === 'published_shift_conflict' ? [w.date] : []))),
     ].sort();
-    if (onConflict && row.userId && actor.role !== 'manager' && dates.length > 0) {
+    if (onConflict && row.userId && !can(actor, 'schedule:edit') && dates.length > 0) {
       const event: UnavailabilityConflictEvent = {
         unavailabilityId: row.id,
         userId: row.userId,
@@ -205,41 +203,61 @@ export function createUnavailabilityRouter({
       { logger, confirmed: isImpactConfirmed(c) },
     );
 
-  const canTouch = (user: AuthUser, row: UnavailabilityDto) =>
-    user.role === 'manager' || row.userId === user.id;
+  /** Alcance sobre um registro: coletiva, própria ("own" ou "team") ou de outra pessoa ("team"). */
+  const canTouch = (user: AuthUser, row: UnavailabilityDto, action: 'edit' | 'delete') => {
+    if (row.userId === null) return can(user, `collective-vacation:${action}`);
+    if (can(user, `unavailability:${action}-team`)) return true;
+    return row.userId === user.id && can(user, `unavailability:${action}-own`);
+  };
+  /** Sem alcance: registro de outra pessoa responde como inexistente; próprio e coletiva, 403. */
+  const denial = (user: AuthUser, row: UnavailabilityDto, action: 'edit' | 'delete') => {
+    if (canTouch(user, row, action)) return null;
+    return row.userId === null || row.userId === user.id ? (403 as const) : (404 as const);
+  };
+  const touch = (action: 'edit' | 'delete') =>
+    requirePermission(
+      `unavailability:${action}-own`,
+      `unavailability:${action}-team`,
+      `collective-vacation:${action}`,
+    );
 
-  router.get('/unavailabilities', async (c) => {
+  const view = requirePermission('unavailability:view-own', 'unavailability:view-team');
+  router.get('/unavailabilities', view, async (c) => {
     const user = c.get('user')!;
     const parsed = listQuery.safeParse(c.req.query());
     if (!parsed.success) return invalid(c, parsed.error);
     const { from, to, userId } = parsed.data;
-    const isManager = user.role === 'manager';
-    if (!isManager && userId && userId !== user.id) {
+    const viewsTeam = can(user, 'unavailability:view-team');
+    if (!viewsTeam && userId && userId !== user.id) {
       return fail(c, 403, 'forbidden', 'Você não pode consultar exceções de outros membros');
     }
     const items = await listUnavailabilities(db, {
       from,
       to,
       userId,
-      visibleTo: isManager ? undefined : user.id,
+      visibleTo: viewsTeam ? undefined : user.id,
       selfId: user.id,
       teamId: c.get('teamId') ?? undefined,
     });
     return c.json({ items });
   });
 
-  router.post('/unavailabilities', async (c) => {
+  const create = requirePermission(
+    'unavailability:create-own',
+    'unavailability:create-team',
+    'collective-vacation:create',
+  );
+  router.post('/unavailabilities', create, async (c) => {
     const user = c.get('user')!;
     const parsed = createBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return invalid(c, parsed.error);
     const input = parsed.data;
-    const isManager = user.role === 'manager';
     // null = coletiva p/ todo o time; lista = uma linha 'vacation' por membro escolhido
     let targets: (string | null)[];
 
     if (input.kind === 'collective_vacation') {
-      if (!isManager) {
-        return fail(c, 403, 'forbidden', 'Apenas o gestor cadastra férias coletivas');
+      if (!can(user, 'collective-vacation:create')) {
+        return fail(c, 403, 'forbidden', 'Você não tem permissão para cadastrar férias coletivas');
       }
       if (input.userId) {
         return fail(c, 400, 'validation_error', 'Férias coletivas não têm usuário associado');
@@ -260,8 +278,11 @@ export function createUnavailabilityRouter({
         return fail(c, 400, 'validation_error', 'userIds só vale para férias coletivas');
       }
       const targetId = input.userId ?? user.id;
-      if (!isManager && targetId !== user.id) {
-        return fail(c, 403, 'forbidden', 'Você só pode cadastrar exceções para si mesmo');
+      if (!can(user, 'unavailability:create-team')) {
+        if (targetId !== user.id) {
+          return fail(c, 403, 'forbidden', 'Você só pode cadastrar exceções para si mesmo');
+        }
+        if (!can(user, 'unavailability:create-own')) return c.json(FORBIDDEN, 403);
       }
       const [target] = await db<{ active: boolean }[]>`
         select active from users where id = ${targetId}`;
@@ -310,7 +331,7 @@ export function createUnavailabilityRouter({
     );
   });
 
-  router.patch('/unavailabilities/:id', async (c) => {
+  router.patch('/unavailabilities/:id', touch('edit'), async (c) => {
     const user = c.get('user')!;
     const id = idSchema.safeParse(c.req.param('id'));
     if (!id.success) return fail(c, 404, 'not_found', 'Exceção não encontrada');
@@ -320,10 +341,9 @@ export function createUnavailabilityRouter({
 
     const outcome = await db.begin(async (tx) => {
       const before = await getUnavailability(tx, id.data, true);
-      if (!before || (!canTouch(user, before) && before.userId !== null)) {
-        return { status: 404 as const };
-      }
-      if (!canTouch(user, before)) return { status: 403 as const };
+      if (!before) return { status: 404 as const };
+      const denied = denial(user, before, 'edit');
+      if (denied) return { status: denied };
       if (patch.kind && before.kind === 'collective_vacation') return { status: 'kind' as const };
       const next = {
         kind: patch.kind ?? before.kind,
@@ -353,7 +373,7 @@ export function createUnavailabilityRouter({
       case 404:
         return fail(c, 404, 'not_found', 'Exceção não encontrada');
       case 403:
-        return fail(c, 403, 'forbidden', 'Apenas o gestor altera férias coletivas');
+        return c.json(FORBIDDEN, 403);
       case 'kind':
         return fail(c, 400, 'validation_error', 'Férias coletivas não mudam de tipo');
       case 'period':
@@ -367,15 +387,16 @@ export function createUnavailabilityRouter({
     }
   });
 
-  router.delete('/unavailabilities/:id', async (c) => {
+  router.delete('/unavailabilities/:id', touch('delete'), async (c) => {
     const user = c.get('user')!;
     const id = idSchema.safeParse(c.req.param('id'));
     if (!id.success) return fail(c, 404, 'not_found', 'Exceção não encontrada');
 
     const status = await db.begin(async (tx) => {
       const before = await getUnavailability(tx, id.data, true);
-      if (!before || (!canTouch(user, before) && before.userId !== null)) return 404 as const;
-      if (!canTouch(user, before)) return 403 as const;
+      if (!before) return 404 as const;
+      const denied = denial(user, before, 'delete');
+      if (denied) return denied;
       await deleteUnavailability(tx, id.data);
       await recordAudit(tx, {
         actorId: user.id,
@@ -389,9 +410,7 @@ export function createUnavailabilityRouter({
     });
 
     if (status === 404) return fail(c, 404, 'not_found', 'Exceção não encontrada');
-    if (status === 403) {
-      return fail(c, 403, 'forbidden', 'Apenas o gestor remove férias coletivas');
-    }
+    if (status === 403) return c.json(FORBIDDEN, 403);
     return c.body(null, 204);
   });
 

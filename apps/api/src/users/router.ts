@@ -1,7 +1,8 @@
 import { Hono, type Context } from 'hono';
 import type { ZodType } from 'zod';
-import { requireAuth, requireRole, type AuthEnv } from '../auth/index.js';
+import { requireAuth, requirePermission, type AuthEnv } from '../auth/index.js';
 import type { Sql } from '../db.js';
+import { compatRole } from '../permissions/index.js';
 import { TeamsError } from '../teams/index.js';
 import { requireTeam } from '../teams/middleware.js';
 import type { FutureShiftsFinder } from './types.js';
@@ -74,12 +75,12 @@ export function createUsersRouter({ db, futureShiftsFinder, now }: UsersRouterDe
     const profile = await getProfile(db, user.id);
     return c.json({
       ...profile,
-      role: user.role,
+      role: compatRole(user.permissions),
       participatesInRotation: user.participatesInRotation,
     });
   });
 
-  router.patch('/me', requireAuth(), async (c) => {
+  router.patch('/me', requirePermission('profile:edit'), async (c) => {
     const body = await readJson(c);
     if ('response' in body) return body.response;
     if (body.raw && typeof body.raw === 'object' && !Array.isArray(body.raw)) {
@@ -99,7 +100,8 @@ export function createUsersRouter({ db, futureShiftsFinder, now }: UsersRouterDe
     return c.json(await updateProfile(db, c.get('user')!.id, input.data));
   });
 
-  router.get('/users/colleagues', requireAuth(), requireTeam(), async (c) => {
+  const colleagues = requirePermission('member:view-colleagues');
+  router.get('/users/colleagues', colleagues, requireTeam(), async (c) => {
     const me = c.get('user')!.id;
     const rows = await db<{ id: string; name: string }[]>`
       select u.id, u.name from users u
@@ -124,8 +126,8 @@ export function createUsersRouter({ db, futureShiftsFinder, now }: UsersRouterDe
     return c.body(new Uint8Array(row.photo));
   });
 
-  // Cartão de visita de quem está de plantão: qualquer usuário autenticado vê nome, e-mail, telefone e crachá.
-  router.get('/users/:id/contact', requireAuth(), async (c) => {
+  // Cartão de visita de quem está de plantão: nome, e-mail, telefone e crachá.
+  router.get('/users/:id/contact', requirePermission('member:view-contact'), async (c) => {
     const id = c.req.param('id');
     const [row] = UUID.test(id)
       ? await db<
@@ -143,9 +145,9 @@ export function createUsersRouter({ db, futureShiftsFinder, now }: UsersRouterDe
     return c.json(row);
   });
 
-  router.get('/users', requireRole('manager'), async (c) => c.json(await listUsers(db)));
+  router.get('/users', requirePermission('member:view'), async (c) => c.json(await listUsers(db)));
 
-  router.post('/users', requireRole('manager'), async (c) => {
+  router.post('/users', requirePermission('member:create'), async (c) => {
     const body = await readJson(c);
     if ('response' in body) return body.response;
     const input = parseWith(c, createUserSchema, body.raw);
@@ -153,7 +155,7 @@ export function createUsersRouter({ db, futureShiftsFinder, now }: UsersRouterDe
     return c.json(await createUser(db, c.get('user')!, input.data), 201);
   });
 
-  router.patch('/users/:id', requireRole('manager'), async (c) => {
+  router.patch('/users/:id', requirePermission('member:edit'), async (c) => {
     const id = c.req.param('id');
     if (!UUID.test(id)) {
       return c.json({ error: 'not_found', message: 'Usuário não encontrado' }, 404);
@@ -170,7 +172,7 @@ export function createUsersRouter({ db, futureShiftsFinder, now }: UsersRouterDe
     );
   });
 
-  router.get('/users/:id/future-shifts', requireRole('manager'), async (c) => {
+  router.get('/users/:id/future-shifts', requirePermission('member:view'), async (c) => {
     const id = c.req.param('id');
     if (!UUID.test(id)) {
       return c.json({ error: 'not_found', message: 'Usuário não encontrado' }, 404);

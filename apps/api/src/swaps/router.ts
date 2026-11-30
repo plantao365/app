@@ -1,8 +1,8 @@
 import { Hono, type Context } from 'hono';
 import type { TransactionSql } from 'postgres';
 import { z } from 'zod';
-import { requireAuth } from '../auth/authz.js';
-import type { AuthEnv } from '../auth/types.js';
+import { can, requirePermission } from '../auth/authz.js';
+import type { AuthEnv, AuthUser } from '../auth/types.js';
 import type { Sql } from '../db.js';
 import {
   createSwap,
@@ -78,7 +78,17 @@ const failure = (c: Ctx, f: Failure) => c.json({ error: f.error, message: f.mess
 const notFound = (c: Ctx) =>
   c.json({ error: 'not_found', message: 'Solicitação não encontrada' }, 404);
 
-const ACTIONS: SwapAction[] = ['accept', 'decline', 'cancel', 'approve', 'reject'];
+const ACTION_PERMISSIONS = {
+  accept: 'swap:respond',
+  decline: 'swap:respond',
+  cancel: 'swap:cancel',
+  approve: 'swap:approve',
+  reject: 'swap:approve',
+} as const satisfies Record<SwapAction, string>;
+const ACTIONS = Object.keys(ACTION_PERMISSIONS) as SwapAction[];
+
+/** Alcança trocas em que não é parte: quem vê as da equipe ou as decide. */
+const seesTeam = (user: AuthUser) => can(user, 'swap:view-team') || can(user, 'swap:approve');
 
 export function createSwapsRouter({
   db,
@@ -87,8 +97,7 @@ export function createSwapsRouter({
   swapGuard,
 }: SwapsRouterDeps): Hono<AuthEnv> {
   const router = new Hono<AuthEnv>();
-  router.use('/swaps', requireAuth());
-  router.use('/swaps/*', requireAuth());
+  const view = requirePermission('swap:view-own', 'swap:view-team');
 
   const emit = async (
     tx: Sql,
@@ -107,7 +116,7 @@ export function createSwapsRouter({
     }
   };
 
-  router.post('/swaps', async (c) => {
+  router.post('/swaps', requirePermission('swap:create'), async (c) => {
     const user = c.get('user')!;
     const parsed = createBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return invalid(c, parsed.error);
@@ -131,32 +140,32 @@ export function createSwapsRouter({
     return c.json({ swap: result.value }, 201);
   });
 
-  /** Membro: só as próprias/recebidas. Gestor: todas. Filtro opcional ?status=. */
-  router.get('/swaps', async (c) => {
+  /** Só as próprias/recebidas; com `swap:view-team`, todas da equipe. Filtro opcional ?status=. */
+  router.get('/swaps', view, async (c) => {
     const user = c.get('user')!;
     const parsed = listQuery.safeParse(c.req.query());
     if (!parsed.success) return invalid(c, parsed.error);
     const items = await listSwaps(db, {
-      userId: user.role === 'manager' ? undefined : user.id,
+      userId: can(user, 'swap:view-team') ? undefined : user.id,
       status: parsed.data.status,
       teamId: c.get('teamId') ?? undefined,
     });
     return c.json({ items });
   });
 
-  router.get('/swaps/:id', async (c) => {
+  router.get('/swaps/:id', view, async (c) => {
     const user = c.get('user')!;
     const id = z.uuid().safeParse(c.req.param('id'));
     const swap = id.success ? await getSwap(db, id.data, c.get('teamId') ?? undefined) : null;
     const visible =
-      swap &&
-      (user.role === 'manager' || swap.requesterId === user.id || swap.counterpartId === user.id);
+      swap && (seesTeam(user) || swap.requesterId === user.id || swap.counterpartId === user.id);
     if (!swap || !visible) return notFound(c);
     return c.json({ swap });
   });
 
   for (const action of ACTIONS) {
-    router.post(`/swaps/:id/${action}`, async (c) => {
+    const guard = requirePermission(ACTION_PERMISSIONS[action]);
+    router.post(`/swaps/:id/${action}`, guard, async (c) => {
       const user = c.get('user')!;
       const id = z.uuid().safeParse(c.req.param('id'));
       if (!id.success) return notFound(c);
@@ -164,7 +173,7 @@ export function createSwapsRouter({
       const body = actionBody.safeParse(raw ? await c.req.json().catch(() => null) : {});
       if (!body.success) return invalid(c, body.error);
       const reason = body.data.reason ?? null;
-      if (user.role === 'manager' && !(await getSwap(db, id.data, c.get('teamId') ?? undefined))) {
+      if (seesTeam(user) && !(await getSwap(db, id.data, c.get('teamId') ?? undefined))) {
         return notFound(c);
       }
       const result = await db.begin(async (t) => {
@@ -180,7 +189,8 @@ export function createSwapsRouter({
           action,
           swapId: id.data,
           actorId: user.id,
-          actorRole: user.role === 'manager' ? 'manager' : 'member',
+          seesTeam: seesTeam(user),
+          canDecide: can(user, 'swap:approve'),
           reason,
           now: now(),
         });

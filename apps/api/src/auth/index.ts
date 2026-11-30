@@ -1,5 +1,12 @@
 export { bootstrapManagers } from './bootstrap.js';
-export { guestGuard, requireAuth, requireRole } from './authz.js';
+export {
+  can,
+  declaredPermissions,
+  declarePermissions,
+  FORBIDDEN,
+  requireAuth,
+  requirePermission,
+} from './authz.js';
 export { MASTER_EMAIL, syncMasterUser } from './master.js';
 export { CSRF_HEADER, CSRF_HEADER_VALUE, csrfProtection, type CsrfOptions } from './csrf.js';
 export { sessionMiddleware, type SessionMiddlewareDeps } from './middleware.js';
@@ -13,6 +20,5 @@ export type {
   AuthVariables,
   MasterKeyOptions,
   OidcOptions,
-  Role,
   SessionCookieOptions,
 } from './types.js';

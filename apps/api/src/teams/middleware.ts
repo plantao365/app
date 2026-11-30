@@ -1,15 +1,15 @@
 import { createMiddleware } from 'hono/factory';
 import type { AuthEnv } from '../auth/types.js';
 import type { Sql } from '../db.js';
-import { listAccessibleTeams } from './service.js';
+import { resolveTeamAccess } from './service.js';
 
 export const TEAM_HEADER = 'X-Team-Id';
 
 /**
  * Resolve a equipe ativa da requisição em `c.var.teamId`. O front envia `X-Team-Id`; sem o
  * header usa a primeira equipe acessível (ordem alfabética). Equipe fora do acesso do usuário
- * responde 403. Também aplica ao `user` o papel e o rodízio dele na equipe ativa. Montar depois do
- * sessionMiddleware.
+ * responde 403. Também aplica ao `user` as permissões efetivas e o rodízio dele na equipe ativa.
+ * Montar depois do sessionMiddleware.
  */
 export function teamMiddleware({ db }: { db: Sql }) {
   return createMiddleware<AuthEnv>(async (c, next) => {
@@ -18,25 +18,18 @@ export function teamMiddleware({ db }: { db: Sql }) {
       c.set('teamId', null);
       return next();
     }
-    const teams = await listAccessibleTeams(db, user);
     const requested = c.req.header(TEAM_HEADER);
-    if (requested) {
-      if (!teams.some((t) => t.id === requested)) {
-        return c.json({ error: 'team_forbidden', message: 'Sem acesso a esta equipe' }, 403);
-      }
-      c.set('teamId', requested);
-    } else {
-      c.set('teamId', teams[0]?.id ?? null);
+    const { activeTeam, permissions } = await resolveTeamAccess(db, user, requested);
+    if (requested && activeTeam?.id !== requested) {
+      return c.json({ error: 'team_forbidden', message: 'Sem acesso a esta equipe' }, 403);
     }
-    // Papel e rodízio valem por equipe: a partir daqui `user` reflete a equipe ativa.
-    const current = teams.find((t) => t.id === c.get('teamId'));
-    if (current) {
-      c.set('user', {
-        ...user,
-        role: current.role,
-        participatesInRotation: current.participatesInRotation,
-      });
-    }
+    c.set('teamId', activeTeam?.id ?? null);
+    // Permissões e rodízio valem por equipe: a partir daqui `user` reflete a equipe ativa.
+    c.set('user', {
+      ...user,
+      permissions,
+      participatesInRotation: activeTeam?.participatesInRotation ?? user.participatesInRotation,
+    });
     await next();
   });
 }

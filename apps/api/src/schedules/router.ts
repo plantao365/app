@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import type { ZodError } from 'zod';
-import { requireAuth } from '../auth/authz.js';
+import { can, requireAuth, requirePermission } from '../auth/authz.js';
 import type { AuthEnv } from '../auth/index.js';
 import type { Sql } from '../db.js';
 import type { Logger } from '../logger.js';
@@ -60,11 +60,13 @@ export function createSchedulesRouter({
   registerEditRoutes(router, { db, onShiftChanged });
   registerSettingsRoutes(router, { db, scheduleImpactNotifier, logger });
 
-  router.get('/schedules', async (c) => {
-    const isManager = c.get('user')!.role === 'manager';
+  const view = requirePermission('schedule:view');
+
+  router.get('/schedules', view, async (c) => {
+    const seesDrafts = can(c.get('user')!, 'schedule:view-draft');
     const teamId = c.get('teamId')!;
-    const schedules = await listSchedules(db, { publishedOnly: !isManager, teamId });
-    if (!isManager) return c.json(schedules);
+    const schedules = await listSchedules(db, { publishedOnly: !seesDrafts, teamId });
+    if (!seesDrafts) return c.json(schedules);
     const conflicts = await assessScheduleConflicts(
       db,
       teamId,
@@ -73,14 +75,14 @@ export function createSchedulesRouter({
     return c.json(schedules.map((s) => ({ ...s, conflicts: conflicts.get(s.id)! })));
   });
 
-  router.get('/schedules/:id', async (c) => {
-    const isManager = c.get('user')!.role === 'manager';
+  router.get('/schedules/:id', view, async (c) => {
+    const seesDrafts = can(c.get('user')!, 'schedule:view-draft');
     const schedule = await getSchedule(db, c.req.param('id'), c.get('teamId')!);
-    if (!schedule || (!isManager && schedule.status !== 'published')) {
+    if (!schedule || (!seesDrafts && schedule.status !== 'published')) {
       return c.json({ error: 'not_found', message: 'Escala não encontrada' }, 404);
     }
     const shifts = await listShiftsOfSchedule(db, schedule.id);
-    if (!isManager) return c.json({ ...schedule, shifts });
+    if (!seesDrafts) return c.json({ ...schedule, shifts });
     const conflicts = await assessShiftConflicts(db, c.get('teamId')!, schedule.id);
     return c.json({
       ...schedule,
@@ -88,7 +90,7 @@ export function createSchedulesRouter({
     });
   });
 
-  router.get('/shifts/mine', async (c) => {
+  router.get('/shifts/mine', requirePermission('schedule:view-own'), async (c) => {
     const parsed = myShiftsQuerySchema.safeParse(c.req.query());
     if (!parsed.success) return c.json(invalid(parsed.error), 400);
     const shifts = await listShiftsInRange(db, {
@@ -100,14 +102,13 @@ export function createSchedulesRouter({
     return c.json(shifts);
   });
 
-  router.get('/shifts', async (c) => {
+  router.get('/shifts', view, async (c) => {
     const parsed = shiftsQuerySchema.safeParse(c.req.query());
     if (!parsed.success) return c.json(invalid(parsed.error), 400);
-    const isManager = c.get('user')!.role === 'manager';
     const status = parsed.data.status ?? 'published';
-    if (!isManager && status !== 'published') {
+    if (status !== 'published' && !can(c.get('user')!, 'schedule:view-draft')) {
       return c.json(
-        { error: 'forbidden', message: 'Apenas gestores acessam escalas em rascunho' },
+        { error: 'forbidden', message: 'Você não tem permissão para ver escalas em rascunho' },
         403,
       );
     }

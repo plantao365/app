@@ -6,8 +6,7 @@ import { pingDb, type Sql } from './db.js';
 import {
   createAuthRouter,
   csrfProtection,
-  guestGuard,
-  requireRole,
+  requirePermission,
   sessionMiddleware,
   type AuthOptions,
   type OidcProvider,
@@ -128,10 +127,6 @@ export function createApp({
       }),
     );
     app.use(sessionMiddleware({ db, cookieOptions: { secure: authOptions.cookieSecure } }));
-    app.use(
-      '/api/*',
-      guestGuard(plugins ? { extraReadPaths: () => plugins.guestReadPaths() } : {}),
-    );
     app.use('/api/*', teamMiddleware({ db }));
     // Antes dos demais: o router de escalas registra `use('*', requireAuth())` sob /api, o que
     // barraria o install por token da CLI (sem sessão) em /api/plugins.
@@ -148,7 +143,7 @@ export function createApp({
     }
     app.route('/api', createTeamsRouter({ db }));
     app.route('/api', createSystemRouter({ warnings: configWarnings }));
-    app.route('/api', createAuditRouter({ db, guard: requireRole('manager') }));
+    app.route('/api', createAuditRouter({ db, guard: requirePermission('audit:view') }));
     app.route(
       '/api',
       createUsersRouter({

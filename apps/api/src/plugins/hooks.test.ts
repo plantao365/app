@@ -3,7 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { Hono } from 'hono';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { guestGuard, type AuthEnv, type AuthUser } from '../auth/index.js';
+import { SESSION_COOKIE, type AuthEnv } from '../auth/index.js';
+import { createSession } from '../auth/sessions.js';
 import type { Sql } from '../db.js';
 import { createLogger } from '../logger.js';
 import { createScheduleImpactNotifier } from '../schedule-impact/index.js';
@@ -193,25 +194,32 @@ describe.skipIf(!TEST_DATABASE_URL)('hooks de plugin no core', () => {
     expect(event).toBeDefined();
   });
 
-  it('guestReadPaths libera só as rotas declaradas para o convidado', async () => {
-    await install('public-board', `export default { setup() {} };`, {
-      guestReadPaths: ['/board', '/items/:id'],
-    });
-    const guest = { id: 'g', role: 'guest' } as AuthUser;
-    const probe = new Hono<AuthEnv>();
-    probe.use(async (c, next) => {
-      c.set('user', guest);
-      await next();
-    });
-    probe.use('/api/*', guestGuard({ extraReadPaths: () => registry.guestReadPaths() }));
-    probe.all('/api/*', (c) => c.text('ok'));
+  it('sem plugin:use, só lê o que o manifesto libera em guestReadPaths', async () => {
+    await install(
+      'public-board',
+      `export default { setup(ctx) {
+        for (const path of ['/board', '/items/:id', '/admin']) {
+          ctx.router.get(path, (c) => c.json({ role: c.get('user').role }));
+          ctx.router.post(path, (c) => c.text('ok'));
+        }
+      } };`,
+      { guestReadPaths: ['/board', '/items/:id'] },
+    );
+    const [row] = await sql<{ id: string }[]>`
+      insert into users (email, name) values ('visita@x.com', 'Visita') returning id`;
+    const { token } = await createSession(sql, row!.id, 3600);
+    const guest = { id: row!.id, cookie: `${SESSION_COOKIE}=${token}` };
+    const base = '/api/extensions/public-board';
 
-    expect((await probe.request('/api/extensions/public-board/board')).status).toBe(200);
-    expect((await probe.request('/api/extensions/public-board/items/42')).status).toBe(200);
-    expect((await probe.request('/api/extensions/public-board/admin')).status).toBe(403);
-    expect(
-      (await probe.request('/api/extensions/public-board/board', { method: 'POST' })).status,
-    ).toBe(403);
-    expect((await probe.request('/api/extensions/blocks/blocks')).status).toBe(403);
+    const board = await call('GET', `${base}/board`, guest);
+    expect(await board.json()).toEqual({ role: 'guest' });
+    expect((await call('GET', `${base}/items/42`, guest)).status).toBe(200);
+    expect((await call('GET', `${base}/admin`, guest)).status).toBe(403);
+    expect((await call('POST', `${base}/board`, guest)).status).toBe(403);
+    expect((await call('GET', '/api/extensions/blocks/blocks', guest)).status).toBe(403);
+
+    // Quem tem plugin:use chega a todas as rotas e o contrato 1.x continua entregando `role`.
+    expect(await (await call('GET', `${base}/admin`, blocked)).json()).toEqual({ role: 'member' });
+    expect(await (await call('GET', `${base}/admin`, master)).json()).toEqual({ role: 'manager' });
   });
 });

@@ -5,7 +5,12 @@ import { createTestDb, type TestDb } from '../test-utils.js';
 import { createSchedulesRouter } from '../schedules/index.js';
 import { createUsersRouter } from '../users/index.js';
 import { createTeamsRouter } from './router.js';
-import { legacyMemberRole, legacyUserRole, MEMBER_ROLE_ID } from '../permissions/index.js';
+import {
+  compatRole,
+  MANAGER_ROLE_ID,
+  MEMBER_ROLE_ID,
+  permissionsOfUser,
+} from '../permissions/index.js';
 
 describe.skipIf(!process.env['TEST_DATABASE_URL'])('equipes (PostgreSQL)', () => {
   let t: TestDb;
@@ -214,15 +219,13 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('equipes (PostgreSQL)', () =>
       participatesInRotation: false,
     });
     expect(await linked.json()).toMatchObject({ role: 'manager', participatesInRotation: false });
-    const [{ role }] = await sql<{ role: string }[]>`
-      select ${legacyUserRole(sql)} as role from users u where u.id = ${pre!.id}`;
-    expect(role).toBe('manager');
+    expect(compatRole(await permissionsOfUser(sql, pre!.id))).toBe('manager');
 
     // gestor numa equipe, membro na outra
-    const [{ role: inDefault }] = await sql<{ role: string }[]>`
-      select ${legacyMemberRole(sql)} as role from team_members m
-      where m.team_id = ${DEFAULT_TEAM_ID} and m.user_id = ${gestor.id}`;
-    expect(inDefault).toBe('manager');
+    const [inDefault] = await sql<{ roleId: string }[]>`
+      select role_id as "roleId" from team_members
+      where team_id = ${DEFAULT_TEAM_ID} and user_id = ${gestor.id}`;
+    expect(inDefault!.roleId).toBe(MANAGER_ROLE_ID);
     const demoted = await call('PUT', `/teams/${id}/members/${pre!.id}`, gestor.cookie, undefined, {
       role: 'member',
     });

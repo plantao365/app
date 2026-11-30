@@ -3,7 +3,7 @@ import type { Sql } from '../db.js';
 import { buildTestApp, csrfHeaders, loginAs, TEST_ORIGIN } from '../test-app.js';
 import { createTestDb, drainEvents, type TestDb } from '../test-utils.js';
 import { createUsersRouter } from './router.js';
-import { ADMIN_ROLE_ID, legacyMemberRole, legacyUserRole } from '../permissions/index.js';
+import { ADMIN_ROLE_ID, MANAGER_ROLE_ID } from '../permissions/index.js';
 
 describe.skipIf(!process.env['TEST_DATABASE_URL'])('users module (PostgreSQL)', () => {
   let t: TestDb;
@@ -193,11 +193,10 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('users module (PostgreSQL)', 
       });
       expect(res.status).toBe(201);
       expect(await res.json()).toMatchObject({ linked: false, teamIds: [team!.id] });
-      const [link] = await sql<{ role: string; p: boolean; urole: string }[]>`
-        select ${legacyMemberRole(sql)} as role, m.participates_in_rotation as p,
-          ${legacyUserRole(sql)} as urole
+      const [link] = await sql<{ roleId: string; p: boolean; global: string | null }[]>`
+        select m.role_id as "roleId", m.participates_in_rotation as p, u.role_id as global
         from team_members m join users u on u.id = m.user_id where u.email = 'bia@x.com'`;
-      expect(link).toEqual({ role: 'manager', p: false, urole: 'manager' });
+      expect(link).toEqual({ roleId: MANAGER_ROLE_ID, p: false, global: null });
     });
 
     it('rolls back the registration when a team is not manageable by the actor', async () => {

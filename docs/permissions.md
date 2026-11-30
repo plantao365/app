@@ -2,8 +2,8 @@
 
 Papel é um agrupamento de permissões; permissão é `recurso:ação`. O catálogo vem do código
 (`apps/api/src/permissions/catalog.ts`) e é sincronizado no banco quando a API sobe — ninguém
-cadastra permissão à mão. A autorização das rotas ainda usa os papéis antigos; passa a usar as
-permissões na [#102](https://github.com/plantao365/app/issues/102).
+cadastra permissão à mão. A API decide por permissão, nunca pelo nome do papel, e nega por
+padrão.
 
 ## Papéis iniciais
 
@@ -86,6 +86,7 @@ código fica inativa. Permissão de plugin entra só no Admin.
 | `preference:edit-own`           | Alterar as próprias preferências.                        |   ✔   |   ✔    |   ✔    |     —     |
 | `preference:view-team`          | Ver as preferências de outras pessoas.                   |   ✔   |   ✔    |   —    |     —     |
 | `audit:view`                    | Consultar o registro de auditoria.                       |   ✔   |   ✔    |   —    |     —     |
+| `plugin:use`                    | Usar as telas e rotas dos plugins ativos.                |   ✔   |   ✔    |   ✔    |     —     |
 | `plugin:view`                   | Ver os plugins instalados e a loja.                      |   ✔   |   ✔    |   —    |     —     |
 | `plugin:install`                | Instalar e atualizar plugins.                            |   ✔   |   ✔    |   —    |     —     |
 | `plugin:enable`                 | Habilitar e desabilitar plugins.                         |   ✔   |   ✔    |   —    |     —     |
@@ -97,10 +98,47 @@ código fica inativa. Permissão de plugin entra só no Admin.
 | `role:delete`                   | Excluir um papel.                                        |   ✔   |   —    |   —    |     —     |
 | `system-warning:view`           | Ver os avisos de configuração do sistema.                |   ✔   |   ✔    |   —    |     —     |
 
-Não exigem permissão, só sessão: `GET /api/me` e a foto de usuário
-(`GET /api/users/:id/photo`). Regras por registro continuam valendo além da permissão: só o
-destinatário responde uma troca, só quem pediu a cancela e o gestor só administra as equipes em
-que é gestor.
+## Como a API decide
+
+Cada rota de `/api` declara a permissão (`requirePermission`) ou é "só autenticado"
+(`requireAuth`): hoje só `GET /api/me` e a foto de usuário (`GET /api/users/:id/photo`). Um teste
+(`apps/api/src/routes.authz.test.ts`) falha se uma rota ficar sem declaração.
+
+As permissões **efetivas** são as do papel do vínculo na equipe ativa (`X-Team-Id`) somadas às do
+papel global; sem nenhum dos dois, as do Convidado. São lidas do banco a cada requisição: mudar um
+papel vale na requisição seguinte, sem novo login. `GET /auth/me` devolve `activeRole` e
+`permissions` da equipe ativa.
+
+- `team:view-all` só vale vindo do papel global ou do Convidado; num papel de vínculo não abre
+  outras equipes.
+- Operações sobre uma equipe (`/api/teams/:id/...`) exigem a permissão na equipe ativa e também
+  na equipe alvo; sem ela na alvo, a resposta é `404`.
+- Regras por registro continuam valendo além da permissão: só o destinatário responde uma troca,
+  só quem pediu a cancela e registro de outra pessoa fora do alcance responde `404`.
+
+### O que antes dependia de "gestor"
+
+| Regra                                                     | Permissão          |
+| --------------------------------------------------------- | ------------------ |
+| Lista de gestores da equipe e último a administrar equipe | `team-member:edit` |
+| E-mail de troca aguardando aprovação                      | `swap:approve`     |
+| E-mail de impacto na escala publicada e de conflito       | `schedule:edit`    |
+| E-mail de escala gerada                                   | `schedule:publish` |
+
+Os e-mails vão para quem tem vínculo com a equipe (nunca o usuário master). Também não é possível
+desativar o **último Admin** ativo (papel global; o master configurado conta).
+
+`MANAGER_EMAILS` recebe o papel Gestor, o usuário master é Admin e quem cria uma equipe entra
+nela como Gestor.
+
+### Nome antigo (`role`)
+
+O front (até a [#104](https://github.com/plantao365/app/issues/104)), o SDK de plugins (até a
+[#106](https://github.com/plantao365/app/issues/106)) e o vínculo de membros (até a
+[#103](https://github.com/plantao365/app/issues/103)) ainda usam `manager`, `member` e `guest`.
+Em `permissions/compat.ts` o nome é derivado das permissões: `manager` para quem tem
+`team-member:edit`, `member` para quem tem `schedule:view-own`, `guest` nos demais casos. Nas rotas
+de plugin, quem não tem `plugin:use` só lê o que o manifesto libera em `guestReadPaths`.
 
 ## Reverter a migração 0027
 

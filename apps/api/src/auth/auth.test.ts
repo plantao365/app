@@ -20,7 +20,7 @@ import {
 import { createAuthRouter, STATE_COOKIE } from './router.js';
 import { SESSION_COOKIE } from './sessions.js';
 import type { AuthEnv, AuthOptions } from './types.js';
-import { legacyUserRole, memberRoleId } from '../permissions/index.js';
+import { compatRole, memberRoleId, permissionsOfUser } from '../permissions/index.js';
 
 const options: AuthOptions = {
   appBaseUrl: 'http://localhost:5173',
@@ -474,9 +474,10 @@ describe.skipIf(!TEST_DATABASE_URL)('auth', () => {
     it('creates active managers outside the rotation', async () => {
       const created = await bootstrapManagers(t.sql, ['Gestor@Example.com', 'gestor@example.com']);
       expect(created).toEqual(['gestor@example.com']);
-      const [u] = await t.sql`
-        select ${legacyUserRole(t.sql)} as role, u.active, u.participates_in_rotation from users u`;
-      expect(u).toMatchObject({ role: 'manager', active: true, participates_in_rotation: false });
+      const [u] = await t.sql<{ id: string }[]>`
+        select id, active, participates_in_rotation from users`;
+      expect(u).toMatchObject({ active: true, participates_in_rotation: false });
+      expect(compatRole(await permissionsOfUser(t.sql, u!.id))).toBe('manager');
     });
 
     it('promotes and reactivates existing users, keeping other fields', async () => {
@@ -485,11 +486,10 @@ describe.skipIf(!TEST_DATABASE_URL)('auth', () => {
       expect(await bootstrapManagers(t.sql, ['membro@example.com'])).toEqual([
         'membro@example.com',
       ]);
-      const [m] = await t.sql`
-        select ${legacyUserRole(t.sql)} as role, u.active, u.participates_in_rotation, u.name
-        from users u`;
+      const [m] = await t.sql<{ id: string }[]>`
+        select id, active, participates_in_rotation, name from users`;
+      expect(compatRole(await permissionsOfUser(t.sql, m!.id))).toBe('manager');
       expect(m).toMatchObject({
-        role: 'manager',
         active: true,
         participates_in_rotation: true,
         name: 'Fulano',
@@ -501,8 +501,8 @@ describe.skipIf(!TEST_DATABASE_URL)('auth', () => {
       expect(audit[0]).toMatchObject({
         actor_id: null,
         action: 'update',
-        before: { role: 'member', active: false },
-        after: { role: 'manager', active: true },
+        before: { manager: false, active: false },
+        after: { manager: true, active: true },
       });
     });
 

@@ -13,7 +13,7 @@ import type { Hono } from 'hono';
 import { z } from 'zod';
 import { recordAudit } from '../audit/index.js';
 import { publishEvent } from '../events/publisher.js';
-import { requireRole } from '../auth/authz.js';
+import { requirePermission } from '../auth/authz.js';
 import type { AuthEnv } from '../auth/index.js';
 import { listActualHoursByUser } from '../balance/index.js';
 import type { Sql } from '../db.js';
@@ -259,7 +259,7 @@ export function registerGenerateRoute(
   },
 ): void {
   const now = deps.now ?? (() => new Date());
-  router.post('/schedules/generate', requireRole('manager'), async (c) => {
+  router.post('/schedules/generate', requirePermission('schedule:create'), async (c) => {
     const parsed = generateBodySchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) {
       return c.json(

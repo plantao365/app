@@ -1,7 +1,13 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { bootstrapManagers } from '../auth/bootstrap.js';
 import { createSession, loadSessionUser } from '../auth/sessions.js';
-import { ADMIN_ROLE_ID, MANAGER_ROLE_ID, MEMBER_ROLE_ID } from '../permissions/index.js';
+import {
+  ADMIN_ROLE_ID,
+  compatRole,
+  MANAGER_ROLE_ID,
+  MEMBER_ROLE_ID,
+  permissionsOfUser,
+} from '../permissions/index.js';
 import { DEFAULT_TEAM_ID } from '../test-app.js';
 import { createTestDb, TEST_DATABASE_URL, type TestDb } from '../test-utils.js';
 import { createTeam, deleteTeam, setTeamMember, unlinkTeamMember } from './service.js';
@@ -26,6 +32,7 @@ describe.skipIf(!TEST_DATABASE_URL)('papel global (users.role_id) conforme os vÃ
   };
   const session = async (id: string) =>
     (await loadSessionUser(t.sql, (await createSession(t.sql, id, 60)).token))!;
+  const role = async (id: string) => compatRole(await permissionsOfUser(t.sql, id));
   const globalRole = async (id: string) => {
     const [r] = await t.sql<{ role_id: string | null }[]>`
       select role_id from users where id = ${id}`;
@@ -41,15 +48,15 @@ describe.skipIf(!TEST_DATABASE_URL)('papel global (users.role_id) conforme os vÃ
   it('quem ganha equipe passa a depender do vÃ­nculo; ao sair da Ãºltima vira Membro', async () => {
     const actor = await master();
     const id = await addUser('ana@x.com');
-    expect((await session(id)).role).toBe('guest');
+    expect(await role(id)).toBe('guest');
 
     await setTeamMember(t.sql, actor, DEFAULT_TEAM_ID, id);
     expect(await globalRole(id)).toBeNull();
-    expect((await session(id)).role).toBe('member');
+    expect(await role(id)).toBe('member');
 
     await unlinkTeamMember(t.sql, actor, DEFAULT_TEAM_ID, id);
     expect(await globalRole(id)).toBe(MEMBER_ROLE_ID);
-    expect((await session(id)).role).toBe('member');
+    expect(await role(id)).toBe('member');
   });
 
   it('excluir a Ãºnica equipe de alguÃ©m mantÃ©m o papel que a pessoa tinha nela', async () => {
@@ -64,9 +71,9 @@ describe.skipIf(!TEST_DATABASE_URL)('papel global (users.role_id) conforme os vÃ
     await deleteTeam(t.sql, actor, team.id);
 
     expect(await globalRole(boss)).toBe(MANAGER_ROLE_ID);
-    expect((await session(boss)).role).toBe('manager');
+    expect(await role(boss)).toBe('manager');
     expect(await globalRole(both)).toBeNull();
-    expect((await session(both)).role).toBe('member');
+    expect(await role(both)).toBe('member');
   });
 
   it('o papel global de Admin sobrevive aos vÃ­nculos e ao bootstrap', async () => {
@@ -76,7 +83,7 @@ describe.skipIf(!TEST_DATABASE_URL)('papel global (users.role_id) conforme os vÃ
     await t.sql`update users set active = false where id = ${id}`;
     await bootstrapManagers(t.sql, ['adm@x.com']);
     expect(await globalRole(id)).toBe(ADMIN_ROLE_ID);
-    expect((await session(id)).role).toBe('manager');
+    expect(await role(id)).toBe('manager');
   });
 
   it('bootstrap de gestor nÃ£o deixa papel global valendo em todas as equipes', async () => {

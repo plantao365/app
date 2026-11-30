@@ -4,7 +4,7 @@ import type { Sql } from '../db.js';
 import type { Logger } from '../logger.js';
 import { publishEvent } from '../events/publisher.js';
 import type { SwapEvent, SwapShiftInfo } from '../swaps/index.js';
-import { MANAGER_ROLE_ID } from '../permissions/index.js';
+import { rolesGrant } from '../permissions/index.js';
 
 export interface SwapEventsDeps {
   db: Sql;
@@ -33,15 +33,17 @@ async function activeUsers(sql: Sql, ids: string[]): Promise<Map<string, Recipie
   return new Map(rows.map((r) => [r.id, r]));
 }
 
-/** Gestores ativos de alguma equipe do solicitante. */
-async function activeManagers(sql: Sql, memberId: string): Promise<Recipient[]> {
+/** Usuários ativos que aprovam trocas em alguma equipe do solicitante. */
+async function activeApprovers(sql: Sql, memberId: string): Promise<Recipient[]> {
   return sql<Recipient[]>`
-    select id, name, email from users
-    where active and not is_master
-      and id in (
-        select user_id from team_members where role_id = ${MANAGER_ROLE_ID} and team_id in (
-          select team_id from team_members where user_id = ${memberId}))
-    order by id`;
+    select u.id, u.name, u.email from users u
+    where u.active and not u.is_master
+      and exists (
+        select 1 from team_members m
+        where m.user_id = u.id
+          and m.team_id in (select team_id from team_members where user_id = ${memberId})
+          and ${rolesGrant(sql, 'swap:approve', sql`m.role_id, u.role_id`)})
+    order by u.id`;
 }
 
 /**
@@ -72,7 +74,7 @@ export async function notifySwapEvent(
       break;
     case 'accepted':
       add(requester, 'requester');
-      for (const m of await activeManagers(sql, swap.requesterId)) add(m, 'manager');
+      for (const m of await activeApprovers(sql, swap.requesterId)) add(m, 'approver');
       break;
     case 'declined':
       add(requester, 'requester');
@@ -102,14 +104,14 @@ export async function notifySwapEvent(
       counterpartShift: swap.counterpartShift ? toShift(swap.counterpartShift) : null,
       reason: event.type === 'rejected' ? (event.reason ?? swap.decisionReason) : null,
       appUrl,
-      ...(audience === 'manager' ? { actionLabel: 'Abrir o Plantão365' } : {}),
+      ...(audience === 'approver' ? { actionLabel: 'Abrir o Plantão365' } : {}),
     };
     const r = await enqueueEmail(
       sql,
       {
         to: user.email,
         ...renderSwapEmail(input),
-        dedupeKey: `swap-${event.type}:${swap.id}:${audience === 'manager' ? user.id : audience}`,
+        dedupeKey: `swap-${event.type}:${swap.id}:${audience === 'approver' ? user.id : audience}`,
       },
       now,
     );

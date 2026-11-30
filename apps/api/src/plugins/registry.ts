@@ -22,7 +22,8 @@ import {
 } from '../schedule-impact/index.js';
 import type { RotationAdjustersProvider } from '../schedules/index.js';
 import type { SwapGuard } from '../swaps/index.js';
-import { requireAuth, requireRole } from '../auth/index.js';
+import { requireAuth, requirePermission } from '../auth/index.js';
+import { ROLE_MARKERS, type MemberRole } from '../permissions/index.js';
 import type { Sql } from '../db.js';
 import { enqueueEmail, renderEmail } from '../email/index.js';
 import { publishEvent } from '../events/index.js';
@@ -147,7 +148,7 @@ export class PluginRegistry implements DeliveryTarget {
     return this.active.get(pluginId)?.subscribers.get(type);
   }
 
-  /** Rotas de plugin liberadas para leitura do convidado (guestGuard). */
+  /** Rotas de plugin que quem não tem `plugin:use` (ex.: convidado) pode ler. */
   guestReadPaths(): RegExp[] {
     return [...this.active.values()].flatMap((p) => p.guestReadPaths);
   }
@@ -696,7 +697,14 @@ export class PluginRegistry implements DeliveryTarget {
       },
       auth: {
         requireAuth: () => requireAuth() as unknown as MiddlewareHandler<PluginEnv>,
-        requireRole: (role) => requireRole(role) as unknown as MiddlewareHandler<PluginEnv>,
+        // Contrato 1.x: o papel pedido vira a permissão que o representa (muda na #106).
+        requireRole: (role) => {
+          const marker = (
+            ROLE_MARKERS as Partial<Record<string, (typeof ROLE_MARKERS)[MemberRole]>>
+          )[role];
+          const guard = marker ? requirePermission(marker) : requireAuth();
+          return guard as unknown as MiddlewareHandler<PluginEnv>;
+        },
       },
       hooks: {
         rotation: { prepare: (hook) => void plugin.rotationPrepare.push(hook) },
