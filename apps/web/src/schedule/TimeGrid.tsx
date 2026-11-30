@@ -22,6 +22,8 @@ import type { ShiftDto } from './types';
 
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
 const pct = (minute: number) => `${(minute / 1440) * 100}%`;
+/** Fim às 24:00 (meia-noite) é exibido como 23:59. */
+const endLabel = (minute: number) => formatMinute(minute === 1440 ? 1439 : minute);
 
 interface Bounds {
   start: { date: LocalDate; minute: number };
@@ -161,7 +163,7 @@ export function TimeGrid({
                         </span>
                       </span>
                       <span className="tg-shift-time">
-                        {formatMinute(seg.startMinute)}–{formatMinute(seg.endMinute)}
+                        {formatMinute(seg.startMinute)}–{endLabel(seg.endMinute)}
                       </span>
                       <span className="tg-shift-meta muted">
                         Plantão {formatPeriod(shift)} · {formatHours(shift.hours)} ·{' '}
@@ -188,7 +190,7 @@ export function TimeGrid({
           {workPeriods.length === 0
             ? 'não definida'
             : workPeriods
-                .map((p) => `${formatMinute(p.startMinute)}–${formatMinute(p.endMinute)}`)
+                .map((p) => `${formatMinute(p.startMinute)}–${endLabel(p.endMinute)}`)
                 .join(' | ')}
         </li>
       </ul>

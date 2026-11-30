@@ -117,7 +117,7 @@ describe('TeamSchedulePage — visões de semana e dia', () => {
 
     const tue = await screen.findByTestId('col-2026-11-24');
     const wed = screen.getByTestId('col-2026-11-25');
-    expect(within(tue).getByText('18:00–24:00')).toBeTruthy();
+    expect(within(tue).getByText('18:00–23:59')).toBeTruthy();
     expect(within(wed).getByText('00:00–08:00')).toBeTruthy();
     expect(within(wed).getByText(/continuação do dia anterior/)).toBeTruthy();
     expect(within(tue).getByText(/continua no dia seguinte/)).toBeTruthy();
