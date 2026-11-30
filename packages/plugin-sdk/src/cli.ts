@@ -149,7 +149,7 @@ export async function pack(dir: string, output?: string): Promise<string> {
   return file;
 }
 
-/** Par Ed25519: privada em PEM (guarde fora do repositório) e pública para PLUGIN_PUBLIC_KEYS. */
+/** Par Ed25519: privada em PEM (guarde fora do repositório) e pública em base64. */
 async function keygen(outDir: string): Promise<string> {
   const { publicKey, privateKey } = generateKeyPairSync('ed25519');
   await mkdir(outDir, { recursive: true });
@@ -231,11 +231,9 @@ export async function addToCatalog(
 }
 
 async function install(file: string, url: string, token: string): Promise<string> {
-  const sigFile = `${file}.sig`;
-  if (!existsSync(sigFile)) throw new CliError(`Assinatura ${sigFile} não encontrada; rode sign.`);
   const body = JSON.stringify({
     archive: (await readFile(file)).toString('base64'),
-    signature: (await readFile(sigFile)).toString('base64'),
+    acceptRisk: true,
   });
   const res = await fetch(new URL('/api/plugins', url), {
     method: 'POST',
@@ -263,8 +261,9 @@ const USAGE = `Uso: plantao-plugin <comando>
   sign <arquivo> --key <pem>            grava <arquivo>.sig
   catalog <arquivo> --dir <pasta> [--repository <url>]
                                         adiciona o pacote assinado ao catálogo da loja
-  install <arquivo> --url <base> [--token <t>]
-                                        envia para a API (token ou env PLANTAO365_PLUGIN_TOKEN)`;
+  install <arquivo> --url <base> --accept-risk [--token <t>]
+                                        envia para a API (token ou env PLANTAO365_PLUGIN_TOKEN);
+                                        o plugin executa código no servidor, sem isolamento`;
 
 export async function main(argv: string[]): Promise<number> {
   const { positionals, values } = parseArgs({
@@ -277,6 +276,7 @@ export async function main(argv: string[]): Promise<number> {
       url: { type: 'string' },
       token: { type: 'string' },
       repository: { type: 'string' },
+      'accept-risk': { type: 'boolean' },
     },
   });
   const [command, arg] = positionals;
@@ -295,7 +295,7 @@ export async function main(argv: string[]): Promise<number> {
         console.log(`Pacote: ${await pack(arg ?? '.', values.out)}`);
         return 0;
       case 'keygen':
-        console.log(`Chave pública (PLUGIN_PUBLIC_KEYS): ${await keygen(values.out ?? '.')}`);
+        console.log(`Chave pública: ${await keygen(values.out ?? '.')}`);
         return 0;
       case 'sign':
         if (!arg || !values.key) throw new CliError('Uso: sign <arquivo> --key <pem>');
@@ -308,7 +308,12 @@ export async function main(argv: string[]): Promise<number> {
       case 'install': {
         const token = values.token ?? process.env.PLANTAO365_PLUGIN_TOKEN;
         if (!arg || !values.url || !token) {
-          throw new CliError('Uso: install <arquivo> --url <base> --token <t>');
+          throw new CliError('Uso: install <arquivo> --url <base> --token <t> --accept-risk');
+        }
+        if (!values['accept-risk']) {
+          throw new CliError(
+            'Instalar um plugin executa código no servidor, sem isolamento. Para aceitar o risco, repita com --accept-risk.',
+          );
         }
         console.log(await install(arg, values.url, token));
         return 0;

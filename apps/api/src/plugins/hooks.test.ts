@@ -1,4 +1,3 @@
-import { generateKeyPairSync, sign } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -18,15 +17,10 @@ import {
   type TestUser,
 } from '../test-app.js';
 import { createTestDb, TEST_DATABASE_URL, type TestDb } from '../test-utils.js';
-import { encodePackage, parsePublicKeys } from './package.js';
+import { encodePackage } from './package.js';
 import { PluginRegistry } from './registry.js';
 import { createPluginsRouter } from './router.js';
 import type { PluginManifest } from './types.js';
-
-const { publicKey, privateKey } = generateKeyPairSync('ed25519');
-const publicKeys = parsePublicKeys(
-  publicKey.export({ format: 'der', type: 'spki' }).toString('base64'),
-);
 
 const pkg = (id: string, server: string, extra: Partial<PluginManifest> = {}) => {
   const manifest: PluginManifest = {
@@ -38,10 +32,7 @@ const pkg = (id: string, server: string, extra: Partial<PluginManifest> = {}) =>
     ...extra,
   };
   const archive = encodePackage(manifest, { 'server/index.js': server });
-  return {
-    archive: archive.toString('base64'),
-    signature: sign(null, archive, privateKey).toString('base64'),
-  };
+  return { archive: archive.toString('base64'), acceptRisk: true };
 };
 
 describe.skipIf(!TEST_DATABASE_URL)('hooks de plugin no core', () => {
@@ -78,11 +69,10 @@ describe.skipIf(!TEST_DATABASE_URL)('hooks de plugin no core', () => {
       sql,
       logger: createLogger({ level: 'silent' }),
       pluginsDir: dir,
-      publicKeys,
       scheduleImpactNotifier: createScheduleImpactNotifier(),
     });
     app = buildTestApp(sql, (a) => {
-      a.route('/api', createPluginsRouter({ registry, db: sql }));
+      a.route('/api', createPluginsRouter({ registry }));
       a.route(
         '/api',
         createSchedulesRouter({ db: sql, rotationAdjusters: registry.rotationAdjusters }),

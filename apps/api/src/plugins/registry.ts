@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { randomUUID, type KeyObject } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Hono, type MiddlewareHandler } from 'hono';
@@ -29,16 +29,9 @@ import { publishEvent } from '../events/index.js';
 import type { Logger } from '../logger.js';
 import { loadMigrations, migrateUp, type MigrationScope } from '../migrator.js';
 import type { DeliveryTarget } from './deliveries.js';
-import { databaseKeys } from './keys.js';
 import { startLoop, type Loop } from './loop.js';
 import { validateSettings } from './settings-schema.js';
-import {
-  assertStyleCheck,
-  decodePackage,
-  isKernelCompatible,
-  sha256,
-  verifySignature,
-} from './package.js';
+import { assertStyleCheck, decodePackage, isKernelCompatible, sha256 } from './package.js';
 import {
   KERNEL_API_VERSION,
   packagePath,
@@ -53,7 +46,6 @@ export interface PluginRegistryDeps {
   logger: Logger;
   /** Onde os pacotes são extraídos (cache local; a fonte de verdade é o banco). */
   pluginsDir: string;
-  publicKeys: KeyObject[];
   /** Tempo máximo do `setup` de um plugin. */
   setupTimeoutMs?: number;
   /** Tempo máximo de um hook de plugin dentro de uma mutação do core. */
@@ -117,7 +109,7 @@ function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
 }
 
 /**
- * Kernel de plugins: instala pacotes assinados, aplica as migrações no schema do plugin, carrega o
+ * Kernel de plugins: instala pacotes, aplica as migrações no schema do plugin, carrega o
  * `server/index.js` (import dinâmico com cache-busting pelo sha256, então upgrade não exige restart)
  * e expõe rotas, assinaturas de evento e jobs. Falha de um plugin vira status `failed`, nunca
  * derruba o core.
@@ -339,19 +331,16 @@ export class PluginRegistry implements DeliveryTarget {
   // ---- ciclo de vida ----
 
   /**
-   * Valida assinatura, formato e compatibilidade e grava o pacote. Reinstalar a mesma versão só é
+   * Valida formato e compatibilidade e grava o pacote. Reinstalar a mesma versão só é
    * aceito com o mesmo conteúdo. Se o plugin estiver habilitado, a nova versão é ativada na hora.
    */
   install(
     archive: Buffer,
-    signature: Buffer,
     actorId: string | null,
     /** Install pela loja: o pacote tem de ser o plugin e a versão escolhidos. */
     expected?: { id: string; version: string },
   ): Promise<PluginManifest> {
     return this.exclusive(async () => {
-      const keys = [...this.deps.publicKeys, ...(await databaseKeys(this.deps.sql))];
-      verifySignature(archive, signature, keys);
       const pkg = decodePackage(archive);
       const { manifest } = pkg;
       if (expected && (manifest.id !== expected.id || manifest.version !== expected.version)) {
@@ -385,9 +374,9 @@ export class PluginRegistry implements DeliveryTarget {
           returning status`;
         if (!existing) {
           await tx`
-            insert into plugin_packages (plugin_id, version, sha256, manifest, archive, signature)
+            insert into plugin_packages (plugin_id, version, sha256, manifest, archive)
             values (${manifest.id}, ${manifest.version}, ${hash},
-              ${tx.json(JSON.parse(JSON.stringify(manifest)))}, ${archive}, ${signature})`;
+              ${tx.json(JSON.parse(JSON.stringify(manifest)))}, ${archive})`;
         }
         await recordAudit(tx, {
           actorId,

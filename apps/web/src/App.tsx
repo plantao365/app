@@ -24,7 +24,6 @@ import { MembersPage } from './pages/MembersPage';
 import { MySchedulePage } from './pages/MySchedulePage';
 import { NotFoundPage } from './pages/pages';
 import { PluginRoutes } from './plugins/PluginRoutes';
-import { KeyForm } from './plugins-admin/KeyForm';
 import { PLUGIN_STORE_ENABLED } from './plugins-admin/paths';
 import { PluginForm } from './plugins-admin/PluginForm';
 import { PluginUploadForm } from './plugins-admin/PluginUploadForm';
@@ -107,8 +106,6 @@ export function App() {
             {PLUGIN_STORE_ENABLED && (
               <Route path="plugins/store/:id" element={<StorePluginForm />} />
             )}
-            <Route path="plugins/keys/new" element={<KeyForm />} />
-            <Route path="plugins/keys/:keyId" element={<KeyForm />} />
             <Route path="plugins/:id" element={<PluginForm />} />
           </Route>
           {Object.entries(LEGACY_PATHS).map(([from, to]) => (

@@ -152,8 +152,7 @@ export default defineConfig({
 npm install
 npx plantao-plugin build      # server (esbuild), web (Vite + MF) e lint de estilo
 npx plantao-plugin pack       # ${id}-<versão>.p365
-npx plantao-plugin sign ${id}-0.1.0.p365 --key plugin-signing.pem
-npx plantao-plugin install ${id}-0.1.0.p365 --url https://plantao.exemplo --token $PLANTAO365_PLUGIN_TOKEN
+npx plantao-plugin install ${id}-0.1.0.p365 --url https://plantao.exemplo --token $PLANTAO365_PLUGIN_TOKEN --accept-risk
 \`\`\`
 
 Siga o checklist visual do web-sdk: CSS sob \`.plg-${id}\`, só tokens semânticos.

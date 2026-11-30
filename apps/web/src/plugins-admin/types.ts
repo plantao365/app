@@ -58,13 +58,6 @@ export function storeState(item: StoreItem): StoreState {
   return item.latest ? 'available' : 'incompatible';
 }
 
-export interface TrustedKey {
-  id: string;
-  name: string;
-  publicKey: string;
-  createdAt: string;
-}
-
 export const STATUS_LABELS: Record<PluginStatus, string> = {
   installed: 'Instalado',
   enabled: 'Habilitado',

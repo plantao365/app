@@ -1,21 +1,19 @@
-import { generateKeyPairSync } from 'node:crypto';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Hono } from 'hono';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { create, main, signFile } from '@plantao365/plugin-sdk/cli';
+import { create, main } from '@plantao365/plugin-sdk/cli';
 import { createApp } from '../app.js';
 import type { Sql } from '../db.js';
 import { createLogger } from '../logger.js';
 import { csrfHeaders, loginAs, TEST_ORIGIN, type TestUser } from '../test-app.js';
 import { createTestDb, TEST_DATABASE_URL, type TestDb } from '../test-utils.js';
-import { parsePublicKeys } from './package.js';
 import { PluginRegistry } from './registry.js';
 
 /*
  * E2E do caminho do autor sobre o projeto que a CLI gera: create → build (esbuild + Vite/MF +
- * lint) → pack → sign → install por token → enable → rota, migração e front servidos pelo app
+ * lint) → pack → install por token → enable → rota, migração e front servidos pelo app
  * completo. Só o navegador fica de fora. Plugin real de exemplo:
  * https://github.com/plantao365/plugin-emergency-contacts
  */
@@ -44,14 +42,10 @@ describe.skipIf(!TEST_DATABASE_URL)('plugin gerado pela CLI', () => {
     sql = t.sql;
     await mkdir(WORK_ROOT, { recursive: true });
     dir = await mkdtemp(path.join(WORK_ROOT, 'plugin-e2e-'));
-    const { publicKey, privateKey } = generateKeyPairSync('ed25519');
     registry = new PluginRegistry({
       sql,
       logger: createLogger({ level: 'silent' }),
       pluginsDir: path.join(dir, 'cache'),
-      publicKeys: parsePublicKeys(
-        publicKey.export({ format: 'der', type: 'spki' }).toString('base64'),
-      ),
     });
     // App completo (mesma ordem de middlewares e routers da produção), não um router isolado.
     app = createApp({
@@ -76,11 +70,20 @@ describe.skipIf(!TEST_DATABASE_URL)('plugin gerado pela CLI', () => {
     expect(await main(['build', project])).toBe(0);
     const archive = path.join(dir, 'demo-plugin.p365');
     expect(await main(['pack', project, '--out', archive])).toBe(0);
-    await signFile(archive, privateKey.export({ format: 'pem', type: 'pkcs8' }) as string);
 
     // `install` da CLI faz POST /api/plugins com Bearer: aqui o fetch vai direto para o app.
     vi.stubGlobal('fetch', (url: URL, init: RequestInit) => app.request(url.pathname, init));
-    expect(await main(['install', archive, '--url', 'http://api.test', '--token', TOKEN])).toBe(0);
+    expect(
+      await main([
+        'install',
+        archive,
+        '--url',
+        'http://api.test',
+        '--token',
+        TOKEN,
+        '--accept-risk',
+      ]),
+    ).toBe(0);
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   }, 120_000);

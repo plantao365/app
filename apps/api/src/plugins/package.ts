@@ -1,4 +1,4 @@
-import { createHash, createPublicKey, verify, type KeyObject } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
 import { checkPluginStyles, encodePackage as encode, PACKAGE_FORMAT } from '@plantao365/plugin-sdk';
 import { z } from 'zod';
@@ -75,36 +75,6 @@ export function assertStyleCheck({ manifest, files }: PluginPackage): void {
       .map((v) => `${v.file}:${v.line} ${v.message}`)
       .join(' ');
     throw new PluginError('invalid_package', `Estilo do plugin reprovado: ${first}`);
-  }
-}
-
-/** Chaves públicas Ed25519 em base64 (DER/SPKI), separadas por vírgula. */
-export function parsePublicKeys(list: string | undefined): KeyObject[] {
-  return (list ?? '')
-    .split(',')
-    .map((k) => k.trim())
-    .filter(Boolean)
-    .map((k) => {
-      const key = createPublicKey({ key: Buffer.from(k, 'base64'), format: 'der', type: 'spki' });
-      if (key.asymmetricKeyType !== 'ed25519') {
-        throw new Error('PLUGIN_PUBLIC_KEYS aceita apenas chaves Ed25519');
-      }
-      return key;
-    });
-}
-
-export function verifySignature(archive: Buffer, signature: Buffer, keys: KeyObject[]): void {
-  if (keys.length === 0) {
-    throw new PluginError(
-      'plugins_disabled',
-      'Nenhuma chave confiável: cadastre a chave do publicador em Plugins › Chaves.',
-    );
-  }
-  if (!keys.some((key) => verify(null, archive, key, signature))) {
-    throw new PluginError(
-      'invalid_signature',
-      'Assinatura do pacote inválida: ela não confere com nenhuma chave confiável. Cadastre a chave pública do publicador em Plugins › Chaves.',
-    );
   }
 }
 
