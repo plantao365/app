@@ -139,3 +139,15 @@
   margin: 0;
   padding-left: 18px;
 }
+
+.teams-person {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.avatar.teams-person-avatar {
+  width: 44px;
+  height: 44px;
+  font-size: 15px;
+}

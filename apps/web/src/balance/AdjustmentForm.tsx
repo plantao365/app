@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { MemberName } from '../layout/Avatar';
 import { useNavigate, useParams } from 'react-router';
 import { api } from '../api/client';
 import { usePermissions } from '../auth/usePermissions';
@@ -165,7 +166,9 @@ export function AdjustmentForm() {
             <dl className="ui-fields">
               <div className="ui-field">
                 <dt>Membro</dt>
-                <dd>{who}</dd>
+                <dd>
+                  <MemberName userId={existing.userId} name={who ?? 'Membro'} />
+                </dd>
               </div>
               <div className="ui-field">
                 <dt>Data</dt>
@@ -183,7 +186,12 @@ export function AdjustmentForm() {
               </div>
               <div className="ui-field">
                 <dt>Lançado por</dt>
-                <dd>{nameOf(existing.createdBy)}</dd>
+                <dd>
+                  <MemberName
+                    userId={existing.createdBy}
+                    name={nameOf(existing.createdBy) ?? 'Membro'}
+                  />
+                </dd>
               </div>
             </dl>
           </FormSection>

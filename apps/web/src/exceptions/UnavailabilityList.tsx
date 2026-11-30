@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router';
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { usePermissions } from '../auth/usePermissions';
+import { MemberName } from '../layout/Avatar';
 import {
   EmptyState,
   FilterBar,
@@ -262,7 +263,15 @@ export function UnavailabilityList({ mode }: { mode: UnavailabilityMode }) {
                           }
                         : {})}
                     >
-                      {showMembers && <td>{memberLabel(i)}</td>}
+                      {showMembers && (
+                        <td>
+                          {i.userId ? (
+                            <MemberName userId={i.userId} name={memberLabel(i)} />
+                          ) : (
+                            memberLabel(i)
+                          )}
+                        </td>
+                      )}
                       <td>{kindLabel(i, vacations)}</td>
                       <td>{formatPeriod(i.startDate, i.endDate)}</td>
                       <td>{i.note ?? ''}</td>

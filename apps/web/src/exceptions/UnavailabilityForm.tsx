@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { MemberName } from '../layout/Avatar';
 import { useNavigate, useParams } from 'react-router';
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
@@ -349,42 +350,48 @@ function UnavailabilityFormBody({
               !isNew && (
                 <p>
                   {KIND_LABELS[item.kind]}:{' '}
-                  {item.userId ? (nameOf(item.userId) ?? 'Membro') : 'Todo o time'}
+                  {item.userId ? (
+                    <MemberName userId={item.userId} name={nameOf(item.userId) ?? 'Membro'} />
+                  ) : (
+                    'Todo o time'
+                  )}
                 </p>
               )
             )}
             {isNew && showMembers && values.collective && (
-              <fieldset className="exc-fieldset">
+              <fieldset className="ui-choice-group">
                 <legend>Quem entra de férias</legend>
-                <label className="exc-check">
-                  <input
-                    type="radio"
-                    name="who"
-                    checked={values.allTeam}
-                    onChange={() => patch({ allTeam: true })}
-                  />
-                  Todo o time
-                </label>
-                <label className="exc-check">
-                  <input
-                    type="radio"
-                    name="who"
-                    checked={!values.allTeam}
-                    onChange={() => patch({ allTeam: false })}
-                  />
-                  Membros específicos
-                </label>
+                <div className="ui-choice-row">
+                  <label className="ui-choice">
+                    <input
+                      type="radio"
+                      name="who"
+                      checked={values.allTeam}
+                      onChange={() => patch({ allTeam: true })}
+                    />
+                    Todo o time
+                  </label>
+                  <label className="ui-choice">
+                    <input
+                      type="radio"
+                      name="who"
+                      checked={!values.allTeam}
+                      onChange={() => patch({ allTeam: false })}
+                    />
+                    Membros específicos
+                  </label>
+                </div>
                 {!values.allTeam && (
-                  <ul aria-label="Membros em férias">
+                  <ul className="ui-choice-list" aria-label="Membros em férias">
                     {activeMembers.map((m) => (
                       <li key={m.id}>
-                        <label className="exc-check">
+                        <label className="ui-choice">
                           <input
                             type="checkbox"
                             checked={values.userIds.includes(m.id)}
                             onChange={() => toggle(m.id)}
                           />
-                          {m.name}
+                          <MemberName userId={m.id} name={m.name} />
                         </label>
                       </li>
                     ))}

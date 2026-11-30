@@ -40,7 +40,8 @@ import { SwapsPage } from './pages/SwapsPage';
 import { TeamSchedulePage } from './pages/TeamSchedulePage';
 import { TeamsPage } from './pages/TeamsPage';
 import { TeamForm } from './team/TeamForm';
-import { TeamMembersPage } from './team/TeamMembersPage';
+import { TeamMemberForm } from './team/TeamMemberForm';
+import { TeamMembersList } from './team/TeamMembersList';
 
 /** Rotas antigas em português: mantêm vivos links de e-mails já enviados e favoritos. */
 const LEGACY_PATHS: Record<string, string> = {
@@ -106,7 +107,11 @@ export function App() {
             <Route path="teams/:id" element={<TeamForm />} />
           </Route>
           <Route element={<RequirePermission permission="team-member:view" />}>
-            <Route path="teams/:id/members" element={<TeamMembersPage />} />
+            <Route path="teams/:id/members" element={<TeamMembersList />} />
+            <Route path="teams/:id/members/:userId" element={<TeamMemberForm />} />
+          </Route>
+          <Route element={<RequirePermission permission="team-member:edit" />}>
+            <Route path="teams/:id/members/new" element={<TeamMemberForm />} />
           </Route>
           <Route element={<RequirePermission permission={ACCESS.members} />}>
             <Route path="members" element={<MembersPage />} />
