@@ -99,8 +99,9 @@ jobs:
       - run: npm run build -w @plantao365/shared -w @plantao365/plugin-sdk -w @plantao365/web-sdk
       - run: npx semantic-release
         env:
-          # RELEASE_TOKEN (PAT do admin) passa pelo ruleset da main; sem ele, cai no GITHUB_TOKEN
-          GITHUB_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          # RELEASE_TOKEN (PAT do admin) passa pelo ruleset da main; sem ele, cai no GITHUB_TOKEN.
+          # A branch de milestone não tem ruleset: a RC usa sempre o GITHUB_TOKEN.
+          GITHUB_TOKEN: ${{ github.ref_name == 'main' && secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
           NPM_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - id: version
         run: |
