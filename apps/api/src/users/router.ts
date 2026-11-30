@@ -104,6 +104,7 @@ export function createUsersRouter({ db, futureShiftsFinder, now }: UsersRouterDe
     const rows = await db<{ id: string; name: string }[]>`
       select u.id, u.name from users u
       join team_members m on m.user_id = u.id and m.team_id = ${c.get('teamId')}
+        and m.status = 'accepted'
       where u.active and m.participates_in_rotation and u.id <> ${me}
       order by u.name, u.id`;
     return c.json(rows);

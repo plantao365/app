@@ -31,6 +31,12 @@ const GUEST_READ_PATHS: readonly RegExp[] = [
   /^\/api\/users\/[^/]+\/photo$/,
 ];
 
+/** Convidado (ainda sem equipe aceita) responde aos próprios convites de equipe. */
+const GUEST_INVITATION_PATHS: readonly RegExp[] = [
+  /^\/api\/me\/invitations$/,
+  /^\/api\/me\/invitations\/[^/]+\/(accept|decline)$/,
+];
+
 /**
  * Trava global do convidado: só GET/HEAD nas rotas de leitura acima; qualquer outra
  * chamada de /api responde 403. Montar depois do sessionMiddleware e antes dos routers.
@@ -41,6 +47,8 @@ export const guestGuard = () =>
     if (user?.role !== 'guest') return next();
     const readOnly = c.req.method === 'GET' || c.req.method === 'HEAD';
     if (readOnly && GUEST_READ_PATHS.some((re) => re.test(c.req.path))) return next();
+    const invitation = GUEST_INVITATION_PATHS.some((re) => re.test(c.req.path));
+    if (invitation && (readOnly || c.req.method === 'POST')) return next();
     return c.json(
       {
         error: 'guest_forbidden',

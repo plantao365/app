@@ -10,7 +10,8 @@ import { MemberCard } from './MemberCard';
 import type { Team } from './TeamContext';
 import { TeamScope, membersCrumbs } from './TeamMembersPage';
 import { teamMembersPath } from './paths';
-import { sortTeamMembers } from './team-member-types';
+import { InvitationStatusBadge } from './InvitationStatusBadge';
+import { sortTeamMembers, todayIso } from './team-member-types';
 import type { TeamMember } from './team-member-types';
 import './teams.css';
 
@@ -38,6 +39,7 @@ function TeamMemberFields({ team }: { team: Team }) {
   const [selected, setSelected] = useState('');
   const [role, setRole] = useState<TeamRole>('member');
   const [participates, setParticipates] = useState(true);
+  const [joinedAt, setJoinedAt] = useState(todayIso());
   const [missing, setMissing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -60,6 +62,7 @@ function TeamMemberFields({ team }: { team: Team }) {
           }
           setRole(found.role);
           setParticipates(found.participatesInRotation);
+          setJoinedAt(found.joinedAt ?? '');
         }
         setMembers(sorted);
         setCandidates(users);
@@ -91,9 +94,27 @@ function TeamMemberFields({ team }: { team: Team }) {
     try {
       await api.put<TeamMember>(
         `/api/teams/${team.id}/members/${targetId}`,
-        { role, participatesInRotation: participates },
-        { successMessage: isNew ? 'Membro vinculado.' : 'Membro da equipe salvo.' },
+        { role, participatesInRotation: participates, joinedAt: joinedAt || null },
+        {
+          successMessage: isNew
+            ? 'Convite enviado. O membro só entra na equipe depois de aceitar.'
+            : 'Membro da equipe salvo.',
+        },
       );
+      back();
+    } catch {
+      // O interceptor já exibe o toast de erro.
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const resend = async () => {
+    setBusy(true);
+    try {
+      await api.post(`/api/teams/${team.id}/members/${targetId}/resend-invitation`, undefined, {
+        successMessage: 'Convite reenviado.',
+      });
       back();
     } catch {
       // O interceptor já exibe o toast de erro.
@@ -183,6 +204,22 @@ function TeamMemberFields({ team }: { team: Team }) {
           title="Participação na equipe"
           description="O rodízio define se a pessoa entra na geração automática da escala."
         >
+          {current && (
+            <p>
+              Convite: <InvitationStatusBadge status={current.status} />
+              {current.status !== 'accepted' && (
+                <button
+                  type="button"
+                  className="btn sm"
+                  style={{ marginLeft: 12 }}
+                  disabled={busy}
+                  onClick={() => void resend()}
+                >
+                  Reenviar convite
+                </button>
+              )}
+            </p>
+          )}
           <div className="ui-fields">
             <label className="ui-field">
               Papel
@@ -200,6 +237,11 @@ function TeamMemberFields({ team }: { team: Team }) {
                   </option>
                 ))}
               </select>
+            </label>
+            <label className="ui-field">
+              Data de ingresso
+              <input type="date" value={joinedAt} onChange={(e) => setJoinedAt(e.target.value)} />
+              <span className="muted">Escalas de datas anteriores não consideram esta pessoa.</span>
             </label>
             <label className="ui-choice">
               <input

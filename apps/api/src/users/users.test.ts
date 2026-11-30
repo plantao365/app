@@ -195,7 +195,8 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('users module (PostgreSQL)', 
       const [link] = await sql<{ role: string; p: boolean; urole: string }[]>`
         select m.role, m.participates_in_rotation as p, u.role as urole
         from team_members m join users u on u.id = m.user_id where u.email = 'bia@x.com'`;
-      expect(link).toEqual({ role: 'manager', p: false, urole: 'manager' });
+      // convite pendente: o papel da equipe só vale depois de aceito
+      expect(link).toEqual({ role: 'manager', p: false, urole: 'guest' });
     });
 
     it('rolls back the registration when a team is not manageable by the actor', async () => {

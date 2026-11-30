@@ -38,8 +38,9 @@ async function activeManagers(sql: Sql, memberId: string): Promise<Recipient[]> 
     select id, name, email from users
     where active and not is_master
       and id in (
-        select user_id from team_members where role = 'manager' and team_id in (
-          select team_id from team_members where user_id = ${memberId}))
+        select user_id from team_members where role = 'manager' and status = 'accepted'
+          and team_id in (
+            select team_id from team_members where user_id = ${memberId} and status = 'accepted'))
     order by id`;
 }
 

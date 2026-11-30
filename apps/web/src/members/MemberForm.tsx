@@ -6,6 +6,9 @@ import { useManageableTeams } from '../team/TeamContext';
 import { toast } from '../toast/toast-store';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { FormActions, FormPage, FormSection } from '../ui/FormPage';
+import { InvitationStatusBadge } from '../team/InvitationStatusBadge';
+import { todayIso } from '../team/team-member-types';
+import type { InvitationStatus } from '../team/team-member-types';
 import { MEMBERS_PATH } from './paths';
 import {
   ROLE_OPTIONS,
@@ -22,10 +25,16 @@ import './members.css';
 interface TeamPick {
   role: TeamRole;
   participatesInRotation: boolean;
+  /** Data de ingresso (AAAA-MM-DD); vazio = desde o início. */
+  joinedAt: string;
 }
 
-interface TeamMembership extends TeamPick {
+interface TeamMembership {
   id: string;
+  role: TeamRole;
+  participatesInRotation: boolean;
+  status: InvitationStatus;
+  joinedAt: string | null;
 }
 
 type Picks = Record<string, TeamPick>;
@@ -33,7 +42,9 @@ type Picks = Record<string, TeamPick>;
 const memberError = (err: ApiError) => describeError(err, 'Não foi possível concluir a operação.');
 
 const samePick = (a: TeamPick | undefined, b: TeamPick | undefined) =>
-  a?.role === b?.role && a?.participatesInRotation === b?.participatesInRotation;
+  a?.role === b?.role &&
+  a?.participatesInRotation === b?.participatesInRotation &&
+  a?.joinedAt === b?.joinedAt;
 
 /** Pré-cadastro, edição e desativação de um membro (rota própria, separada da listagem). */
 export function MemberForm() {
@@ -50,6 +61,7 @@ export function MemberForm() {
   const [errors, setErrors] = useState<{ name?: string; email?: string }>({});
   const [picked, setPicked] = useState<Picks>({});
   const [original, setOriginal] = useState<Picks | null>(isNew ? {} : null);
+  const [statuses, setStatuses] = useState<Record<string, InvitationStatus>>({});
   const [blocking, setBlocking] = useState<FutureShift[]>([]);
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -95,16 +107,20 @@ export function MemberForm() {
     )
       .then((entries) => {
         const current: Picks = {};
+        const currentStatuses: Record<string, InvitationStatus> = {};
         for (const [teamId, found] of entries) {
           if (found) {
             current[teamId] = {
               role: found.role,
               participatesInRotation: found.participatesInRotation,
+              joinedAt: found.joinedAt ?? '',
             };
+            currentStatuses[teamId] = found.status;
           }
         }
         setOriginal(current);
         setPicked(current);
+        setStatuses(currentStatuses);
       })
       .catch((err: unknown) => {
         if (!controller.signal.aborted) {
@@ -120,7 +136,12 @@ export function MemberForm() {
     setPicked((prev) => {
       const rest = { ...prev };
       delete rest[teamId];
-      return on ? { ...rest, [teamId]: { role: 'member', participatesInRotation: true } } : rest;
+      return on
+        ? {
+            ...rest,
+            [teamId]: { role: 'member', participatesInRotation: true, joinedAt: todayIso() },
+          }
+        : rest;
     });
 
   const patchTeam = (teamId: string, patch: Partial<TeamPick>) =>
@@ -134,7 +155,10 @@ export function MemberForm() {
   const create = async () => {
     const teams = manageable
       .filter((t) => picked[t.id])
-      .map((t) => ({ teamId: t.id, ...picked[t.id]! }));
+      .map((t) => {
+        const { joinedAt, ...pick } = picked[t.id]!;
+        return { teamId: t.id, ...pick, ...(joinedAt ? { joinedAt } : {}) };
+      });
     const input: NewMemberInput = {
       name: name.trim(),
       email: email.trim(),
@@ -146,7 +170,7 @@ export function MemberForm() {
     });
     toast.success(
       created.teamIds.length > 0
-        ? `${created.name} foi pré-cadastrado e vinculado às equipes. Abra o cadastro para copiar o link de acesso.`
+        ? `${created.name} foi pré-cadastrado e convidado para as equipes. Abra o cadastro para copiar o link do convite.`
         : `${created.name} foi pré-cadastrado. Vincule-o a uma equipe aqui ou em Equipes.`,
     );
   };
@@ -162,8 +186,10 @@ export function MemberForm() {
     for (const t of dirtyTeams) {
       const next = picked[t.id];
       const opts = { silentSuccess: true, errorMessage: memberError };
-      if (next) await api.put(`/api/teams/${t.id}/members/${current.id}`, next, opts);
-      else await api.delete(`/api/teams/${t.id}/members/${current.id}`, opts);
+      if (next) {
+        const body = { ...next, joinedAt: next.joinedAt || null };
+        await api.put(`/api/teams/${t.id}/members/${current.id}`, body, opts);
+      } else await api.delete(`/api/teams/${t.id}/members/${current.id}`, opts);
     }
     toast.success('Membro salvo.');
   };
@@ -207,8 +233,24 @@ export function MemberForm() {
     }
   };
 
-  const copyLink = async () => {
-    if (await copyInviteLink()) toast.success('Link de acesso copiado.');
+  const resend = async (team: { id: string; name: string }) => {
+    if (!member) return;
+    setBusy(true);
+    try {
+      await api.post(`/api/teams/${team.id}/members/${member.id}/resend-invitation`, undefined, {
+        successMessage: `Convite de ${team.name} reenviado.`,
+        errorMessage: memberError,
+      });
+      setStatuses((prev) => ({ ...prev, [team.id]: 'pending' }));
+    } catch {
+      // erro exibido pelo toast do interceptor
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const copyLink = async (teamId?: string) => {
+    if (await copyInviteLink(teamId)) toast.success('Link de acesso copiado.');
     else toast.error('Não foi possível copiar. Copie o link manualmente.');
   };
 
@@ -297,7 +339,7 @@ export function MemberForm() {
             description={
               isNew
                 ? 'Opcional. Vincule agora para que, no primeiro acesso, a pessoa já entre com o papel da equipe.'
-                : 'Vínculo, papel e participação no rodízio em cada equipe que você gerencia.'
+                : 'Convite, papel, ingresso e participação no rodízio em cada equipe que você gerencia.'
             }
           >
             {manageable.map((t) => {
@@ -340,6 +382,27 @@ export function MemberForm() {
                         />
                         Rodízio
                       </label>
+                      <label className="members-check">
+                        Ingresso
+                        <input
+                          type="date"
+                          aria-label={`Data de ingresso em ${t.name}`}
+                          value={pick.joinedAt}
+                          onChange={(e) => patchTeam(t.id, { joinedAt: e.target.value })}
+                        />
+                      </label>
+                      {statuses[t.id] && <InvitationStatusBadge status={statuses[t.id]!} />}
+                      {member && statuses[t.id] === 'declined' && (
+                        <button
+                          type="button"
+                          className="btn sm"
+                          disabled={busy}
+                          aria-label={`Reenviar convite de ${t.name}`}
+                          onClick={() => void resend(t)}
+                        >
+                          Reenviar convite
+                        </button>
+                      )}
                     </>
                   )}
                 </div>
@@ -367,7 +430,37 @@ export function MemberForm() {
                 Ativar membro
               </button>
             )}
-            {!member.linked && member.active && (
+            {member.active &&
+              manageable
+                .filter((t) => statuses[t.id] === 'pending')
+                .map((t) => (
+                  <div key={t.id} className="members-invite">
+                    <p>
+                      Convite para a equipe <strong>{t.name}</strong>. Envie o link: depois de
+                      entrar com a conta corporativa, a pessoa escolhe se aceita ou recusa.
+                    </p>
+                    <input
+                      type="text"
+                      readOnly
+                      value={inviteLink(t.id)}
+                      aria-label={`Link do convite de ${t.name}`}
+                    />
+                    <div className="members-actions">
+                      <button type="button" className="btn" onClick={() => void copyLink(t.id)}>
+                        Copiar link
+                      </button>
+                      <button
+                        type="button"
+                        className="btn"
+                        disabled={busy}
+                        onClick={() => void resend(t)}
+                      >
+                        Reenviar e-mail
+                      </button>
+                    </div>
+                  </div>
+                ))}
+            {!member.linked && member.active && !Object.values(statuses).includes('pending') && (
               <div className="members-invite">
                 <p>
                   Envie o link de acesso. A pessoa entra com a conta corporativa e o cadastro é

@@ -80,6 +80,10 @@ export const createUserSchema = z
             teamId: z.string().regex(UUID_FORMAT, 'Equipe inválida'),
             role: z.enum(['manager', 'member']).optional(),
             participatesInRotation: z.boolean().optional(),
+            joinedAt: z
+              .string()
+              .regex(/^\d{4}-\d{2}-\d{2}$/, 'Data de ingresso inválida')
+              .optional(),
           })
           .strict(),
       )
@@ -225,7 +229,7 @@ export async function createUser(
         actor,
         t.teamId,
         row!.id,
-        { role: t.role, participatesInRotation: t.participatesInRotation },
+        { role: t.role, participatesInRotation: t.participatesInRotation, joinedAt: t.joinedAt },
         { notify: false },
       );
     }
@@ -314,14 +318,17 @@ export async function updateUser(
       // Serializa com outras mudanças de gestão das equipes em que o usuário é gestor.
       await tx`
         select id from teams
-        where id in (select team_id from team_members where user_id = ${userId} and role = 'manager')
+        where id in (
+          select team_id from team_members
+          where user_id = ${userId} and role = 'manager' and status = 'accepted')
         order by id for update`;
       const [sole] = await tx`
         select 1 from team_members m
-        where m.user_id = ${userId} and m.role = 'manager'
+        where m.user_id = ${userId} and m.role = 'manager' and m.status = 'accepted'
           and not exists (
             select 1 from team_members o join users ou on ou.id = o.user_id
-            where o.team_id = m.team_id and o.role = 'manager' and ou.active
+            where o.team_id = m.team_id and o.role = 'manager' and o.status = 'accepted'
+              and ou.active
               and o.user_id <> ${userId})
         limit 1`;
       if (sole) {

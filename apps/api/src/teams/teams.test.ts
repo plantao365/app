@@ -4,6 +4,7 @@ import { buildTestApp, csrfHeaders, DEFAULT_TEAM_ID, loginAs, TEST_ORIGIN } from
 import { createTestDb, type TestDb } from '../test-utils.js';
 import { createSchedulesRouter } from '../schedules/index.js';
 import { createUsersRouter } from '../users/index.js';
+import { createSession, SESSION_COOKIE } from '../auth/sessions.js';
 import { createTeamsRouter } from './router.js';
 
 describe.skipIf(!process.env['TEST_DATABASE_URL'])('equipes (PostgreSQL)', () => {
@@ -212,7 +213,22 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('equipes (PostgreSQL)', () =>
       role: 'manager',
       participatesInRotation: false,
     });
-    expect(await linked.json()).toMatchObject({ role: 'manager', participatesInRotation: false });
+    expect(await linked.json()).toMatchObject({
+      role: 'manager',
+      participatesInRotation: false,
+      status: 'pending',
+    });
+    // convite pendente não promove: continua convidado até aceitar
+    const [{ role: before }] = await sql<{ role: string }[]>`
+      select role from users where id = ${pre!.id}`;
+    expect(before).toBe('guest');
+    const { token } = await createSession(sql, pre!.id, 3600);
+    const accepted = await call(
+      'POST',
+      `/me/invitations/${id}/accept`,
+      `${SESSION_COOKIE}=${token}`,
+    );
+    expect(accepted.status).toBe(200);
     const [{ role }] = await sql<{ role: string }[]>`select role from users where id = ${pre!.id}`;
     expect(role).toBe('manager');
 
@@ -248,6 +264,8 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('equipes (PostgreSQL)', () =>
     await call('PUT', `/teams/${id}/members/${alvo.id}`, gestor.cookie, undefined, {
       role: 'manager',
     });
+    await sql`update team_members set status = 'accepted'
+      where team_id = ${id} and user_id = ${alvo.id}`;
     // gestor em Ativa, membro na equipe principal
     await sql`update team_members set role = 'member'
       where team_id = ${DEFAULT_TEAM_ID} and user_id = ${alvo.id}`;

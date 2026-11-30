@@ -31,8 +31,10 @@ export async function notifyUnavailabilityConflict(
     select id, email from users
     where active and not is_master
       and id in (
-        select user_id from team_members where role = 'manager' and team_id in (
-          select team_id from team_members where user_id = ${event.userId}))
+        select user_id from team_members where role = 'manager' and status = 'accepted'
+          and team_id in (
+            select team_id from team_members
+            where user_id = ${event.userId} and status = 'accepted'))
     order by id`;
   const appUrl = opts.appBaseUrl ? new URL('/schedule', opts.appBaseUrl).href : undefined;
   const dates = [...new Set(event.dates)].sort();

@@ -151,3 +151,35 @@
   height: 44px;
   font-size: 15px;
 }
+
+.invite-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.invite-status--accepted {
+  color: var(--success, #2f9e6b);
+}
+
+.invite-status--declined {
+  color: var(--danger, #e5484d);
+}
+
+.invite-status--pending {
+  color: var(--muted);
+}
+
+.invitation-card {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.invitation-card--highlight {
+  border-color: var(--accent, currentColor);
+}

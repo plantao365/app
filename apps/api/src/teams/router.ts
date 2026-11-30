@@ -10,7 +10,10 @@ import {
   getTeamMemberProfile,
   setTeamMember,
   listAccessibleTeams,
+  listInvitations,
   listTeamMembers,
+  resendInvitation,
+  respondInvitation,
   updateTeam,
   unlinkTeamMember,
 } from './service.js';
@@ -37,6 +40,12 @@ const memberInputSchema = z
   .object({
     role: z.enum(['manager', 'member']).optional(),
     participatesInRotation: z.boolean().optional(),
+    joinedAt: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, 'Data de ingresso inválida')
+      .refine((v) => !Number.isNaN(Date.parse(`${v}T00:00:00Z`)), 'Data de ingresso inválida')
+      .nullable()
+      .optional(),
   })
   .strict();
 // z.uuid() recusa o id da equipe principal (versão 0); basta o formato.
@@ -56,6 +65,23 @@ export function createTeamsRouter({ db }: { db: Sql }): Hono<AuthEnv> {
   router.get('/teams', requireAuth(), async (c) =>
     c.json(await listAccessibleTeams(db, c.get('user')!)),
   );
+
+  router.get('/me/invitations', requireAuth(), async (c) =>
+    c.json(await listInvitations(db, c.get('user')!.id)),
+  );
+
+  for (const [action, accept] of [
+    ['accept', true],
+    ['decline', false],
+  ] as const) {
+    router.post(`/me/invitations/:teamId/${action}`, requireAuth(), async (c) => {
+      const teamId = uuid.safeParse(c.req.param('teamId'));
+      if (!teamId.success) {
+        return c.json({ error: 'invalid_request', message: 'Dados inválidos' }, 400);
+      }
+      return c.json(await respondInvitation(db, c.get('user')!, teamId.data, accept));
+    });
+  }
 
   router.post('/teams', requireRole('manager'), async (c) => {
     const parsed = createTeamSchema.safeParse(await c.req.json().catch(() => null));
@@ -116,6 +142,12 @@ export function createTeamsRouter({ db }: { db: Sql }): Hono<AuthEnv> {
     return c.json(
       await setTeamMember(db, c.get('user')!, ids.data.id, ids.data.userId, input.data),
     );
+  });
+
+  router.post('/teams/:id/members/:userId/resend-invitation', requireRole('manager'), async (c) => {
+    const ids = memberParams.safeParse({ id: c.req.param('id'), userId: c.req.param('userId') });
+    if (!ids.success) return c.json({ error: 'invalid_request', message: 'Dados inválidos' }, 400);
+    return c.json(await resendInvitation(db, c.get('user')!, ids.data.id, ids.data.userId));
   });
 
   router.delete('/teams/:id/members/:userId', requireRole('manager'), async (c) => {

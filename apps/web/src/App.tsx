@@ -1,4 +1,6 @@
+import { useEffect, useState } from 'react';
 import { Navigate, Route, Routes } from 'react-router';
+import { api } from './api/client';
 import { useAuth } from './auth/AuthContext';
 import { RequireAuth, RequireRole } from './auth/guards';
 import { Layout } from './layout/Layout';
@@ -11,6 +13,7 @@ import { VacationsPage } from './exceptions/VacationsPage';
 import { LoginPage } from './pages/LoginPage';
 import { HolidayForm } from './holidays/HolidayForm';
 import { HolidaysPage } from './pages/HolidaysPage';
+import { InvitationsPage } from './pages/InvitationsPage';
 import { ScheduleAdminPage } from './pages/ScheduleAdminPage';
 import { ScheduleCsvExport } from './schedule-admin/ScheduleCsvExport';
 import { ScheduleEditorPage } from './schedule-admin/ScheduleEditorPage';
@@ -48,6 +51,20 @@ const LEGACY_PATHS: Record<string, string> = {
 
 function HomeRedirect() {
   const { user } = useAuth();
+  // Quem tem convite pendente responde a ele antes de seguir (link do convite ou login).
+  const [pending, setPending] = useState<boolean | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    api
+      .get<unknown[]>('/api/me/invitations', controller.signal)
+      .then((list) => setPending(list.length > 0))
+      .catch(() => {
+        if (!controller.signal.aborted) setPending(false);
+      });
+    return () => controller.abort();
+  }, []);
+  if (pending === null) return null;
+  if (pending) return <Navigate to="/invitations" replace />;
   return <Navigate to={user?.role === 'guest' ? '/schedule' : '/my-schedule'} replace />;
 }
 
@@ -58,6 +75,7 @@ export function App() {
       <Route element={<RequireAuth />}>
         <Route element={<Layout />}>
           <Route index element={<HomeRedirect />} />
+          <Route path="invitations" element={<InvitationsPage />} />
           <Route path="schedule" element={<TeamSchedulePage />} />
           <Route element={<RequireRole role="member" />}>
             <Route path="my-schedule" element={<MySchedulePage />} />

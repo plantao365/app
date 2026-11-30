@@ -6,5 +6,6 @@ export {
   listAccessibleTeams,
   setTeamMemberTx,
   teamUserIds,
+  type InvitationDto,
   type TeamDto,
 } from './service.js';
