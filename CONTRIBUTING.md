@@ -15,6 +15,8 @@
 
 O job `e2e` do CI sobe Postgres e a API com o build do front, instala o plugin de referência [emergency-contacts](https://github.com/plantao365/plugin-emergency-contacts) (commit fixado em `e2e/env.ts`), habilita com a master key e compara listagem, formulário e slot do perfil (claro/escuro, desktop/mobile) com os snapshots em `e2e/snapshots`. Também compara os estilos computados do plugin com os de telas nativas.
 
+O projeto `rbac` (`e2e/rbac.spec.ts`, só desktop) cobre papéis e permissões: o Admin cria um papel e o atribui a um membro da equipe, que vê só o permitido; quem entra sem vínculo é Convidado; a permissão declarada pelo plugin aparece no catálogo, é concedida e revogada. Os usuários de teste são criados direto no banco com uma sessão própria (o login real é por IdP externo); o Admin é a master key.
+
 Para rodar na máquina, com um Postgres local (o banco `plantao365_e2e` é apagado e recriado):
 
 ```bash

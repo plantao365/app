@@ -27,11 +27,18 @@ export default defineConfig({
     ...(['desktop', 'mobile'] as const).flatMap((size) =>
       (['light', 'dark'] as const).map((colorScheme) => ({
         name: `${size}-${colorScheme}`,
-        testMatch: /\.spec\.ts$/,
+        testMatch: /plugin-visual\.spec\.ts$/,
         dependencies: ['setup'],
         use: { ...SIZES[size], colorScheme, storageState: SESSION_FILE },
       })),
     ),
+    {
+      // Papéis e permissões: comportamento, não aparência; um só navegador basta.
+      name: 'rbac',
+      testMatch: /rbac\.spec\.ts$/,
+      dependencies: ['setup'],
+      use: { ...SIZES.desktop, storageState: SESSION_FILE },
+    },
   ],
   webServer: {
     command: 'npx tsx e2e/serve.ts',

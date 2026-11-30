@@ -157,6 +157,43 @@ tamanho e duplicidade são validados na instalação.
   papéis. A rota de plugin continua exigindo `plugin:use` (o papel precisa dela além da permissão
   do plugin).
 
+## Administrar na prática
+
+Em **Configuração** (só quem tem `role:view`; o Admin):
+
+- **Papéis** (`/roles`): lista, cria, edita e exclui papéis. No formulário as permissões vêm agrupadas por origem (core e cada plugin) e por recurso; dá para marcar ação a ação ou o recurso todo. Papel em uso não é excluído (troque o papel de quem o usa antes). Admin e Convidado são de sistema: o Admin não é editável e nenhum dos dois é excluído.
+- **Permissões** (`/permissions`): catálogo somente leitura, com busca, filtro por recurso e origem e os papéis que concedem cada uma.
+- **Atribuir um papel**: em **Gestão > Equipes > Membros**, escolha o papel de cada vínculo (vale só para aquela equipe). O mesmo usuário pode ser Gestor numa equipe e Membro em outra. Papel global (Admin, ou quem não tem equipe) vem do cadastro do usuário.
+- A mudança vale na requisição seguinte; o front relê as permissões ao recarregar a página.
+
+### Convidado
+
+Quem entra pelo SSO sem convite e sem vínculo não tem papel: vale o Convidado. Hoje ele lê só o calendário da escala publicada, os feriados, os horários dos turnos e as equipes. O Admin pode ampliar ou reduzir o Convidado como qualquer outro papel; o que ele recebe vale para todos os usuários sem papel.
+
+### Convenção para quem desenvolve
+
+Toda rota, tela e botão novos declaram a permissão que exigem; nenhum código decide por nome de papel.
+
+1. Inclua a permissão em `apps/api/src/permissions/catalog.ts` (com os papéis que a recebem por padrão) e na matriz acima; o teste de paridade falha se divergirem.
+2. API: `requirePermission('recurso:ação')` na rota. `routes.authz.test.ts` falha se uma rota ficar sem declaração.
+3. Front: a rota entra em `App.tsx` dentro de `RequirePermission` com uma chave de `ACCESS` (`auth/access.ts`), a mesma do item de menu em `layout/nav.ts`. Botões e ações: `<Can permission="...">` ou `can(...)` de `usePermissions()`. Esconder na tela não protege: a API é quem decide.
+4. Plugin: declare no manifesto e use `ctx.auth.requirePermission` e `permission` nas rotas e no menu ([plugins.md](plugins.md#permissões)).
+5. E2E: se mudou o que cada papel enxerga, ajuste `e2e/rbac.spec.ts`.
+
+## Atualizar de uma versão anterior
+
+A migração 0027 (aplicada ao subir a API) converte o acesso anterior sem ação manual, e a API sincroniza o catálogo com as concessões padrão da matriz:
+
+| Antes                                    | Depois                        |
+| ---------------------------------------- | ----------------------------- |
+| Gestor (`manager`) num vínculo de equipe | papel Gestor naquele vínculo  |
+| Membro (`member`) num vínculo de equipe  | papel Membro naquele vínculo  |
+| Gestor ou membro sem equipe              | papel global Gestor ou Membro |
+| Convidado (`guest`, sem vínculo)         | sem papel: Convidado          |
+| Usuário master                           | Admin (papel global)          |
+
+O teste `apps/api/src/permissions/migration.test.ts` monta uma base na versão anterior (migrações até a 0026, com gestor, membro em duas equipes, convidado e master), migra e confere que as permissões efetivas de cada usuário são as da matriz para o papel que ele tinha; o `down` é coberto no mesmo arquivo. Plugins instalados antes do RBAC com contrato `^1.x` precisam de versão nova ([migração do SDK](plugins.md#migração-do-sdk-1x-para-20)).
+
 ## Reverter a migração 0027
 
 O `down` **perde os papéis personalizados, as concessões e o catálogo**. Vínculo com Gestor ou
