@@ -201,15 +201,13 @@ function TeamMemberFields({ team }: { team: Team }) {
                 ))}
               </select>
             </label>
-            <label className="members-check ui-field">
-              <span>
-                <input
-                  type="checkbox"
-                  checked={participates}
-                  onChange={(e) => setParticipates(e.target.checked)}
-                />{' '}
-                Participa do rodízio
-              </span>
+            <label className="ui-choice">
+              <input
+                type="checkbox"
+                checked={participates}
+                onChange={(e) => setParticipates(e.target.checked)}
+              />
+              Participa do rodízio
             </label>
           </div>
           {problem && (

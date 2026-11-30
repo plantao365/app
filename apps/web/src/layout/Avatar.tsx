@@ -12,6 +12,16 @@ interface AvatarProps {
   className?: string;
 }
 
+/** Nome do membro sempre acompanhado do avatar/foto. */
+export function MemberName({ userId, name }: { userId: string; name: string }) {
+  return (
+    <span className="member-name">
+      <Avatar userId={userId} name={name} className="avatar avatar-sm" />
+      <span>{name}</span>
+    </span>
+  );
+}
+
 /** Foto do Microsoft Entra ID (salva no login); sem foto, mostra as iniciais. */
 export function Avatar({ userId, name, className = 'avatar' }: AvatarProps) {
   const [failed, setFailed] = useState<string | null>(null);

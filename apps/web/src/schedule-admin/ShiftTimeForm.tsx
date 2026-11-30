@@ -142,10 +142,10 @@ export function ShiftTimeForm() {
           title="Dias"
           description="Selecione os dias da semana e, se quiser, feriados em que este horário se aplica."
         >
-          <div className="sad-row" role="group" aria-label="Dias">
+          <div className="ui-choice-row" role="group" aria-label="Dias">
             {SHIFT_TARGETS.map((t) => (
-              <label key={t}>
-                <input type="checkbox" checked={selected.includes(t)} onChange={() => toggle(t)} />{' '}
+              <label key={t} className="ui-choice">
+                <input type="checkbox" checked={selected.includes(t)} onChange={() => toggle(t)} />
                 {targetLabel(t)}
               </label>
             ))}
