@@ -8,6 +8,10 @@ import { ToastViewport } from '../toast/ToastViewport';
 import { toast } from '../toast/toast-store';
 import { ShiftExceptionForm } from './ShiftExceptionForm';
 
+vi.mock('../auth/AuthContext', () =>
+  import('../test/mock-auth').then((m) => m.authModule('manager')),
+);
+
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 

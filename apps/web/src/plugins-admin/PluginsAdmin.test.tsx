@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { permissionsFor } from '../test/permissions';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
@@ -51,7 +52,14 @@ function mockApi(handler: Handler) {
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
     if (url === '/auth/me') {
       return Promise.resolve(
-        json({ id: 'u1', email: 'a@b.c', name: 'Ana', role: 'manager', isMaster: false }),
+        json({
+          id: 'u1',
+          email: 'a@b.c',
+          name: 'Ana',
+          isMaster: false,
+          activeRole: { id: 'r', name: 'Gestor' },
+          permissions: permissionsFor('manager'),
+        }),
       );
     }
     return Promise.resolve(handler(url, init) ?? json({}));

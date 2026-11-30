@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { permissionsFor } from '../test/permissions';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AuthProvider } from '../auth/AuthContext';
@@ -14,7 +15,8 @@ const me = {
   id: 'u1',
   email: 'a@b.c',
   name: 'Ana Souza',
-  role: 'member',
+  activeRole: { id: 'r', name: 'Membro' },
+  permissions: permissionsFor('member'),
   phone: null,
   participatesInRotation: true,
   remindersEnabled: true,

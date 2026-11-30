@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
-import { useRole } from '../team/TeamContext';
+import { usePermissions } from '../auth/usePermissions';
 import { SwapCard } from '../swaps/SwapCard';
 import { OPEN_STATUSES } from '../swaps/types';
 import type { SwapAction, SwapDto } from '../swaps/types';
@@ -35,11 +35,17 @@ const EMPTY: Record<Tab, string> = {
 
 export function SwapsPage() {
   const { user } = useAuth();
-  const isManager = useRole() === 'manager';
-  const tabs: Tab[] = isManager
-    ? ['received', 'sent', 'approval', 'history']
-    : ['received', 'sent'];
-  const [tab, setTab] = useState<Tab>('received');
+  const { can } = usePermissions();
+  const canApprove = can('swap:approve');
+  const canViewTeam = can('swap:view-team');
+  const canViewOwn = can('swap:view-own');
+  // Recebidas e enviadas são as do próprio usuário; Aprovação e Histórico são da equipe.
+  const tabs: Tab[] = [
+    ...(canViewOwn ? (['received', 'sent'] as const) : []),
+    ...(canViewTeam ? (['approval', 'history'] as const) : []),
+  ];
+  const [selected, setTab] = useState<Tab | null>(null);
+  const tab: Tab = selected && tabs.includes(selected) ? selected : (tabs[0] ?? 'received');
   const [items, setItems] = useState<SwapDto[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -82,9 +88,13 @@ export function SwapsPage() {
   });
 
   const actionsFor = (s: SwapDto): SwapAction[] => {
-    if (tab === 'received' && s.status === 'pending') return ['accept', 'decline'];
-    if (tab === 'sent' && OPEN_STATUSES.includes(s.status)) return ['cancel'];
-    if (tab === 'approval' && s.status === 'awaiting_approval') return ['approve', 'reject'];
+    if (tab === 'received' && s.status === 'pending' && can('swap:respond')) {
+      return ['accept', 'decline'];
+    }
+    if (tab === 'sent' && OPEN_STATUSES.includes(s.status) && can('swap:cancel')) return ['cancel'];
+    if (tab === 'approval' && s.status === 'awaiting_approval' && canApprove) {
+      return ['approve', 'reject'];
+    }
     return [];
   };
 

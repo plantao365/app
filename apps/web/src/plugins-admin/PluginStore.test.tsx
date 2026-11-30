@@ -11,6 +11,10 @@ import { PluginUploadForm } from './PluginUploadForm';
 import { StorePluginForm } from './StorePluginForm';
 import type { StoreItem } from './types';
 
+vi.mock('../auth/AuthContext', () =>
+  import('../test/mock-auth').then((m) => m.authModule('manager')),
+);
+
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 

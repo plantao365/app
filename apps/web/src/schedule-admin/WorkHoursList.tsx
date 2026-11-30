@@ -1,3 +1,4 @@
+import { usePermissions } from '../auth/usePermissions';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { formatMinute, sortWorkPeriods, workMinutes } from '@plantao365/shared';
@@ -65,11 +66,12 @@ export function WorkHoursList() {
     setPart('');
   };
 
-  const cta = (
+  const { can } = usePermissions();
+  const cta = can('work-hours:edit') ? (
     <Link to={WORK_HOURS_NEW_PATH} className="btn primary">
       Novo período
     </Link>
-  );
+  ) : undefined;
 
   return (
     <section className="sad-block">

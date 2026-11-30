@@ -6,17 +6,9 @@ import { MemoryRouter } from 'react-router';
 import { App } from './App';
 import { AuthProvider } from './auth/AuthContext';
 import type { AuthUser } from './auth/AuthContext';
+import { meFor, type TestRole } from './test/permissions';
 
-const user = (role: AuthUser['role']): AuthUser => ({
-  id: '1',
-  email: 'a@b.c',
-  name: 'Ana Souza',
-  role,
-  phone: null,
-  participatesInRotation: true,
-  remindersEnabled: true,
-  isMaster: false,
-});
+const user = (role: TestRole): AuthUser => meFor(role);
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -78,7 +70,7 @@ describe('guarda de rota', () => {
   });
 });
 
-describe('RequireRole', () => {
+describe('RequirePermission', () => {
   it('bloqueia membro em /members', async () => {
     mockApi(user('member'));
     renderAt('/members');
@@ -92,7 +84,7 @@ describe('RequireRole', () => {
   });
 });
 
-describe('menu por papel', () => {
+describe('menu por permissão', () => {
   it('membro não vê itens de gestor', async () => {
     mockApi(user('member'));
     renderAt('/profile');
@@ -120,14 +112,21 @@ describe('menu por papel', () => {
     expect(await screen.findByRole('heading', { name: 'Início' })).toBeTruthy();
   });
 
-  it('a raiz, destino do login, abre a home com o menu lateral para qualquer papel', async () => {
+  it('a raiz, destino do login, abre a primeira tela permitida com o menu lateral', async () => {
+    const first = { manager: 'Plantão', member: 'Plantão', guest: 'Calendário' } as const;
     for (const role of ['manager', 'member', 'guest'] as const) {
       mockApi(user(role));
       const { unmount } = renderAt('/');
-      expect(await screen.findByRole('heading', { name: 'Início' })).toBeTruthy();
+      expect(await screen.findByRole('heading', { name: first[role] })).toBeTruthy();
       expect(screen.getByRole('navigation', { name: 'Principal' })).toBeTruthy();
       unmount();
     }
+  });
+
+  it('a raiz abre a home quando o papel não dá acesso a nenhuma tela do menu', async () => {
+    mockApi({ ...user('guest'), permissions: [] });
+    renderAt('/');
+    expect(await screen.findByRole('heading', { name: 'Início' })).toBeTruthy();
   });
 
   it('a home exige autenticação', async () => {
@@ -165,12 +164,13 @@ describe('menu por papel', () => {
 });
 
 describe('convidado', () => {
-  it('só vê o item Calendário no menu', async () => {
+  it('só vê Calendário e Feriados no menu', async () => {
     mockApi(user('guest'));
     renderAt('/schedule');
     expect(await screen.findByRole('heading', { name: 'Calendário' })).toBeTruthy();
     const nav = screen.getByRole('navigation', { name: 'Principal' });
     expect(nav.textContent).toContain('Calendário');
+    expect(nav.textContent).toContain('Feriados');
     for (const label of ['Plantão', 'Trocas', 'Saldo', 'Membros'])
       expect(within(nav).queryByRole('link', { name: label })).toBeNull();
     expect(screen.getByText('Convidado')).toBeTruthy();
@@ -305,5 +305,127 @@ describe('logout', () => {
     const init = call?.[1] as unknown as RequestInit;
     expect(init.method).toBe('POST');
     expect((init.headers as Record<string, string>)['X-Requested-With']).toBe('plantao360');
+  });
+});
+
+const customRole = (name: string, permissions: string[]): AuthUser =>
+  meFor('guest', { activeRole: { id: 'custom', name }, permissions });
+
+describe('papéis cadastrados', () => {
+  it('o rodapé mostra o nome do papel da equipe ativa', async () => {
+    mockApi(customRole('Plantonista noturno', ['schedule:view']));
+    renderAt('/schedule');
+    await screen.findByRole('navigation', { name: 'Principal' });
+    expect(screen.getByText('Plantonista noturno')).toBeTruthy();
+  });
+
+  it('o rodapé mostra Master para o usuário master', async () => {
+    mockApi({ ...user('admin'), isMaster: true });
+    renderAt('/schedule');
+    expect(await screen.findByText('Master')).toBeTruthy();
+  });
+
+  it('o menu traz só o que as permissões do papel liberam', async () => {
+    mockApi(customRole('Auditor', ['schedule:view', 'audit:view']));
+    renderAt('/schedule');
+    const nav = await screen.findByRole('navigation', { name: 'Principal' });
+    expect(within(nav).getByRole('link', { name: 'Auditoria' })).toBeTruthy();
+    expect(within(nav).getByRole('link', { name: 'Calendário' })).toBeTruthy();
+    for (const label of ['Plantão', 'Trocas', 'Saldo', 'Equipes', 'Membros', 'Plugins']) {
+      expect(within(nav).queryByRole('link', { name: label })).toBeNull();
+    }
+    // Seção sem nenhum item visível some.
+    expect(within(nav).queryByRole('button', { name: 'Configuração' })).toBeNull();
+  });
+
+  it('a URL direta respeita a permissão de cada rota', async () => {
+    const auditor = customRole('Auditor', ['audit:view']);
+    mockApi(auditor);
+    const { unmount } = renderAt('/members');
+    expect(await screen.findByRole('heading', { name: 'Acesso restrito' })).toBeTruthy();
+    unmount();
+
+    mockApi(auditor);
+    renderAt('/audit');
+    expect(await screen.findByRole('heading', { name: 'Auditoria' })).toBeTruthy();
+  });
+
+  it('o formulário exige a permissão de criar, não só a de ver a listagem', async () => {
+    mockApi(customRole('Leitor de membros', ['member:view']));
+    const { unmount } = renderAt('/members');
+    expect(await screen.findByRole('heading', { name: 'Membros' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Novo membro' })).toBeNull();
+    unmount();
+
+    mockApi(customRole('Leitor de membros', ['member:view']));
+    renderAt('/members/new');
+    expect(await screen.findByRole('heading', { name: 'Acesso restrito' })).toBeTruthy();
+  });
+
+  it('um 403 durante o uso recarrega as permissões e some o que foi revogado', async () => {
+    let revoked = false;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) => {
+        if (url === '/auth/me') {
+          return Promise.resolve(
+            json(revoked ? customRole('Convidado', ['schedule:view']) : user('member')),
+          );
+        }
+        if (url.startsWith('/api/shifts')) {
+          revoked = true;
+          return Promise.resolve(json({ error: 'forbidden' }, 403));
+        }
+        return Promise.resolve(json([]));
+      }),
+    );
+    renderAt('/schedule');
+    const nav = await screen.findByRole('navigation', { name: 'Principal' });
+    await waitFor(() => expect(within(nav).queryByRole('link', { name: 'Trocas' })).toBeNull());
+    expect(within(nav).getByRole('link', { name: 'Calendário' })).toBeTruthy();
+    expect(screen.getByText('Convidado')).toBeTruthy();
+  });
+
+  it('trocar de equipe recarrega as permissões e não exibe o menu antes de chegarem', async () => {
+    const asked: Array<string | undefined> = [];
+    let release: (() => void) | null = null;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        const team = (init?.headers as Record<string, string> | undefined)?.['X-Team-Id'];
+        if (url === '/auth/me') {
+          asked.push(team);
+          if (team === 't2') {
+            return new Promise<Response>((resolve) => {
+              release = () => resolve(json(customRole('Leitor', ['schedule:view'])));
+            });
+          }
+          return Promise.resolve(json(user('manager')));
+        }
+        if (url === '/api/teams') {
+          return Promise.resolve(
+            json([
+              { id: 't1', name: 'Infra' },
+              { id: 't2', name: 'Dados' },
+            ]),
+          );
+        }
+        return Promise.resolve(json([]));
+      }),
+    );
+    renderAt('/schedule');
+    const nav = await screen.findByRole('navigation', { name: 'Principal' });
+    expect(await within(nav).findByRole('link', { name: 'Membros' })).toBeTruthy();
+
+    await userEvent.selectOptions(await screen.findByLabelText('Equipe'), 't2');
+    // Permissões da equipe nova ainda a caminho: nenhum item do menu aparece.
+    await waitFor(() => expect(release).not.toBeNull());
+    expect(screen.queryByRole('navigation', { name: 'Principal' })).toBeNull();
+
+    release!();
+    const next = await screen.findByRole('navigation', { name: 'Principal' });
+    expect(within(next).queryByRole('link', { name: 'Membros' })).toBeNull();
+    expect(within(next).getByRole('link', { name: 'Calendário' })).toBeTruthy();
+    expect(asked).toContain('t2');
   });
 });

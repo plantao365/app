@@ -1,7 +1,7 @@
 import { Navigate, Outlet, useLocation } from 'react-router';
 import { useAuth } from './AuthContext';
-import type { Role } from './AuthContext';
-import { useRole } from '../team/TeamContext';
+import type { PermissionRequirement } from './permissions';
+import { usePermissions } from './usePermissions';
 
 export function RequireAuth() {
   const { status } = useAuth();
@@ -19,20 +19,18 @@ export function RequireAuth() {
   return <Outlet />;
 }
 
-const RANK: Record<Role, number> = { guest: 0, member: 1, manager: 2 };
-
-/** Exige papel mínimo: 'manager' só gestor; 'member' membro ou gestor (não convidado). */
-export function RequireRole({ role }: { role: Role }) {
-  const { user } = useAuth();
-  const current = useRole();
-  if (!user || !current || RANK[current] < RANK[role]) {
+/**
+ * Exige a permissão (ou uma de várias) na equipe ativa. As permissões já estão carregadas quando
+ * o Layout renderiza a rota; a API continua sendo a fonte da verdade.
+ */
+export function RequirePermission({ permission }: { permission: PermissionRequirement }) {
+  const { can } = usePermissions();
+  if (!can(permission)) {
     return (
       <section>
         <h1>Acesso restrito</h1>
         <p className="muted">
-          {role === 'manager'
-            ? 'Esta página é exclusiva para gestores.'
-            : 'Esta página é exclusiva para membros convidados. Procure um gestor para receber um convite.'}
+          Você não tem permissão para acessar esta página. Procure quem administra os papéis.
         </p>
       </section>
     );

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { meFor } from '../test/permissions';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { PageHeader, definePluginWeb } from '@plantao365/web-sdk';
@@ -39,16 +40,7 @@ vi.mock('./loader', () => ({ loadFederatedPlugins: () => Promise.resolve(plugins
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
-const user = (role: 'manager' | 'member') => ({
-  id: '1',
-  email: 'a@b.c',
-  name: 'Ana Souza',
-  role,
-  phone: null,
-  participatesInRotation: true,
-  remindersEnabled: true,
-  isMaster: false,
-});
+const user = (role: 'manager' | 'member') => meFor(role);
 
 const manifest = {
   plugins: [

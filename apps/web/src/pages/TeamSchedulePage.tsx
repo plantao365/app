@@ -10,7 +10,7 @@ import {
 import type { LocalDate, ShiftException, ShiftTimes, WorkPeriod } from '@plantao365/shared';
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
-import { useRole } from '../team/TeamContext';
+import { usePermissions } from '../auth/usePermissions';
 import { Avatar } from '../layout/Avatar';
 import {
   WEEK_HEADERS,
@@ -90,7 +90,13 @@ interface TeamSchedulePageProps {
 export function TeamSchedulePage({ today: todayProp }: TeamSchedulePageProps) {
   const today = todayProp ?? todayLocal();
   const { user } = useAuth();
-  const isGuest = useRole() === 'guest';
+  const { can } = usePermissions();
+  // Sem ver as exceções da equipe, o calendário mostra só plantões e feriados.
+  const canViewUnavailability = can('unavailability:view-own');
+  const canFilterMe = user !== null && can('schedule:view-own');
+  const canViewWorkHours = can('work-hours:view');
+  const canViewExceptions = can('shift-exception:view');
+  const canViewColleagues = can('member:view-colleagues');
   const [view, setView] = useState<CalendarView>('month');
   const [anchor, setAnchor] = useState<LocalDate>(today);
   const [member, setMember] = useState('');
@@ -108,45 +114,53 @@ export function TeamSchedulePage({ today: todayProp }: TeamSchedulePageProps) {
   useEffect(() => {
     const controller = new AbortController();
     // Só alimenta a legenda; falha não impede o calendário.
-    api
-      .get<ShiftTimes>('/api/shift-settings', controller.signal)
-      .then(setShiftTimes)
-      .catch(() => undefined);
+    if (canViewWorkHours) {
+      api
+        .get<ShiftTimes>('/api/shift-settings', controller.signal)
+        .then(setShiftTimes)
+        .catch(() => undefined);
+    }
     // Jornada de trabalho do time: destaque nas visões de dia e semana; falha mantém o padrão.
-    api
-      .get<{ periods: WorkPeriod[] }>('/api/work-hours', controller.signal)
-      .then((r) => setWorkPeriods(r.periods))
-      .catch(() => undefined);
+    if (canViewWorkHours) {
+      api
+        .get<{ periods: WorkPeriod[] }>('/api/work-hours', controller.signal)
+        .then((r) => setWorkPeriods(r.periods))
+        .catch(() => undefined);
+    }
     // Jornadas de datas com exceção (ex.: 24/12); falha mantém a jornada padrão.
-    api
-      .get<ShiftException[]>('/api/shift-exceptions', controller.signal)
-      .then((list) =>
-        setWorkByDate(
-          new Map(
-            (Array.isArray(list) ? list : []).flatMap((e) =>
-              e.workPeriods ? [[e.date, e.workPeriods] as const] : [],
+    if (canViewExceptions) {
+      api
+        .get<ShiftException[]>('/api/shift-exceptions', controller.signal)
+        .then((list) =>
+          setWorkByDate(
+            new Map(
+              (Array.isArray(list) ? list : []).flatMap((e) =>
+                e.workPeriods ? [[e.date, e.workPeriods] as const] : [],
+              ),
             ),
           ),
-        ),
-      )
-      .catch(() => undefined);
+        )
+        .catch(() => undefined);
+    }
     // Membros da equipe para o filtro; sem eles, o filtro usa só quem aparece na escala.
-    api
-      .get<Colleague[]>('/api/users/colleagues', controller.signal)
-      .then((list) => setColleagues(Array.isArray(list) ? list : []))
-      .catch(() => undefined);
+    if (canViewColleagues) {
+      api
+        .get<Colleague[]>('/api/users/colleagues', controller.signal)
+        .then((list) => setColleagues(Array.isArray(list) ? list : []))
+        .catch(() => undefined);
+    }
     return () => controller.abort();
-  }, []);
+  }, [canViewWorkHours, canViewExceptions, canViewColleagues]);
 
   useEffect(() => {
     const controller = new AbortController();
     const range = `from=${from}&to=${to}`;
-    // Convidado não acessa exceções; vê só plantões e feriados.
+    // Sem permissão para as exceções (ex.: Convidado), vê só plantões e feriados.
     const noVacations = { items: [] as UnavailabilityDto[] };
     Promise.all([
       api.get<ShiftDto[]>(`/api/shifts?${range}`, controller.signal),
       api.get<{ items: HolidayDto[] }>(`/api/holidays?${range}`, controller.signal),
-      isGuest
+      !canViewUnavailability
         ? Promise.resolve(noVacations)
         : api.get<{ items: UnavailabilityDto[] }>(
             `/api/unavailabilities?${range}`,
@@ -171,7 +185,7 @@ export function TeamSchedulePage({ today: todayProp }: TeamSchedulePageProps) {
         setLoaded({ key, outcome: { error } });
       });
     return () => controller.abort();
-  }, [key, from, to, isGuest]);
+  }, [key, from, to, canViewUnavailability]);
 
   const outcome = loaded?.key === key ? loaded.outcome : null;
   const data = outcome && 'data' in outcome ? outcome.data : null;
@@ -187,7 +201,6 @@ export function TeamSchedulePage({ today: todayProp }: TeamSchedulePageProps) {
     return [...byId].sort((a, b) => a[1].localeCompare(b[1], 'pt-BR'));
   }, [data, colleagues, user]);
 
-  const canFilterMe = user !== null && !isGuest;
   const selectedMember =
     (member === ME && canFilterMe) || members.some(([id]) => id === member) ? member : '';
   const activeMember = selectedMember === ME && user ? user.id : selectedMember;

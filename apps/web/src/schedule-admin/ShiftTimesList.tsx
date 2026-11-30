@@ -11,6 +11,7 @@ import {
   Pagination,
   usePagination,
 } from '@plantao365/web-sdk';
+import { usePermissions } from '../auth/usePermissions';
 import { SHIFT_TIMES_NEW_PATH, shiftTimePath } from './paths';
 import { describe } from './types';
 import { HOLIDAY_KEY, SHIFT_TARGETS, effectiveTime, targetLabel } from './weekdays';
@@ -25,6 +26,7 @@ const hh = (h: number) => `${String(h).padStart(2, '0')}:00`;
 
 /** Horário do plantão: um registro por dia da semana (segunda a domingo) e um para feriado. */
 export function ShiftTimesList() {
+  const { can } = usePermissions();
   const [times, setTimes] = useState<ShiftTimes | null>(null);
   const [weekdays, setWeekdays] = useState<WeekdayShiftTime[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -86,9 +88,11 @@ export function ShiftTimesList() {
         title="Horários dos plantões"
         description="Horário do plantão de cada dia da semana e de feriado. Valem para os próximos rascunhos gerados."
         action={
-          <Link to={SHIFT_TIMES_NEW_PATH} className="btn primary">
-            Novo horário
-          </Link>
+          can('work-hours:edit') ? (
+            <Link to={SHIFT_TIMES_NEW_PATH} className="btn primary">
+              Novo horário
+            </Link>
+          ) : undefined
         }
       />
       {error && (

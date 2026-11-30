@@ -6,7 +6,7 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { ToastViewport } from '../toast/ToastViewport';
 import { toast } from '../toast/toast-store';
 import { AuthProvider } from '../auth/AuthContext';
-import type { AuthUser } from '../auth/AuthContext';
+import { meFor, type TestRole } from '../test/permissions';
 import { BalancePage } from '../pages/BalancePage';
 import { AdjustmentForm } from './AdjustmentForm';
 import { formatHours, formatSignedHours, parseHours } from './format';
@@ -15,16 +15,7 @@ import type { Adjustment, MemberBalance } from './types';
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
-const me = (role: AuthUser['role']): AuthUser => ({
-  id: 'u1',
-  email: 'ana@example.com',
-  name: 'Ana',
-  role,
-  phone: null,
-  participatesInRotation: true,
-  remindersEnabled: true,
-  isMaster: false,
-});
+const me = (role: TestRole) => meFor(role, { id: 'u1', email: 'ana@example.com', name: 'Ana' });
 
 const months = Array.from({ length: 12 }, (_, i) => ({
   month: `2026-${String(i + 1).padStart(2, '0')}`,
@@ -97,7 +88,7 @@ const team = {
 
 type Handler = (url: string, init: RequestInit | undefined) => Response | undefined;
 
-function mockApi(role: AuthUser['role'], handler: Handler = () => undefined) {
+function mockApi(role: TestRole, handler: Handler = () => undefined) {
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
     const custom = handler(url, init);
     if (custom) return Promise.resolve(custom);

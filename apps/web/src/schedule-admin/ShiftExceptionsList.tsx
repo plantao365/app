@@ -1,3 +1,4 @@
+import { usePermissions } from '../auth/usePermissions';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { formatMinute, shiftDuration } from '@plantao365/shared';
@@ -63,11 +64,12 @@ export function ShiftExceptionsList() {
     setWork('');
   };
 
-  const cta = (
+  const { can } = usePermissions();
+  const cta = can('shift-exception:edit') ? (
     <Link to={EXCEPTIONS_NEW_PATH} className="btn primary">
       Nova exceção
     </Link>
-  );
+  ) : undefined;
 
   return (
     <section className="sad-block">
