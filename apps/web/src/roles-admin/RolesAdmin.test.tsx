@@ -199,9 +199,10 @@ describe('listagem de papéis', () => {
 
 describe('formulário de papel', () => {
   it('cadastra um papel com permissões marcadas ação a ação e por recurso', async () => {
-    const fetchMock = mockApi((url, init) =>
-      url === '/api/roles' && init?.method === 'POST' ? json(COORD, 201) : undefined,
-    );
+    const fetchMock = mockApi((url, init) => {
+      if (url !== '/api/roles') return undefined;
+      return init?.method === 'POST' ? json(COORD, 201) : json([]);
+    });
     const user = userEvent.setup();
     renderApp('/roles/new');
     await user.type(await screen.findByLabelText('Nome'), '  Supervisão ');
