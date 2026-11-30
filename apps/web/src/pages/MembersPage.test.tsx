@@ -257,7 +257,7 @@ describe('formulário de membro: criação', () => {
     await user.click(screen.getByLabelText('Vincular a Infra'));
     await user.selectOptions(screen.getByLabelText('Papel em Infra'), 'manager');
     await user.click(screen.getByRole('button', { name: 'Salvar' }));
-    expect(await screen.findByText(/foi pré-cadastrado e vinculado às equipes/)).toBeTruthy();
+    expect(await screen.findByText(/foi pré-cadastrado e convidado para as equipes/)).toBeTruthy();
     expect(writes(fetchMock)).toEqual([
       {
         url: '/api/users',
@@ -265,7 +265,14 @@ describe('formulário de membro: criação', () => {
         body: {
           name: 'Nova',
           email: 'nova@example.com',
-          teams: [{ teamId: 't1', role: 'manager', participatesInRotation: false }],
+          teams: [
+            {
+              teamId: 't1',
+              role: 'manager',
+              participatesInRotation: false,
+              joinedAt: expect.any(String),
+            },
+          ],
         },
       },
     ]);
@@ -342,6 +349,8 @@ describe('formulário de membro: edição', () => {
             active: true,
             role: 'member',
             participatesInRotation: true,
+            status: 'accepted',
+            joinedAt: null,
           },
         ],
       },
@@ -358,7 +367,7 @@ describe('formulário de membro: edição', () => {
       {
         url: '/api/teams/t1/members/1',
         method: 'PUT',
-        body: { role: 'manager', participatesInRotation: false },
+        body: { role: 'manager', participatesInRotation: false, joinedAt: null },
       },
     ]);
   });
@@ -366,7 +375,15 @@ describe('formulário de membro: edição', () => {
   it('desvincula a equipe desmarcando o vínculo', async () => {
     const fetchMock = mockApi([member('1', { name: 'Ana' })], {
       memberships: {
-        t1: [{ id: '1', role: 'member', participatesInRotation: true }],
+        t1: [
+          {
+            id: '1',
+            role: 'member',
+            participatesInRotation: true,
+            status: 'accepted',
+            joinedAt: null,
+          },
+        ],
       },
       handler: () => new Response(null, { status: 204 }),
     });

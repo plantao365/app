@@ -42,6 +42,8 @@ const ana = {
   active: true,
   role: 'manager',
   participatesInRotation: false,
+  status: 'accepted',
+  joinedAt: null,
 };
 const bia = {
   id: '2',
@@ -50,6 +52,8 @@ const bia = {
   active: true,
   role: 'member',
   participatesInRotation: true,
+  status: 'accepted',
+  joinedAt: null,
 };
 
 type Handler = (url: string, init?: RequestInit) => Response | undefined;
@@ -303,6 +307,29 @@ describe('listagem de membros da equipe', () => {
     expect(screen.queryByRole('button', { name: /Desvincular/ })).toBeNull();
   });
 
+  it('mostra o status do convite e a data de ingresso; reenvia a quem não aceitou', async () => {
+    const pendente = { ...bia, status: 'pending', joinedAt: '2027-07-01' };
+    const recusou = { ...ana, status: 'declined' };
+    renderAt('/teams/t1/members', [infra], membersBackend([recusou, pendente]));
+    const table = await screen.findByRole('table', { name: 'Membros de Infra' });
+    expect(within(table).getByText('Pendente')).toBeTruthy();
+    expect(within(table).getByText('Recusado')).toBeTruthy();
+    expect(within(table).getByText('01/07/2027')).toBeTruthy();
+    expect(within(table).getByText('Desde o início')).toBeTruthy();
+
+    await userEvent.selectOptions(screen.getByLabelText('Convite'), 'declined');
+    expect(within(table).queryByText('Bia Lima')).toBeNull();
+
+    await userEvent.click(
+      within(table).getByRole('button', { name: 'Reenviar convite para Ana Souza' }),
+    );
+    await vi.waitFor(() =>
+      expect(calls('POST').map(([url]) => url)).toEqual([
+        '/api/teams/t1/members/1/resend-invitation',
+      ]),
+    );
+  });
+
   it('busca sem acento, filtra por papel e rodízio e limpa os filtros', async () => {
     renderAt('/teams/t1/members', [infra], membersBackend([ana, bia]));
     await screen.findByRole('table', { name: 'Membros de Infra' });
@@ -358,6 +385,7 @@ describe('formulário de membro da equipe', () => {
     expect(JSON.parse(String(calls('PUT')[0]?.[1]?.body))).toEqual({
       role: 'member',
       participatesInRotation: true,
+      joinedAt: expect.any(String),
     });
     expect(screen.getByRole('link', { name: 'Editar Bia Lima' })).toBeTruthy();
   });
@@ -381,6 +409,7 @@ describe('formulário de membro da equipe', () => {
     expect(JSON.parse(String(calls('PUT')[0]?.[1]?.body))).toEqual({
       role: 'manager',
       participatesInRotation: false,
+      joinedAt: null,
     });
   });
 

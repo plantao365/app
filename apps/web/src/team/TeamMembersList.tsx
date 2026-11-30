@@ -11,12 +11,14 @@ import { Pagination, usePagination } from '../ui/Pagination';
 import type { Team } from './TeamContext';
 import { TeamScope, membersCrumbs } from './TeamMembersPage';
 import { teamMemberPath, teamMembersNewPath } from './paths';
-import { roleLabel, sortTeamMembers } from './team-member-types';
-import type { TeamMember } from './team-member-types';
+import { InvitationStatusBadge } from './InvitationStatusBadge';
+import { STATUS_OPTIONS, formatJoinedAt, roleLabel, sortTeamMembers } from './team-member-types';
+import type { InvitationStatus, TeamMember } from './team-member-types';
 import './teams.css';
 
 type RoleFilter = '' | 'manager' | 'member';
 type RotationFilter = '' | 'in' | 'out';
+type StatusFilter = '' | InvitationStatus;
 
 /** Membros de uma equipe: papel e rodízio são definidos por equipe, no formulário do membro. */
 export function TeamMembersList() {
@@ -32,6 +34,8 @@ function TeamMembersTable({ team }: { team: Team }) {
   const [search, setSearch] = useState('');
   const [role, setRole] = useState<RoleFilter>('');
   const [rotation, setRotation] = useState<RotationFilter>('');
+  const [status, setStatus] = useState<StatusFilter>('');
+  const [busyId, setBusyId] = useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -52,15 +56,35 @@ function TeamMembersTable({ team }: { team: Team }) {
       (m) =>
         (!term || normalizeSearch(`${m.name} ${m.email}`).includes(term)) &&
         (!role || m.role === role) &&
-        (!rotation || (rotation === 'in') === m.participatesInRotation),
+        (!rotation || (rotation === 'in') === m.participatesInRotation) &&
+        (!status || m.status === status),
     );
-  }, [items, search, role, rotation]);
+  }, [items, search, role, rotation, status]);
 
-  const pager = usePagination(visible, [search, role, rotation].join('|'));
+  const pager = usePagination(visible, [search, role, rotation, status].join('|'));
   const clear = () => {
     setSearch('');
     setRole('');
     setRotation('');
+    setStatus('');
+  };
+
+  const resend = async (m: TeamMember) => {
+    setBusyId(m.id);
+    try {
+      const saved = await api.post<TeamMember>(
+        `/api/teams/${team.id}/members/${m.id}/resend-invitation`,
+        undefined,
+        { successMessage: `Convite reenviado para ${m.name}.` },
+      );
+      setItems((prev) =>
+        prev ? prev.map((x) => (x.id === m.id ? { ...x, status: saved.status } : x)) : prev,
+      );
+    } catch {
+      // erro exibido pelo toast do interceptor
+    } finally {
+      setBusyId(null);
+    }
   };
 
   const cta = (
@@ -99,7 +123,7 @@ function TeamMembersTable({ team }: { team: Team }) {
             onSearch={setSearch}
             placeholder="Buscar por nome ou e-mail"
             onClear={clear}
-            clearable={Boolean(search || role || rotation)}
+            clearable={Boolean(search || role || rotation || status)}
           >
             <select
               aria-label="Papel"
@@ -122,6 +146,18 @@ function TeamMembersTable({ team }: { team: Team }) {
               <option value="in">No rodízio</option>
               <option value="out">Fora do rodízio</option>
             </select>
+            <select
+              aria-label="Convite"
+              value={status}
+              onChange={(e) => setStatus(e.target.value as StatusFilter)}
+            >
+              <option value="">Qualquer convite</option>
+              {STATUS_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
           </FilterBar>
           {visible.length === 0 ? (
             <p className="muted">Nenhum registro encontrado para os filtros aplicados.</p>
@@ -134,6 +170,8 @@ function TeamMembersTable({ team }: { team: Team }) {
                     <th scope="col">E-mail</th>
                     <th scope="col">Papel</th>
                     <th scope="col">Rodízio</th>
+                    <th scope="col">Convite</th>
+                    <th scope="col">Ingresso</th>
                     <th scope="col">
                       <span className="sr-only">Ações</span>
                     </th>
@@ -157,7 +195,25 @@ function TeamMembersTable({ team }: { team: Team }) {
                       <td>{m.email}</td>
                       <td>{roleLabel(m.role)}</td>
                       <td>{m.participatesInRotation ? 'Participa' : 'Fora do rodízio'}</td>
+                      <td>
+                        <InvitationStatusBadge status={m.status} />
+                      </td>
+                      <td>{formatJoinedAt(m.joinedAt)}</td>
                       <td className="ui-col-actions">
+                        {m.status !== 'accepted' && (
+                          <button
+                            type="button"
+                            className="btn sm"
+                            disabled={busyId === m.id}
+                            aria-label={`Reenviar convite para ${m.name}`}
+                            onClick={(ev) => {
+                              ev.stopPropagation();
+                              void resend(m);
+                            }}
+                          >
+                            Reenviar convite
+                          </button>
+                        )}
                         <Link
                           to={teamMemberPath(team.id, m.id)}
                           className="btn sm"

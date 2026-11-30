@@ -34,7 +34,12 @@ export interface CreateUserInput {
   name: string;
   email: string;
   /** Equipes já vinculadas no cadastro (o gestor precisa gerenciá-las). */
-  teams?: { teamId: string; role?: 'manager' | 'member'; participatesInRotation?: boolean }[];
+  teams?: {
+    teamId: string;
+    role?: 'manager' | 'member';
+    participatesInRotation?: boolean;
+    joinedAt?: string;
+  }[];
 }
 
 export interface UpdateUserInput {

@@ -13,6 +13,7 @@ import type { ScheduleDto, ShiftDto } from './types.js';
 export type ShiftWarningCode =
   | 'user_inactive'
   | 'user_not_in_rotation'
+  | 'user_not_joined'
   | 'user_unavailable'
   | 'collective_vacation'
   | 'unassigned';
@@ -70,13 +71,21 @@ export async function validateAssignment(
     if (input.hours > 0) warnings.push({ code: 'unassigned', message: 'Dia sem responsável' });
     return warnings;
   }
-  const [user] = await sql<{ active: boolean; participates: boolean }[]>`
-    select u.active, coalesce(m.participates_in_rotation, false) as participates
+  const [user] = await sql<{ active: boolean; participates: boolean; joinedAt: string | null }[]>`
+    select u.active,
+      coalesce(m.participates_in_rotation and m.status = 'accepted', false) as participates,
+      m.joined_at::text as "joinedAt"
     from users u
     left join team_members m on m.user_id = u.id and m.team_id = ${input.teamId ?? null}
     where u.id = ${input.userId}`;
   if (user) {
     if (!user.active) warnings.push({ code: 'user_inactive', message: 'Usuário inativo' });
+    if (user.joinedAt && input.date < user.joinedAt) {
+      warnings.push({
+        code: 'user_not_joined',
+        message: 'Usuário ainda não fazia parte da equipe nesta data',
+      });
+    }
     if (!user.participates) {
       warnings.push({
         code: 'user_not_in_rotation',
@@ -172,7 +181,7 @@ export function registerEditRoutes(
       if (userId !== null && userId !== shift.user_id) {
         const [u] = await tx<{ id: string }[]>`
           select user_id as id from team_members
-          where user_id = ${userId} and team_id = ${teamId}`;
+          where user_id = ${userId} and team_id = ${teamId} and status = 'accepted'`;
         if (!u) {
           return {
             kind: 'error',
