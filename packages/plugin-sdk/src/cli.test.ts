@@ -104,6 +104,8 @@ describe('CLI plantao-plugin', () => {
     expect(await main(['pack', tmp])).toBe(1);
     expect(console.error).toHaveBeenCalledWith('Rode `plantao-plugin build` antes do pack.');
     expect(await main(['install', 'x.p365'])).toBe(1);
+    expect(await main(['install', 'x.p365', '--url', 'http://api', '--token', 't'])).toBe(1);
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('--accept-risk'));
     expect(await main([])).toBe(0);
     expect(await main(['desconhecido'])).toBe(1);
   });

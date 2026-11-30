@@ -16,11 +16,10 @@ const toBase64 = (file: File) =>
     reader.readAsDataURL(file);
   });
 
-/** Install manual de um pacote local (.p365 + .sig). */
+/** Install manual de um pacote local (.p365). */
 export function PluginUploadForm() {
   const navigate = useNavigate();
   const [archive, setArchive] = useState<File | null>(null);
-  const [signature, setSignature] = useState<File | null>(null);
   const [enable, setEnable] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -29,18 +28,18 @@ export function PluginUploadForm() {
   const back = () => void navigate(PLUGINS_PATH);
 
   const askToInstall = () => {
-    if (!archive || !signature) return setError('Escolha o pacote e a assinatura.');
+    if (!archive) return setError('Escolha o pacote.');
     if (archive.size > MAX_BYTES) return setError('O pacote excede o tamanho máximo de 10 MB.');
     setConfirming(true);
   };
 
   const install = async () => {
-    if (!archive || !signature) return;
+    if (!archive) return;
     setBusy(true);
     try {
       const installed = await api.post<{ plugin: { id: string } }>('/api/plugins', {
         archive: await toBase64(archive),
-        signature: await toBase64(signature),
+        acceptRisk: true,
       });
       // Se só a habilitação falhar, o plugin já está instalado: volta à lista, que mostra a situação.
       if (enable) {
@@ -77,18 +76,14 @@ export function PluginUploadForm() {
         title="Instalar de arquivo"
         onSubmit={askToInstall}
       >
-        <FormSection
-          title="Pacote"
-          description="Gerado por plantao-plugin pack e sign. A assinatura precisa conferir com uma chave confiável (veja a aba Chaves)."
-        >
+        <FormSection title="Pacote" description="Arquivo gerado por plantao-plugin pack.">
           <p className="plugins-warning ui-field--wide">
             <strong>Atenção: instalar um plugin executa código no servidor, sem isolamento.</strong>{' '}
             Ele pode ler, alterar e apagar dados (inclusive pessoais), acessar as credenciais da
-            aplicação e enviar informações para fora. A assinatura confirma quem publicou, não que o
-            código é seguro. Instale apenas plugins de quem você confia.
+            aplicação e enviar informações para fora. O app não verifica quem publicou o pacote nem
+            se o código é seguro. Instale apenas plugins de quem você confia.
           </p>
           {picker('Pacote (.p365)', '.p365', setArchive)}
-          {picker('Assinatura (.sig)', '.sig', setSignature)}
           <label className="ui-field ui-field--wide">
             <span>
               <input

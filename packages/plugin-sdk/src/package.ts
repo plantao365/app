@@ -2,7 +2,7 @@ import { gzipSync } from 'node:zlib';
 
 /**
  * Pacote de plugin: gzip de um JSON `{ format, manifest, files: { caminho: base64 } }`.
- * A CLI gera (`pack`) e o kernel lê; a assinatura Ed25519 cobre os bytes do arquivo compactado.
+ * A CLI gera (`pack`) e o kernel lê; a assinatura Ed25519 (catálogo da loja) cobre os bytes do arquivo compactado.
  */
 export const PACKAGE_FORMAT = 'plantao365-plugin@1';
 

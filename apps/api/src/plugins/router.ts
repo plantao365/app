@@ -3,8 +3,6 @@ import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import { requireAuth, requireRole, type AuthEnv } from '../auth/index.js';
-import type { Sql } from '../db.js';
-import { addTrustedKey, listTrustedKeys, removeTrustedKey, renameTrustedKey } from './keys.js';
 import { isKernelCompatible } from './package.js';
 import type { PluginRegistry } from './registry.js';
 import { describeCatalogPlugin, type PluginStore } from './store.js';
@@ -12,7 +10,6 @@ import { PluginError } from './types.js';
 
 export interface PluginsRouterDeps {
   registry: PluginRegistry;
-  db: Sql;
   /** Loja de plugins; sem ela, o catálogo responde 503 `store_disabled`. */
   store?: PluginStore;
   /** Token da CLI (`plantao-plugin install --token`); sem valor, só um gestor logado instala. */
@@ -29,13 +26,10 @@ const base64 = z
   .string()
   .min(1)
   .regex(/^[A-Za-z0-9+/]+={0,2}$/);
-const installSchema = z.object({ archive: base64, signature: base64 });
+// Sem assinatura do pacote (v1): o aceite do risco é obrigatório na própria API.
+const installSchema = z.object({ archive: base64, acceptRisk: z.literal(true) });
 const settingsSchema = z.object({ settings: z.record(z.string(), z.unknown()) });
 const versionSchema = z.object({ version: z.string().min(1).max(50) });
-const keyName = z.string().trim().min(1).max(100);
-const newKeySchema = z.object({ name: keyName, publicKey: z.string().min(1).max(200) });
-const renameKeySchema = z.object({ name: keyName });
-const uuid = z.uuid();
 
 const fail = (c: Context, err: unknown) => {
   if (err instanceof PluginError)
@@ -49,7 +43,6 @@ const fail = (c: Context, err: unknown) => {
  */
 export function createPluginsRouter({
   registry,
-  db,
   store,
   installToken,
 }: PluginsRouterDeps): Hono<AuthEnv> {
@@ -107,8 +100,8 @@ export function createPluginsRouter({
     if (!body.success) return invalidBody(c, 'Informe a versão.');
     const id = c.req.param('id');
     try {
-      const { archive, signature } = await requireStore().download(id, body.data.version);
-      const manifest = await registry.install(archive, signature, c.get('user')!.id, {
+      const { archive } = await requireStore().download(id, body.data.version);
+      const manifest = await registry.install(archive, c.get('user')!.id, {
         id,
         version: body.data.version,
       });
@@ -116,43 +109,6 @@ export function createPluginsRouter({
         { plugin: manifest, message: `Plugin ${manifest.name} ${manifest.version} instalado.` },
         201,
       );
-    } catch (err) {
-      return fail(c, err);
-    }
-  });
-
-  router.get('/plugins/keys', manager, async (c) => c.json({ keys: await listTrustedKeys(db) }));
-
-  router.post('/plugins/keys', manager, async (c) => {
-    const body = newKeySchema.safeParse(await c.req.json().catch(() => null));
-    if (!body.success) return invalidBody(c, 'Informe nome e chave pública.');
-    try {
-      const key = await addTrustedKey(db, body.data, c.get('user')!.id);
-      return c.json({ key, message: 'Chave cadastrada.' }, 201);
-    } catch (err) {
-      return fail(c, err);
-    }
-  });
-
-  router.put('/plugins/keys/:keyId', manager, async (c) => {
-    const body = renameKeySchema.safeParse(await c.req.json().catch(() => null));
-    if (!body.success) return invalidBody(c, 'Informe o nome.');
-    const id = uuid.safeParse(c.req.param('keyId'));
-    if (!id.success) return c.json({ error: 'key_not_found' }, 404);
-    try {
-      await renameTrustedKey(db, id.data, body.data.name, c.get('user')!.id);
-      return c.json({ message: 'Chave atualizada.' });
-    } catch (err) {
-      return fail(c, err);
-    }
-  });
-
-  router.delete('/plugins/keys/:keyId', manager, async (c) => {
-    const id = uuid.safeParse(c.req.param('keyId'));
-    if (!id.success) return c.json({ error: 'key_not_found' }, 404);
-    try {
-      await removeTrustedKey(db, id.data, c.get('user')!.id);
-      return c.json({ message: 'Chave removida.' });
     } catch (err) {
       return fail(c, err);
     }
@@ -177,14 +133,16 @@ export function createPluginsRouter({
       const body = installSchema.safeParse(await c.req.json().catch(() => null));
       if (!body.success) {
         return c.json(
-          { error: 'invalid_body', message: 'Envie archive e signature em base64.' },
+          {
+            error: 'invalid_body',
+            message: 'Envie archive em base64 e acceptRisk: true (aceite do risco da instalação).',
+          },
           400,
         );
       }
       try {
         const manifest = await registry.install(
           Buffer.from(body.data.archive, 'base64'),
-          Buffer.from(body.data.signature, 'base64'),
           // Via token da CLI não há usuário: a auditoria fica sem ator (sistema).
           c.get('user')?.id ?? null,
         );

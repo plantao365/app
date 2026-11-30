@@ -1,4 +1,3 @@
-import { generateKeyPairSync, sign } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import {
@@ -6,9 +5,7 @@ import {
   decodePackage,
   encodePackage,
   isKernelCompatible,
-  parsePublicKeys,
   PACKAGE_FORMAT,
-  verifySignature,
 } from './package.js';
 import type { PluginManifest } from './types.js';
 
@@ -18,12 +15,6 @@ const manifest: PluginManifest = {
   version: '1.0.0',
   kernelApi: '^1.0.0',
   server: { entry: 'server/index.js' },
-};
-
-const keyPair = () => {
-  const { publicKey, privateKey } = generateKeyPairSync('ed25519');
-  const b64 = publicKey.export({ format: 'der', type: 'spki' }).toString('base64');
-  return { privateKey, keys: parsePublicKeys(b64) };
 };
 
 describe('pacote de plugin', () => {
@@ -67,19 +58,6 @@ describe('pacote de plugin', () => {
     );
     // Decodificar (ativação/extração) não roda o gate.
     expect(() => decodePackage(encodePackage(passed, bad))).not.toThrow();
-  });
-
-  it('verifica a assinatura Ed25519 e recusa pacote alterado ou sem chaves', () => {
-    const { privateKey, keys } = keyPair();
-    const archive = encodePackage(manifest, { 'server/index.js': 'x' });
-    const signature = sign(null, archive, privateKey);
-    expect(() => verifySignature(archive, signature, keys)).not.toThrow();
-
-    const tampered = Buffer.from(archive);
-    tampered[tampered.length - 1] ^= 1;
-    expect(() => verifySignature(tampered, signature, keys)).toThrow(/Assinatura/);
-    expect(() => verifySignature(archive, signature, keyPair().keys)).toThrow(/Assinatura/);
-    expect(() => verifySignature(archive, signature, [])).toThrow(/Nenhuma chave confiável/);
   });
 
   it('checa compatibilidade com o contrato do kernel', () => {

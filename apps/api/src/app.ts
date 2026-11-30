@@ -140,7 +140,6 @@ export function createApp({
         '/api',
         createPluginsRouter({
           registry: plugins,
-          db,
           ...(pluginStore && { store: pluginStore }),
           ...(pluginInstallToken && { installToken: pluginInstallToken }),
         }),

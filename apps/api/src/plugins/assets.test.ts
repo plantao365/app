@@ -1,4 +1,3 @@
-import { generateKeyPairSync, sign } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -9,11 +8,9 @@ import { createLogger } from '../logger.js';
 import { buildTestApp, csrfHeaders, loginAs, TEST_ORIGIN, type TestUser } from '../test-app.js';
 import { createTestDb, TEST_DATABASE_URL, type TestDb } from '../test-utils.js';
 import { createPluginAssetsRouter } from './assets.js';
-import { encodePackage, parsePublicKeys } from './package.js';
+import { encodePackage } from './package.js';
 import { PluginRegistry } from './registry.js';
 import { createPluginsRouter } from './router.js';
-
-const { publicKey, privateKey } = generateKeyPairSync('ed25519');
 
 describe.skipIf(!TEST_DATABASE_URL)('front dos plugins (/plugins-assets)', () => {
   let t: TestDb;
@@ -41,12 +38,9 @@ describe.skipIf(!TEST_DATABASE_URL)('front dos plugins (/plugins-assets)', () =>
       sql: t.sql,
       logger: createLogger({ level: 'silent' }),
       pluginsDir: dir,
-      publicKeys: parsePublicKeys(
-        publicKey.export({ format: 'der', type: 'spki' }).toString('base64'),
-      ),
     });
     app = buildTestApp(t.sql, (a) => {
-      a.route('/api', createPluginsRouter({ registry, db: t.sql }));
+      a.route('/api', createPluginsRouter({ registry }));
       a.route('/', createPluginAssetsRouter({ registry }));
     });
     master = await loginAs(t.sql, { email: 'master@example.com', role: 'manager' });
@@ -70,7 +64,7 @@ describe.skipIf(!TEST_DATABASE_URL)('front dos plugins (/plugins-assets)', () =>
     );
     await call('POST', '/api/plugins', {
       archive: archive.toString('base64'),
-      signature: sign(null, archive, privateKey).toString('base64'),
+      acceptRisk: true,
     });
     await call('POST', '/api/plugins/web-demo/enable');
   });

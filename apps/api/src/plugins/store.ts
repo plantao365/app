@@ -3,13 +3,11 @@ import { MAX_ARCHIVE_BYTES, sha256 } from './package.js';
 import { packagePath, PluginError } from './types.js';
 
 /** Loja desligada até a v3 (#73): a 2.0.0 só instala plugin manualmente (tela ou CLI). */
+// shortcut: o install não verifica assinatura; o milestone "Marketplace de plugins" repõe antes de religar.
 export const PLUGIN_STORE_ENABLED: boolean = false;
 
 /** Índice da loja oficial (CDN na frente de um bucket privado). */
 export const DEFAULT_CATALOG_URL = '';
-
-/** Chaves públicas Ed25519 (base64 DER/SPKI) da loja oficial: confiáveis sem configuração. */
-export const OFFICIAL_STORE_KEYS: readonly string[] = [];
 
 const MAX_CATALOG_BYTES = 1024 * 1024;
 

@@ -60,34 +60,24 @@ export interface PluginSummary {
 }
 
 export type PluginErrorCode =
-  | 'plugins_disabled'
   | 'invalid_package'
-  | 'invalid_signature'
   | 'incompatible_kernel'
   | 'version_conflict'
   | 'plugin_not_found'
   | 'activation_failed'
   | 'invalid_settings'
   | 'store_disabled'
-  | 'store_unavailable'
-  | 'invalid_key'
-  | 'key_conflict'
-  | 'key_not_found';
+  | 'store_unavailable';
 
 const STATUS: Record<PluginErrorCode, 400 | 404 | 409 | 422 | 502 | 503> = {
   invalid_settings: 422,
-  plugins_disabled: 503,
   invalid_package: 400,
-  invalid_signature: 422,
   incompatible_kernel: 422,
   version_conflict: 409,
   plugin_not_found: 404,
   activation_failed: 422,
   store_disabled: 503,
   store_unavailable: 502,
-  invalid_key: 422,
-  key_conflict: 409,
-  key_not_found: 404,
 };
 
 /** Erro de regra do kernel, devolvido pela API como `{ error, message }`. */

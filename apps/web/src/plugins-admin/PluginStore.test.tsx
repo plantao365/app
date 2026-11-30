@@ -6,11 +6,10 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { PluginsPage } from '../pages/PluginsPage';
 import { ToastViewport } from '../toast/ToastViewport';
 import { toast } from '../toast/toast-store';
-import { KeyForm } from './KeyForm';
 import { PLUGIN_STORE_ENABLED } from './paths';
 import { PluginUploadForm } from './PluginUploadForm';
 import { StorePluginForm } from './StorePluginForm';
-import type { StoreItem, TrustedKey } from './types';
+import type { StoreItem } from './types';
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -30,13 +29,6 @@ const item = (over: Partial<StoreItem> = {}): StoreItem => ({
   updateAvailable: true,
   ...over,
 });
-
-const KEY: TrustedKey = {
-  id: 'k1',
-  name: 'Time de infra',
-  publicKey: 'MCowBQYDK2VwAyEAchavepublicadeexemplo000000000000000=',
-  createdAt: '2026-11-01T10:00:00.000Z',
-};
 
 function mockApi(handler: (url: string) => Response | undefined) {
   const fetchMock = vi.fn((url: string, init?: RequestInit) =>
@@ -58,8 +50,6 @@ const renderApp = (path: string) =>
         <Route path="/plugins" element={<PluginsPage />} />
         <Route path="/plugins/upload" element={<PluginUploadForm />} />
         <Route path="/plugins/store/:id" element={<StorePluginForm />} />
-        <Route path="/plugins/keys/new" element={<KeyForm />} />
-        <Route path="/plugins/keys/:keyId" element={<KeyForm />} />
         <Route path="/plugins/:id" element={<p>formulário do plugin</p>} />
       </Routes>
       <ToastViewport />
@@ -126,14 +116,13 @@ describe.skipIf(!PLUGIN_STORE_ENABLED)('loja de plugins', () => {
 });
 
 describe('instalar de arquivo', () => {
-  it('exige os dois arquivos, avisa do risco e só envia em base64 após confirmar', async () => {
+  it('exige o pacote, avisa do risco e só envia em base64 após confirmar', async () => {
     const fetchMock = mockApi(() => undefined);
     const user = userEvent.setup();
     renderApp('/plugins/upload');
     await user.click(screen.getByRole('button', { name: 'Instalar' }));
-    expect(screen.getByRole('alert').textContent).toBe('Escolha o pacote e a assinatura.');
+    expect(screen.getByRole('alert').textContent).toBe('Escolha o pacote.');
     await user.upload(screen.getByLabelText('Pacote (.p365)'), new File(['abc'], 'a.p365'));
-    await user.upload(screen.getByLabelText('Assinatura (.sig)'), new File(['xy'], 'a.p365.sig'));
     expect(screen.getByText(/instalar um plugin executa código no servidor/)).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Instalar' }));
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancelar' }));
@@ -143,7 +132,7 @@ describe('instalar de arquivo', () => {
     await user.click(screen.getByRole('button', { name: 'Aceito o risco, instalar' }));
     await waitFor(() =>
       expect(writes(fetchMock)).toEqual([
-        ['/api/plugins', 'POST', JSON.stringify({ archive: 'YWJj', signature: 'eHk=' })],
+        ['/api/plugins', 'POST', JSON.stringify({ archive: 'YWJj', acceptRisk: true })],
       ]),
     );
   });
@@ -161,7 +150,6 @@ describe('instalar de arquivo', () => {
     const user = userEvent.setup();
     renderApp('/plugins/upload');
     await user.upload(screen.getByLabelText('Pacote (.p365)'), new File(['abc'], 'a.p365'));
-    await user.upload(screen.getByLabelText('Assinatura (.sig)'), new File(['xy'], 'a.p365.sig'));
     await user.click(screen.getByRole('checkbox', { name: /Habilitar após instalar/ }));
     await user.click(screen.getByRole('button', { name: 'Instalar' }));
     await user.click(screen.getByRole('button', { name: 'Aceito o risco, instalar' }));
@@ -171,56 +159,5 @@ describe('instalar de arquivo', () => {
       '/api/plugins',
       '/api/plugins/contacts/enable',
     ]);
-  });
-});
-
-describe('chaves confiáveis', () => {
-  const keys = (url: string) => (url === '/api/plugins/keys' ? json({ keys: [KEY] }) : undefined);
-
-  it('lista, filtra e mostra o estado vazio com o CTA', async () => {
-    mockApi(keys);
-    const user = userEvent.setup();
-    renderApp('/plugins?tab=keys');
-    await screen.findByRole('table', { name: 'Chaves confiáveis' });
-    await user.type(screen.getByPlaceholderText('Buscar por nome'), 'zzz');
-    expect(screen.getByText('Nenhum registro encontrado para os filtros aplicados.')).toBeTruthy();
-    cleanup();
-    mockApi(() => json({ keys: [] }));
-    renderApp('/plugins?tab=keys');
-    expect(await screen.findByText(/^Nenhuma chave cadastrada\./)).toBeTruthy();
-    expect(screen.getAllByRole('link', { name: 'Nova chave' })).toHaveLength(2);
-  });
-
-  it('cadastra, barrando chave repetida', async () => {
-    const fetchMock = mockApi(keys);
-    const user = userEvent.setup();
-    renderApp('/plugins/keys/new');
-    await user.type(await screen.findByLabelText('Nome'), 'Parceiro');
-    const field = screen.getByLabelText('Chave pública');
-    await user.type(field, KEY.publicKey);
-    expect(screen.getByRole('alert').textContent).toBe('Esta chave já está cadastrada.');
-    await user.clear(field);
-    await user.type(field, 'novachave');
-    await user.click(screen.getByRole('button', { name: 'Salvar' }));
-    await waitFor(() =>
-      expect(writes(fetchMock)).toEqual([
-        ['/api/plugins/keys', 'POST', JSON.stringify({ name: 'Parceiro', publicKey: 'novachave' })],
-      ]),
-    );
-  });
-
-  it('exclui só após confirmar; registro inexistente mostra mensagem', async () => {
-    const fetchMock = mockApi(keys);
-    const user = userEvent.setup();
-    renderApp('/plugins/keys/k1');
-    await user.click(await screen.findByRole('button', { name: 'Excluir' }));
-    expect(writes(fetchMock)).toEqual([]);
-    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Excluir' }));
-    await waitFor(() =>
-      expect(writes(fetchMock)).toEqual([['/api/plugins/keys/k1', 'DELETE', undefined]]),
-    );
-    cleanup();
-    renderApp('/plugins/keys/nada');
-    expect((await screen.findByRole('alert')).textContent).toBe('Chave não encontrada.');
   });
 });

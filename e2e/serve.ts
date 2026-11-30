@@ -1,13 +1,11 @@
 /*
- * Sobe o ambiente do E2E: compila e assina o plugin de referência, recria o banco, migra e roda a
+ * Sobe o ambiente do E2E: compila o plugin de referência, recria o banco, migra e roda a
  * API servindo o build do front. Pede `npm run build` antes. Usado pelo webServer do Playwright.
  */
 import { execSync, spawn } from 'node:child_process';
-import { generateKeyPairSync } from 'node:crypto';
 import { copyFile, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { signFile } from '@plantao365/plugin-sdk/cli';
 import postgres from 'postgres';
 import * as env from './env.js';
 
@@ -32,9 +30,6 @@ if (!archive) throw new Error('o build do plugin não gerou .p365');
 await copyFile(path.join(source, archive), env.PLUGIN_ARCHIVE);
 await rm(source, { recursive: true, force: true });
 
-const { publicKey, privateKey } = generateKeyPairSync('ed25519');
-await signFile(env.PLUGIN_ARCHIVE, privateKey.export({ format: 'pem', type: 'pkcs8' }) as string);
-
 const admin = postgres(env.ADMIN_DATABASE_URL, { max: 1, onnotice: () => undefined });
 await admin.unsafe(`drop database if exists ${env.E2E_DATABASE} with (force)`);
 await admin.unsafe(`create database ${env.E2E_DATABASE}`);
@@ -50,7 +45,6 @@ const apiEnv = {
   DATABASE_URL: databaseUrl.href,
   MASTER_USERNAME: env.MASTER.username,
   MASTER_PASSWORD: env.MASTER.password,
-  PLUGIN_PUBLIC_KEYS: publicKey.export({ format: 'der', type: 'spki' }).toString('base64'),
   PLUGIN_INSTALL_TOKEN: env.INSTALL_TOKEN,
   PLUGINS_DIR: path.resolve(env.WORK_DIR, 'cache'),
   WEB_DIST_DIR: path.resolve('apps/web/dist'),

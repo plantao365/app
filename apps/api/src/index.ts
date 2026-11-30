@@ -14,8 +14,6 @@ import { createEventHandlers } from './notifications/handlers.js';
 import {
   createPluginStore,
   DEFAULT_CATALOG_URL,
-  OFFICIAL_STORE_KEYS,
-  parsePublicKeys,
   PLUGIN_STORE_ENABLED,
   PluginRegistry,
   startPluginDeliveryWorker,
@@ -82,10 +80,6 @@ const plugins = new PluginRegistry({
   sql: db,
   logger,
   pluginsDir: config.PLUGINS_DIR ?? path.join(tmpdir(), 'plantao365-plugins'),
-  publicKeys: [
-    ...parsePublicKeys(OFFICIAL_STORE_KEYS.join(',')),
-    ...parsePublicKeys(config.PLUGIN_PUBLIC_KEYS),
-  ],
   scheduleImpactNotifier: createScheduleImpactNotifier(),
 });
 await plugins.loadEnabled();

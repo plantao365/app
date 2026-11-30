@@ -1,4 +1,3 @@
-import { generateKeyPairSync, sign } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -11,16 +10,11 @@ import { createLogger } from '../logger.js';
 import { buildTestApp, csrfHeaders, loginAs, TEST_ORIGIN, type TestUser } from '../test-app.js';
 import { createTestDb, TEST_DATABASE_URL, type TestDb } from '../test-utils.js';
 import { processPluginDeliveries } from './deliveries.js';
-import { encodePackage, parsePublicKeys, sha256 } from './package.js';
+import { encodePackage, sha256 } from './package.js';
 import { PluginRegistry } from './registry.js';
 import { createPluginsRouter } from './router.js';
 import { createPluginStore } from './store.js';
 import type { PluginManifest } from './types.js';
-
-const { publicKey, privateKey } = generateKeyPairSync('ed25519');
-const publicKeys = parsePublicKeys(
-  publicKey.export({ format: 'der', type: 'spki' }).toString('base64'),
-);
 
 /** Plugin de teste: tabela própria, rotas, auditoria, evento próprio, assinatura e job. */
 const demoServer = (label: string) => `
@@ -55,16 +49,13 @@ const manifest = (id: string, version = '1.0.0'): PluginManifest => ({
   server: { entry: 'server/index.js' },
 });
 
-const signed = (m: PluginManifest, files: Record<string, string>) => {
-  const archive = encodePackage(m, files);
-  return {
-    archive: archive.toString('base64'),
-    signature: sign(null, archive, privateKey).toString('base64'),
-  };
-};
+const upload = (m: PluginManifest, files: Record<string, string>) => ({
+  archive: encodePackage(m, files).toString('base64'),
+  acceptRisk: true,
+});
 
 const demoPackage = (version = '1.0.0', label = 'v1') =>
-  signed(
+  upload(
     {
       ...manifest('demo', version),
       settingsSchema: {
@@ -109,9 +100,8 @@ describe.skipIf(!TEST_DATABASE_URL)('kernel de plugins', () => {
       sql,
       logger: createLogger({ level: 'silent' }),
       pluginsDir: dir,
-      publicKeys,
     });
-    app = buildTestApp(sql, (a) => a.route('/', createPluginsRouter({ registry, db: sql })));
+    app = buildTestApp(sql, (a) => a.route('/', createPluginsRouter({ registry })));
     master = await loginAs(sql, { email: 'master@example.com', role: 'manager' });
     await sql`update users set is_master = true where id = ${master.id}`;
     manager = await loginAs(sql, { email: 'gestor@example.com', role: 'manager' });
@@ -124,18 +114,21 @@ describe.skipIf(!TEST_DATABASE_URL)('kernel de plugins', () => {
     await rm(dir, { recursive: true, force: true });
   });
 
-  it('só gestor instala; assinatura inválida é recusada', async () => {
+  it('só gestor instala, e só com o aceite do risco', async () => {
     expect((await call('POST', '/plugins', member, demoPackage())).status).toBe(403);
-    const bad = { ...demoPackage(), signature: demoPackage('9.9.9').signature };
-    const res = await call('POST', '/plugins', master, bad);
-    expect(res.status).toBe(422);
-    expect(await res.json()).toMatchObject({ error: 'invalid_signature' });
+    const { archive } = demoPackage();
+    for (const body of [{ archive }, { archive, acceptRisk: false }]) {
+      const res = await call('POST', '/plugins', manager, body);
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({ error: 'invalid_body' });
+    }
+    expect(await sql`select id from plugins`).toHaveLength(0);
   });
 
   it('a CLI instala com o token; token errado ou não configurado é 401', async () => {
     const token = 't'.repeat(40);
     const cli = buildTestApp(sql, (a) =>
-      a.route('/', createPluginsRouter({ registry, db: sql, installToken: token })),
+      a.route('/', createPluginsRouter({ registry, installToken: token })),
     );
     const post = (target: Hono<AuthEnv>, bearer: string) =>
       target.request('/plugins', {
@@ -145,7 +138,7 @@ describe.skipIf(!TEST_DATABASE_URL)('kernel de plugins', () => {
           authorization: `Bearer ${bearer}`,
           'content-type': 'application/json',
         },
-        body: JSON.stringify(signed(manifest('cli-demo'), { 'server/index.js': '' })),
+        body: JSON.stringify(upload(manifest('cli-demo'), { 'server/index.js': '' })),
       });
     expect((await post(cli, 'errado')).status).toBe(401);
     expect((await post(app, token)).status).toBe(401);
@@ -156,49 +149,9 @@ describe.skipIf(!TEST_DATABASE_URL)('kernel de plugins', () => {
     await call('DELETE', '/plugins/cli-demo', master);
   });
 
-  it('gestor cadastra a chave de um publicador, instala o pacote dele e remove a chave', async () => {
-    const other = generateKeyPairSync('ed25519');
-    const publisherKey = other.publicKey.export({ format: 'der', type: 'spki' }).toString('base64');
-    const archive = encodePackage(manifest('terceiro'), { 'server/index.js': '' });
-    const pkg = {
-      archive: archive.toString('base64'),
-      signature: sign(null, archive, other.privateKey).toString('base64'),
-    };
-    expect((await call('POST', '/plugins', manager, pkg)).status).toBe(422);
-
-    const input = { name: 'Terceiro', publicKey: publisherKey };
-    expect((await call('POST', '/plugins/keys', member, input)).status).toBe(403);
-    expect(
-      (await call('POST', '/plugins/keys', manager, { ...input, publicKey: 'lixo' })).status,
-    ).toBe(422);
-    const created = await call('POST', '/plugins/keys', manager, input);
-    expect(created.status).toBe(201);
-    const { key } = (await created.json()) as { key: { id: string } };
-    expect((await call('POST', '/plugins/keys', manager, input)).status).toBe(409);
-    expect((await call('PUT', `/plugins/keys/${key.id}`, manager, { name: 'Outro' })).status).toBe(
-      200,
-    );
-    expect(await (await call('GET', '/plugins/keys', manager)).json()).toMatchObject({
-      keys: [{ id: key.id, name: 'Outro', publicKey: publisherKey }],
-    });
-    expect((await call('POST', '/plugins', manager, pkg)).status).toBe(201);
-
-    expect((await call('DELETE', `/plugins/keys/${key.id}`, manager)).status).toBe(200);
-    expect((await call('DELETE', `/plugins/keys/${key.id}`, manager)).status).toBe(404);
-    expect((await call('POST', '/plugins', manager, pkg)).status).toBe(422);
-    const actions = await sql`
-      select action from audit_log where entity_type = 'plugin_key' order by action`;
-    expect(actions.map((a) => a.action)).toEqual([
-      'plugin.key.add',
-      'plugin.key.remove',
-      'plugin.key.rename',
-    ]);
-    await call('DELETE', '/plugins/terceiro', manager);
-  });
-
   it('loja: lista com o estado local e instala só o plugin e a versão escolhidos', async () => {
     const archive = encodePackage(manifest('loja'), { 'server/index.js': '' });
-    const signature = sign(null, archive, privateKey);
+    const signature = Buffer.from('assinatura');
     const entry = (id: string) => ({
       id,
       name: `Plugin ${id}`,
@@ -224,7 +177,7 @@ describe.skipIf(!TEST_DATABASE_URL)('kernel de plugins', () => {
         ),
     });
     const withStore = buildTestApp(sql, (a) =>
-      a.route('/', createPluginsRouter({ registry, db: sql, store })),
+      a.route('/', createPluginsRouter({ registry, store })),
     );
     const request = (method: string, url: string, user: TestUser, body?: unknown) =>
       withStore.request(url, {
@@ -255,7 +208,7 @@ describe.skipIf(!TEST_DATABASE_URL)('kernel de plugins', () => {
   });
 
   it('recusa kernelApi incompatível', async () => {
-    const pkg = signed({ ...manifest('future'), kernelApi: '^2.0.0' }, { 'server/index.js': '' });
+    const pkg = upload({ ...manifest('future'), kernelApi: '^2.0.0' }, { 'server/index.js': '' });
     const res = await call('POST', '/plugins', master, pkg);
     expect(res.status).toBe(422);
     expect(await res.json()).toMatchObject({ error: 'incompatible_kernel' });
@@ -292,7 +245,7 @@ describe.skipIf(!TEST_DATABASE_URL)('kernel de plugins', () => {
   });
 
   it('entrega eventos por plugin; falha de um assinante não afeta o outro', async () => {
-    const other = signed(manifest('other'), {
+    const other = upload(manifest('other'), {
       'server/index.js': `export default { setup(ctx) {
         ctx.events.subscribe('demo.note.created', async () => { throw new Error('falhou'); });
       } };`,
@@ -346,7 +299,7 @@ describe.skipIf(!TEST_DATABASE_URL)('kernel de plugins', () => {
   });
 
   it('setup com erro deixa o plugin failed e o core segue', async () => {
-    const broken = signed(manifest('broken'), {
+    const broken = upload(manifest('broken'), {
       'server/index.js': `export default { setup() { throw new Error('quebrado'); } };`,
     });
     await call('POST', '/plugins', master, broken);
@@ -363,7 +316,6 @@ describe.skipIf(!TEST_DATABASE_URL)('kernel de plugins', () => {
       sql,
       logger: createLogger({ level: 'silent' }),
       pluginsDir: replicaDir,
-      publicKeys,
     });
     const sync = await replica.startSync();
     try {

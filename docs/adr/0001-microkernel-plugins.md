@@ -32,7 +32,7 @@ Premissas:
    - `server/index.js` (ESM, `definePlugin`)
    - `migrations/`
    - `web/` (remote Module Federation)
-3. **Assinatura Ed25519 obrigatória** com a chave do time, verificada no install (`PLUGIN_PUBLIC_KEYS`). Hot install executa código no processo; sem assinatura válida, não instala.
+3. **Aceite de risco no lugar de assinatura na 2.0.0** (revisto em 2026-11-29). Hot install executa código no processo; o install exige `acceptRisk: true` (tela, CLI e API) e não verifica quem publicou o pacote. A decisão original (assinatura Ed25519 obrigatória) volta a ser discutida no milestone "Marketplace de plugins" (#73, #88).
 4. **Distribuição:**
    - O bundle fica no banco (`plugin_packages`) e é extraído em `PLUGINS_DIR` em cada réplica.
    - As réplicas sincronizam via `LISTEN/NOTIFY plugins_changed`.
@@ -102,7 +102,7 @@ O host foi buildado uma vez, sem remotes. O plugin `demo` foi buildado em duas v
   - Upgrades acumulam memória até o restart (ver spike 1).
   - Uma versão divergente das dependências compartilhadas quebra o plugin. Mitigação: o install checa os ranges de peer deps contra o host.
   - O CSP continua `script-src 'self'`, porque os assets são servidos na mesma origem.
-  - A superfície de ataque cresce, o que torna a assinatura e o install restrito (master ou manager autorizado, com audit) inegociáveis.
+  - A superfície de ataque cresce: sem assinatura, um gestor (ou quem tiver o token da CLI) instala qualquer pacote. Risco aceito na 2.0.0, com audit do install (versão e sha256).
 
 ## Release
 
