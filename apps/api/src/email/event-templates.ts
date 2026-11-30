@@ -69,7 +69,7 @@ export interface TeamMemberEmailInput {
 
 /** Aviso ao usuário: vínculo, mudança de perfil ou desligamento de uma equipe. */
 export function renderTeamMemberEmail(input: TeamMemberEmailInput): RenderedEmail {
-  const roleText = input.role === 'manager' ? 'gestor' : 'membro';
+  const roleText = { manager: 'gestor', member: 'membro' }[input.role];
   const lines = [`Equipe: ${input.teamName}`];
   if (input.kind !== 'removed') {
     lines.push(

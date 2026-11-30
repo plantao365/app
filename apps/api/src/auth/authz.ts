@@ -1,53 +1,50 @@
+import type { MiddlewareHandler } from 'hono';
 import { createMiddleware } from 'hono/factory';
-import type { AuthEnv, Role } from './types.js';
+import type { CorePermissionKey } from '../permissions/index.js';
+import type { AuthEnv, AuthUser } from './types.js';
 
-const RANK: Record<Role, number> = { guest: 0, member: 1, manager: 2 };
+/** Marca no middleware o que a rota exige; o teste de rotas falha se alguma de /api não tiver. */
+const DECLARED = Symbol('permissions');
 
-/** Exige sessão válida (inclusive convidado); sem usuário responde 401. */
+export const declarePermissions = <M extends MiddlewareHandler<AuthEnv>>(
+  keys: readonly CorePermissionKey[],
+  middleware: M,
+): M => Object.assign(middleware, { [DECLARED]: keys });
+
+/** Permissões declaradas pelo middleware ([] = só autenticado); undefined se ele não declara. */
+export const declaredPermissions = (handler: unknown): readonly CorePermissionKey[] | undefined =>
+  (handler as { [DECLARED]?: readonly CorePermissionKey[] })[DECLARED];
+
+/** Permissão efetiva na equipe ativa. */
+export const can = (user: AuthUser, key: CorePermissionKey): boolean =>
+  user.permissions.includes(key);
+
+export const FORBIDDEN = {
+  error: 'forbidden',
+  message: 'Você não tem permissão para esta ação',
+} as const;
+
+/** Rota "só autenticado": exige sessão válida e nenhuma permissão; sem usuário responde 401. */
 export const requireAuth = () =>
-  createMiddleware<AuthEnv>(async (c, next) => {
-    if (!c.get('user')) return c.json({ error: 'unauthenticated' }, 401);
-    await next();
-  });
-
-/** Exige sessão e papel mínimo: 'manager' só gestor; 'member' membro ou gestor (não convidado). */
-export const requireRole = (role: Role) =>
-  createMiddleware<AuthEnv>(async (c, next) => {
-    const user = c.get('user');
-    if (!user) return c.json({ error: 'unauthenticated' }, 401);
-    if (RANK[user.role] < RANK[role]) return c.json({ error: 'forbidden' }, 403);
-    await next();
-  });
-
-/** Leituras que o convidado pode fazer: calendário de escala (só publicada) e feriados. */
-const GUEST_READ_PATHS: readonly RegExp[] = [
-  /^\/api\/me$/,
-  /^\/api\/teams$/,
-  /^\/api\/shifts$/,
-  /^\/api\/holidays$/,
-  /^\/api\/shift-settings$/,
-  /^\/api\/work-hours$/,
-  /^\/api\/schedules(\/[^/]+)?$/,
-  /^\/api\/users\/[^/]+\/photo$/,
-];
+  declarePermissions(
+    [],
+    createMiddleware<AuthEnv>(async (c, next) => {
+      if (!c.get('user')) return c.json({ error: 'unauthenticated' }, 401);
+      await next();
+    }),
+  );
 
 /**
- * Trava global do convidado: só GET/HEAD nas rotas de leitura acima (mais as declaradas por
- * plugins em `extraReadPaths`); qualquer outra
- * chamada de /api responde 403. Montar depois do sessionMiddleware e antes dos routers.
+ * Exige sessão e ao menos uma das permissões na equipe ativa (negado por padrão). Quando há mais
+ * de uma ("as minhas" ou "as da equipe"), o handler decide o alcance sobre cada registro.
  */
-export const guestGuard = (opts: { extraReadPaths?: () => readonly RegExp[] } = {}) =>
-  createMiddleware<AuthEnv>(async (c, next) => {
-    const user = c.get('user');
-    if (user?.role !== 'guest') return next();
-    const readOnly = c.req.method === 'GET' || c.req.method === 'HEAD';
-    const paths = [...GUEST_READ_PATHS, ...(opts.extraReadPaths?.() ?? [])];
-    if (readOnly && paths.some((re) => re.test(c.req.path))) return next();
-    return c.json(
-      {
-        error: 'guest_forbidden',
-        message: 'Convidados têm acesso somente de leitura ao calendário',
-      },
-      403,
-    );
-  });
+export const requirePermission = (...keys: [CorePermissionKey, ...CorePermissionKey[]]) =>
+  declarePermissions(
+    keys,
+    createMiddleware<AuthEnv>(async (c, next) => {
+      const user = c.get('user');
+      if (!user) return c.json({ error: 'unauthenticated' }, 401);
+      if (!keys.some((key) => can(user, key))) return c.json(FORBIDDEN, 403);
+      await next();
+    }),
+  );

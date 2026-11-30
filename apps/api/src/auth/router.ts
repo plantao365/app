@@ -4,6 +4,8 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { recordAudit } from '../audit/index.js';
 import type { Sql } from '../db.js';
 import type { Logger } from '../logger.js';
+import { compatRole, permissionsOfUser } from '../permissions/index.js';
+import { resolveTeamAccess, TEAM_HEADER } from '../teams/index.js';
 import { createLoginLimiter, syncMasterUser, verifyMasterCredentials } from './master.js';
 import { sessionMiddleware } from './middleware.js';
 import {
@@ -288,10 +290,31 @@ export function createAuthRouter({ db, logger, options, provider }: AuthRouterDe
     return c.json({ ok: true });
   });
 
-  router.get('/auth/me', sessionMiddleware({ db, cookieOptions }), (c) => {
+  router.get('/auth/me', sessionMiddleware({ db, cookieOptions }), async (c) => {
     const user = c.get('user');
     if (!user) return c.json({ error: 'unauthenticated' }, 401);
-    return c.json(user);
+    // Equipe do `X-Team-Id`; sem acesso a ela, vale a padrão (aqui é o que o front lê ao abrir).
+    const { activeRoleId, permissions } = await resolveTeamAccess(
+      db,
+      user,
+      c.req.header(TEAM_HEADER),
+    );
+    const [activeRole] = await db<{ id: string; name: string }[]>`
+      select id, name from roles where id = ${activeRoleId}`;
+    const { id, email, name, phone, participatesInRotation, remindersEnabled, isMaster } = user;
+    return c.json({
+      id,
+      email,
+      name,
+      phone,
+      participatesInRotation,
+      remindersEnabled,
+      isMaster,
+      // `role` é o que o front atual lê (o maior entre os papéis do usuário), até a #104.
+      role: compatRole(await permissionsOfUser(db, id)),
+      activeRole,
+      permissions,
+    });
   });
 
   return router;

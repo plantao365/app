@@ -73,7 +73,7 @@ describe('catálogo de permissões do core', () => {
 describe.skipIf(!TEST_DATABASE_URL)('papéis e permissões no banco', () => {
   let t: TestDb;
   beforeAll(async () => {
-    t = await createTestDb();
+    t = await createTestDb({ permissions: false });
   });
   afterAll(async () => {
     await t.drop();

@@ -1,5 +1,6 @@
+import type { Fragment } from 'postgres';
 import type { Sql } from '../db.js';
-import { CORE_PERMISSIONS } from './catalog.js';
+import { CORE_PERMISSIONS, type CorePermissionKey } from './catalog.js';
 import {
   GUEST_ROLE_ID,
   MANAGER_ROLE_ID,
@@ -60,6 +61,32 @@ export async function syncCorePermissions(
       where source = 'core' and key <> all(${rows.map((r) => r.key)}::text[])`;
     return [...added].sort();
   });
+}
+
+/**
+ * Condição SQL: algum dos papéis (colunas ou ids em `roleIds`, ex.: `m.role_id, u.role_id`)
+ * concede a permissão. É a versão para consultas de {@link permissionsOfRoles}, sem o Convidado
+ * implícito: serve para achar quem tem a permissão em uma equipe.
+ */
+export const rolesGrant = (sql: Sql, key: CorePermissionKey, roleIds: Fragment) => sql`
+  exists (
+    select 1 from roles gr
+    join permissions gp on gp.key = ${key} and gp.active
+    where gr.id in (${roleIds})
+      and (gr.system_key = 'admin' or exists (
+        select 1 from role_permissions grp
+        where grp.role_id = gr.id and grp.permission_key = gp.key)))`;
+
+/** Permissões somadas de todos os papéis do usuário (global e de cada equipe). */
+export async function permissionsOfUser(db: Sql, userId: string): Promise<string[]> {
+  const rows = await db<{ roleId: string }[]>`
+    select role_id as "roleId" from users where id = ${userId} and role_id is not null
+    union
+    select role_id from team_members where user_id = ${userId}`;
+  return permissionsOfRoles(
+    db,
+    rows.map((r) => r.roleId),
+  );
 }
 
 /**

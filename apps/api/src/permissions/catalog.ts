@@ -255,6 +255,7 @@ export const CORE_PERMISSIONS = [
 
   permission('audit:view', MANAGERS, 'Ver auditoria', 'Consultar o registro de auditoria.'),
 
+  permission('plugin:use', TEAM, 'Usar plugins', 'Usar as telas e rotas dos plugins ativos.'),
   permission('plugin:view', MANAGERS, 'Ver plugins', 'Ver os plugins instalados e a loja.'),
   permission('plugin:install', MANAGERS, 'Instalar plugin', 'Instalar e atualizar plugins.'),
   permission('plugin:enable', MANAGERS, 'Ativar plugin', 'Habilitar e desabilitar plugins.'),
@@ -276,3 +277,6 @@ export const CORE_PERMISSIONS = [
 
 /** Chave de uma permissão do core. */
 export type CorePermissionKey = (typeof CORE_PERMISSIONS)[number]['key'];
+
+/** Quem a tem em uma equipe a administra: lista de gestores e regra do último administrador. */
+export const TEAM_ADMIN_PERMISSION = 'team-member:edit' satisfies CorePermissionKey;

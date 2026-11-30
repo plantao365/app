@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { requireAuth, requireRole } from '../auth/authz.js';
+import { requirePermission } from '../auth/authz.js';
 import type { AuthEnv } from '../auth/types.js';
 import type { Sql } from '../db.js';
 import {
@@ -53,11 +53,11 @@ export function createTeamsRouter({ db }: { db: Sql }): Hono<AuthEnv> {
     throw err;
   });
 
-  router.get('/teams', requireAuth(), async (c) =>
+  router.get('/teams', requirePermission('team:view'), async (c) =>
     c.json(await listAccessibleTeams(db, c.get('user')!)),
   );
 
-  router.post('/teams', requireRole('manager'), async (c) => {
+  router.post('/teams', requirePermission('team:create'), async (c) => {
     const parsed = createTeamSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) {
       return c.json(
@@ -68,7 +68,7 @@ export function createTeamsRouter({ db }: { db: Sql }): Hono<AuthEnv> {
     return c.json(await createTeam(db, c.get('user')!, parsed.data), 201);
   });
 
-  router.patch('/teams/:id', requireRole('manager'), async (c) => {
+  router.patch('/teams/:id', requirePermission('team:edit'), async (c) => {
     const id = uuid.safeParse(c.req.param('id'));
     const parsed = createTeamSchema.safeParse(await c.req.json().catch(() => null));
     if (!id.success || !parsed.success) {
@@ -83,26 +83,26 @@ export function createTeamsRouter({ db }: { db: Sql }): Hono<AuthEnv> {
     return c.json(await updateTeam(db, c.get('user')!, id.data, parsed.data));
   });
 
-  router.delete('/teams/:id', requireRole('manager'), async (c) => {
+  router.delete('/teams/:id', requirePermission('team:delete'), async (c) => {
     const id = uuid.safeParse(c.req.param('id'));
     if (!id.success) return c.json({ error: 'invalid_request', message: 'Dados inválidos' }, 400);
     await deleteTeam(db, c.get('user')!, id.data);
     return c.body(null, 204);
   });
 
-  router.get('/teams/:id/members', requireRole('manager'), async (c) => {
+  router.get('/teams/:id/members', requirePermission('team-member:view'), async (c) => {
     const id = uuid.safeParse(c.req.param('id'));
     if (!id.success) return c.json({ error: 'invalid_request', message: 'Dados inválidos' }, 400);
     return c.json(await listTeamMembers(db, c.get('user')!, id.data));
   });
 
-  router.get('/teams/:id/members/:userId', requireRole('manager'), async (c) => {
+  router.get('/teams/:id/members/:userId', requirePermission('team-member:view'), async (c) => {
     const ids = memberParams.safeParse({ id: c.req.param('id'), userId: c.req.param('userId') });
     if (!ids.success) return c.json({ error: 'invalid_request', message: 'Dados inválidos' }, 400);
     return c.json(await getTeamMemberProfile(db, c.get('user')!, ids.data.id, ids.data.userId));
   });
 
-  router.put('/teams/:id/members/:userId', requireRole('manager'), async (c) => {
+  router.put('/teams/:id/members/:userId', requirePermission('team-member:edit'), async (c) => {
     const ids = memberParams.safeParse({ id: c.req.param('id'), userId: c.req.param('userId') });
     if (!ids.success) return c.json({ error: 'invalid_request', message: 'Dados inválidos' }, 400);
     const raw: unknown = await c.req.json().catch(() => ({}));
@@ -118,12 +118,17 @@ export function createTeamsRouter({ db }: { db: Sql }): Hono<AuthEnv> {
     );
   });
 
-  router.delete('/teams/:id/members/:userId', requireRole('manager'), async (c) => {
-    const ids = memberParams.safeParse({ id: c.req.param('id'), userId: c.req.param('userId') });
-    if (!ids.success) return c.json({ error: 'invalid_request', message: 'Dados inválidos' }, 400);
-    await unlinkTeamMember(db, c.get('user')!, ids.data.id, ids.data.userId);
-    return c.body(null, 204);
-  });
+  router.delete(
+    '/teams/:id/members/:userId',
+    requirePermission('team-member:delete'),
+    async (c) => {
+      const ids = memberParams.safeParse({ id: c.req.param('id'), userId: c.req.param('userId') });
+      if (!ids.success)
+        return c.json({ error: 'invalid_request', message: 'Dados inválidos' }, 400);
+      await unlinkTeamMember(db, c.get('user')!, ids.data.id, ids.data.userId);
+      return c.body(null, 204);
+    },
+  );
 
   return router;
 }

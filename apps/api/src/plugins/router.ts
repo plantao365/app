@@ -1,8 +1,15 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { Hono, type Context, type MiddlewareHandler } from 'hono';
+import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
-import { requireAuth, requireRole, type AuthEnv } from '../auth/index.js';
+import {
+  can,
+  declarePermissions,
+  FORBIDDEN,
+  requirePermission,
+  type AuthEnv,
+} from '../auth/index.js';
+import { compatRole } from '../permissions/index.js';
 import { isKernelCompatible } from './package.js';
 import type { PluginRegistry } from './registry.js';
 import { describeCatalogPlugin, type PluginStore } from './store.js';
@@ -12,7 +19,7 @@ export interface PluginsRouterDeps {
   registry: PluginRegistry;
   /** Loja de plugins; sem ela, o catálogo responde 503 `store_disabled`. */
   store?: PluginStore;
-  /** Token da CLI (`plantao-plugin install --token`); sem valor, só um gestor logado instala. */
+  /** Token da CLI (`plantao-plugin install --token`); sem valor, só `plugin:install` instala. */
   installToken?: string;
 }
 
@@ -39,7 +46,7 @@ const fail = (c: Context, err: unknown) => {
 
 /**
  * Administração (`/plugins`) e rotas dos plugins (`/extensions/<id>/...`). Montado sob /api,
- * depois de sessão, CSRF, guestGuard e equipe: as rotas do plugin já recebem o usuário resolvido.
+ * depois de sessão, CSRF e equipe: as rotas do plugin já recebem o usuário resolvido.
  */
 export function createPluginsRouter({
   registry,
@@ -48,11 +55,13 @@ export function createPluginsRouter({
 }: PluginsRouterDeps): Hono<AuthEnv> {
   const router = new Hono<AuthEnv>();
 
-  // Instalar e mudar plugins executa código no servidor: só gestor (ou, no install, o token).
-  const manager = requireRole('manager');
+  // Instalar e mudar plugins executa código no servidor: cada ação tem sua permissão.
+  const view = requirePermission('plugin:view');
+  const install = requirePermission('plugin:install');
+  const enable = requirePermission('plugin:enable');
 
-  /** Install: gestor logado ou `Authorization: Bearer <PLUGIN_INSTALL_TOKEN>` (CLI). */
-  const canInstall: MiddlewareHandler<AuthEnv> = async (c, next) => {
+  /** Install: `plugin:install` ou `Authorization: Bearer <PLUGIN_INSTALL_TOKEN>` (CLI). */
+  const canInstall = declarePermissions(['plugin:install'], async (c, next) => {
     const auth = c.req.header('authorization');
     if (auth?.startsWith('Bearer ')) {
       if (!installToken || !sameSecret(auth.slice(7), installToken)) {
@@ -60,8 +69,20 @@ export function createPluginsRouter({
       }
       return next();
     }
-    return manager(c, next);
-  };
+    return install(c, next);
+  });
+
+  /**
+   * Rotas dos plugins: sem `plugin:use`, só a leitura que o manifesto libera em `guestReadPaths`.
+   * Requisição anônima segue adiante: quem exige sessão é a rota do próprio plugin.
+   */
+  const pluginAccess = declarePermissions(['plugin:use'], async (c, next) => {
+    const user = c.get('user');
+    if (!user || can(user, 'plugin:use')) return next();
+    const reading = c.req.method === 'GET' || c.req.method === 'HEAD';
+    if (reading && registry.guestReadPaths().some((re) => re.test(c.req.path))) return next();
+    return c.json(FORBIDDEN, 403);
+  });
 
   const requireStore = () => {
     if (!store) throw new PluginError('store_disabled', 'A loja de plugins não está configurada.');
@@ -70,16 +91,14 @@ export function createPluginsRouter({
   const invalidBody = (c: Context, message: string) =>
     c.json({ error: 'invalid_body', message }, 400);
 
-  router.get('/plugins/manifest', requireAuth(), (c) =>
+  router.get('/plugins/manifest', requirePermission('plugin:use'), (c) =>
     c.json({ plugins: registry.activeManifests() }),
   );
 
-  router.get('/plugins', requireRole('manager'), async (c) =>
-    c.json({ plugins: await registry.list() }),
-  );
+  router.get('/plugins', view, async (c) => c.json({ plugins: await registry.list() }));
 
   // Rotas fixas antes de `/plugins/:id`.
-  router.get('/plugins/catalog', manager, async (c) => {
+  router.get('/plugins/catalog', view, async (c) => {
     try {
       const catalog = await requireStore().catalog();
       const installed = new Map((await registry.list()).map((p) => [p.id, p.version]));
@@ -95,7 +114,7 @@ export function createPluginsRouter({
     }
   });
 
-  router.post('/plugins/catalog/:id/install', manager, async (c) => {
+  router.post('/plugins/catalog/:id/install', install, async (c) => {
     const body = versionSchema.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return invalidBody(c, 'Informe a versão.');
     const id = c.req.param('id');
@@ -114,7 +133,7 @@ export function createPluginsRouter({
     }
   });
 
-  router.get('/plugins/:id', requireRole('manager'), async (c) => {
+  router.get('/plugins/:id', view, async (c) => {
     try {
       return c.json({ plugin: await registry.get(c.req.param('id')) });
     } catch (err) {
@@ -156,7 +175,7 @@ export function createPluginsRouter({
     },
   );
 
-  router.post('/plugins/:id/enable', manager, async (c) => {
+  router.post('/plugins/:id/enable', enable, async (c) => {
     try {
       await registry.enable(c.req.param('id'), c.get('user')!.id);
       return c.json({ message: 'Plugin habilitado.' });
@@ -165,7 +184,7 @@ export function createPluginsRouter({
     }
   });
 
-  router.post('/plugins/:id/disable', manager, async (c) => {
+  router.post('/plugins/:id/disable', enable, async (c) => {
     try {
       await registry.disable(c.req.param('id'), c.get('user')!.id);
       return c.json({ message: 'Plugin desabilitado.' });
@@ -174,7 +193,7 @@ export function createPluginsRouter({
     }
   });
 
-  router.put('/plugins/:id/settings', manager, async (c) => {
+  router.put('/plugins/:id/settings', requirePermission('plugin:edit'), async (c) => {
     const body = settingsSchema.safeParse(await c.req.json().catch(() => null));
     if (!body.success) {
       return c.json({ error: 'invalid_body', message: 'Configuração inválida.' }, 400);
@@ -187,7 +206,7 @@ export function createPluginsRouter({
     }
   });
 
-  router.delete('/plugins/:id', manager, async (c) => {
+  router.delete('/plugins/:id', requirePermission('plugin:delete'), async (c) => {
     try {
       const purge = c.req.query('purge') === 'true';
       await registry.uninstall(c.req.param('id'), c.get('user')!.id, purge);
@@ -206,13 +225,15 @@ export function createPluginsRouter({
     const url = new URL(c.req.url);
     const prefix = `/extensions/${id}`;
     url.pathname = url.pathname.slice(url.pathname.indexOf(prefix) + prefix.length) || '/';
+    const user = c.get('user');
     return plugin.fetch(new Request(url, c.req.raw), {
-      user: c.get('user'),
+      // O contrato 1.x do SDK expõe `role`; permissões de plugin chegam na #106.
+      user: user && { ...user, role: compatRole(user.permissions) },
       teamId: c.get('teamId'),
     });
   };
-  router.all('/extensions/:pluginId', dispatch);
-  router.all('/extensions/:pluginId/*', dispatch);
+  router.all('/extensions/:pluginId', pluginAccess, dispatch);
+  router.all('/extensions/:pluginId/*', pluginAccess, dispatch);
 
   return router;
 }

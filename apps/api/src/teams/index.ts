@@ -4,6 +4,7 @@ export {
   TeamsError,
   createTeam,
   listAccessibleTeams,
+  resolveTeamAccess,
   setTeamMemberTx,
   type TeamDto,
 } from './service.js';

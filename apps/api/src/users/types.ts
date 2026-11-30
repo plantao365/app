@@ -1,4 +1,4 @@
-import type { Role } from '../auth/index.js';
+import type { MemberRole, Role } from '../permissions/index.js';
 import type { Sql } from '../db.js';
 
 export interface ProfileDto {
@@ -34,7 +34,7 @@ export interface CreateUserInput {
   name: string;
   email: string;
   /** Equipes já vinculadas no cadastro (o gestor precisa gerenciá-las). */
-  teams?: { teamId: string; role?: 'manager' | 'member'; participatesInRotation?: boolean }[];
+  teams?: { teamId: string; role?: MemberRole; participatesInRotation?: boolean }[];
 }
 
 export interface UpdateUserInput {

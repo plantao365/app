@@ -1,10 +1,11 @@
 import type { Sql } from '../db.js';
 import { recordAudit } from '../audit/index.js';
-import { ADMIN_ROLE_ID, legacyUserRole, MANAGER_ROLE_ID } from '../permissions/index.js';
+import { ADMIN_ROLE_ID, MANAGER_ROLE_ID } from '../permissions/index.js';
 
 interface ExistingRow {
   id: string;
-  role: string;
+  /** Já tem o papel de Gestor ou Admin, global ou em algum vínculo. */
+  manager: boolean;
   active: boolean;
 }
 
@@ -18,8 +19,12 @@ export async function bootstrapManagers(db: Sql, emails: readonly string[]): Pro
   const changed: string[] = [];
   for (const email of new Set(emails.map((e) => e.trim().toLowerCase()).filter(Boolean))) {
     const didChange = await db.begin(async (tx) => {
+      const roleIds = [ADMIN_ROLE_ID, MANAGER_ROLE_ID];
       const [existing] = await tx<ExistingRow[]>`
-        select u.id, ${legacyUserRole(db)} as role, u.active
+        select u.id, u.active,
+          (coalesce(u.role_id = any(${roleIds}::uuid[]), false) or exists (
+            select 1 from team_members m
+            where m.user_id = u.id and m.role_id = any(${roleIds}::uuid[]))) as manager
         from users u where u.email = ${email} for update`;
       if (!existing) {
         const [row] = await tx<{ id: string }[]>`
@@ -36,7 +41,7 @@ export async function bootstrapManagers(db: Sql, emails: readonly string[]): Pro
         });
         return true;
       }
-      if (existing.role === 'manager' && existing.active) return false;
+      if (existing.manager && existing.active) return false;
       // Quem é Admin continua Admin.
       await tx`update users set active = true, updated_at = now(),
           role_id = case when role_id = ${ADMIN_ROLE_ID} then role_id else ${MANAGER_ROLE_ID}::uuid end
@@ -47,8 +52,8 @@ export async function bootstrapManagers(db: Sql, emails: readonly string[]): Pro
         action: 'update',
         entityType: 'user',
         entityId: existing.id,
-        before: { role: existing.role, active: existing.active },
-        after: { role: 'manager', active: true },
+        before: { manager: existing.manager, active: existing.active },
+        after: { manager: true, active: true },
         reason: 'bootstrap MANAGER_EMAILS',
       });
       return true;

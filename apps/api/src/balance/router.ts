@@ -3,7 +3,7 @@ import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { recordAudit } from '../audit/index.js';
 import { publishEvent } from '../events/publisher.js';
-import { requireAuth } from '../auth/authz.js';
+import { requirePermission } from '../auth/authz.js';
 import type { AuthEnv } from '../auth/types.js';
 import type { Sql } from '../db.js';
 import {
@@ -61,20 +61,15 @@ const invalid = (c: Ctx, error: z.ZodError) =>
     400,
   );
 
-const fail = (c: Ctx, status: 400 | 403 | 404, error: string, message: string) =>
+const fail = (c: Ctx, status: 400 | 404, error: string, message: string) =>
   c.json({ error, message }, status);
-
-const forbidden = (c: Ctx) =>
-  fail(c, 403, 'forbidden', 'Apenas o gestor pode consultar ou ajustar o saldo de outros membros');
 
 export function createBalanceRouter({
   db,
   now = () => new Date(),
 }: BalanceRouterDeps): Hono<AuthEnv> {
   const router = new Hono<AuthEnv>();
-  for (const p of ['/me/balance', '/balance', '/balance/*', '/users/:id/balance']) {
-    router.use(p, requireAuth());
-  }
+  const viewTeam = requirePermission('balance:view-team');
 
   const memberBalance = async (userId: string, y: number) => {
     const at = now();
@@ -89,16 +84,14 @@ export function createBalanceRouter({
     };
   };
 
-  router.get('/me/balance', async (c) => {
+  router.get('/me/balance', requirePermission('balance:view-own'), async (c) => {
     const parsed = yearQuery.safeParse(c.req.query());
     if (!parsed.success) return invalid(c, parsed.error);
     const y = parsed.data.year ?? yearOf(now());
     return c.json(await memberBalance(c.get('user')!.id, y));
   });
 
-  router.get('/users/:id/balance', async (c) => {
-    const user = c.get('user')!;
-    if (user.role !== 'manager') return forbidden(c);
+  router.get('/users/:id/balance', viewTeam, async (c) => {
     const id = z.uuid().safeParse(c.req.param('id'));
     if (!id.success) return fail(c, 404, 'user_not_found', 'Usuário não encontrado');
     const parsed = yearQuery.safeParse(c.req.query());
@@ -110,8 +103,7 @@ export function createBalanceRouter({
     return c.json(await memberBalance(id.data, parsed.data.year ?? yearOf(now())));
   });
 
-  router.get('/balance', async (c) => {
-    if (c.get('user')!.role !== 'manager') return forbidden(c);
+  router.get('/balance', viewTeam, async (c) => {
     const parsed = yearQuery.safeParse(c.req.query());
     if (!parsed.success) return invalid(c, parsed.error);
     const y = parsed.data.year ?? yearOf(now());
@@ -130,8 +122,7 @@ export function createBalanceRouter({
     return c.json({ year: y, members });
   });
 
-  router.get('/balance/adjustments', async (c) => {
-    if (c.get('user')!.role !== 'manager') return forbidden(c);
+  router.get('/balance/adjustments', viewTeam, async (c) => {
     const parsed = adjustmentsQuery.safeParse(c.req.query());
     if (!parsed.success) return invalid(c, parsed.error);
     const items = await listAdjustments(db, {
@@ -141,8 +132,7 @@ export function createBalanceRouter({
     return c.json({ items });
   });
 
-  router.get('/balance/adjustments/:id', async (c) => {
-    if (c.get('user')!.role !== 'manager') return forbidden(c);
+  router.get('/balance/adjustments/:id', viewTeam, async (c) => {
     const id = z.uuid().safeParse(c.req.param('id'));
     if (!id.success) return fail(c, 404, 'not_found', 'Ajuste não encontrado');
     const adjustment = await getAdjustment(db, id.data);
@@ -150,9 +140,8 @@ export function createBalanceRouter({
     return c.json({ adjustment });
   });
 
-  router.post('/balance/adjustments', async (c) => {
+  router.post('/balance/adjustments', requirePermission('balance-adjustment:create'), async (c) => {
     const user = c.get('user')!;
-    if (user.role !== 'manager') return forbidden(c);
     const parsed = adjustmentBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return invalid(c, parsed.error);
     const input = parsed.data;
@@ -183,9 +172,9 @@ export function createBalanceRouter({
     return c.json({ adjustment }, 201);
   });
 
-  router.delete('/balance/adjustments/:id', async (c) => {
+  const remove = requirePermission('balance-adjustment:delete');
+  router.delete('/balance/adjustments/:id', remove, async (c) => {
     const user = c.get('user')!;
-    if (user.role !== 'manager') return forbidden(c);
     const id = z.uuid().safeParse(c.req.param('id'));
     if (!id.success) return fail(c, 404, 'not_found', 'Ajuste não encontrado');
     const found = await db.begin(async (tx) => {

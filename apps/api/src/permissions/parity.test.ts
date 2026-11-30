@@ -15,12 +15,12 @@ const ROLES = ['manager', 'member', 'guest'] as const;
 const UNKNOWN = '99999999-9999-4999-8999-999999999999';
 
 /**
- * Uma rota atual por permissão: quem não é barrado nela hoje precisa ser quem recebe a permissão
- * por padrão. `404` marca as rotas que escondem registro alheio em vez de responder 403.
+ * Uma rota por permissão: quem não é barrado nela precisa ser quem recebe a permissão por
+ * padrão. `404` marca as rotas que escondem registro alheio em vez de responder 403.
  */
 type Probe = [method: string, path: string, deniedWith?: number, body?: unknown];
 
-describe.skipIf(!TEST_DATABASE_URL)('paridade da matriz com o acesso atual', () => {
+describe.skipIf(!TEST_DATABASE_URL)('paridade da matriz com as rotas', () => {
   let t: TestDb;
   let app: Hono;
   const cookies = {} as Record<DefaultRole, string>;
@@ -149,6 +149,7 @@ describe.skipIf(!TEST_DATABASE_URL)('paridade da matriz com o acesso atual', () 
     'preference:edit-own': ['PUT', '/api/me/preferences'],
     'preference:view-team': ['GET', `/api/users/${UNKNOWN}/preferences`],
     'audit:view': ['GET', '/api/audit'],
+    'plugin:use': ['GET', '/api/plugins/manifest'],
     'plugin:view': ['GET', '/api/plugins'],
     'plugin:install': ['POST', '/api/plugins'],
     'plugin:enable': ['POST', '/api/plugins/demo/enable'],
@@ -181,7 +182,7 @@ describe.skipIf(!TEST_DATABASE_URL)('paridade da matriz com o acesso atual', () 
     expect((await request('member', 'GET', url)).status).toBe(404);
     expect((await request('guest', 'GET', url)).status).toBe(403);
     expect((await request('manager', 'GET', url)).status).toBe(200);
-    expect((await request('member', 'POST', `${url}/reject`)).status).toBe(404);
+    expect((await request('member', 'POST', `${url}/reject`)).status).toBe(403);
     expect((await request('guest', 'POST', `${url}/reject`)).status).toBe(403);
     expect((await request('manager', 'POST', `${url}/reject`)).status).toBe(200);
   });

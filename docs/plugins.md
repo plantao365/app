@@ -38,7 +38,7 @@ A loja é um `catalog.json` estático com os pacotes ao lado, servido por CDN so
 | `ctx`                                                   | Uso                                                                                                                                  |
 | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | `router`                                                | Rotas em `/api/extensions/<id>/...`, já com sessão, CSRF e equipe ativa (`c.get('user')`, `c.get('teamId')`).                        |
-| `auth.requireAuth()` / `auth.requireRole('manager')`    | Mesmas regras do core. Convidado só lê o que o manifesto lista em `guestReadPaths`.                                                  |
+| `auth.requireAuth()` / `auth.requireRole('manager')`    | `manager` exige `team-member:edit`; `member`, `schedule:view-own`. Sem `plugin:use` (ex.: convidado), só lê `guestReadPaths`.        |
 | `db`, `withSchema(fn)`                                  | SQL (`postgres.js`). `withSchema` abre transação com `search_path` no schema `plugin_<id>`.                                          |
 | migrações (`migrations/NNNN_nome.up.sql` / `.down.sql`) | Rodam no schema do plugin ao ativar, uma vez entre réplicas (advisory lock). Nunca edite migração publicada.                         |
 | `audit(tx, entry)`                                      | Grava no `audit_log`; a ação ganha o prefixo `<id>.`. Toda mutação feita por gestor audita na mesma transação.                       |
