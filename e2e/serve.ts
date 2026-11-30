@@ -35,14 +35,12 @@ await admin.unsafe(`drop database if exists ${env.E2E_DATABASE} with (force)`);
 await admin.unsafe(`create database ${env.E2E_DATABASE}`);
 await admin.end();
 
-const databaseUrl = new URL(env.ADMIN_DATABASE_URL);
-databaseUrl.pathname = `/${env.E2E_DATABASE}`;
 const apiEnv = {
   NODE_ENV: 'test',
   PORT: String(env.PORT),
   LOG_LEVEL: 'warn',
   APP_BASE_URL: env.BASE_URL,
-  DATABASE_URL: databaseUrl.href,
+  DATABASE_URL: env.DATABASE_URL,
   MASTER_USERNAME: env.MASTER.username,
   MASTER_PASSWORD: env.MASTER.password,
   PLUGIN_INSTALL_TOKEN: env.INSTALL_TOKEN,

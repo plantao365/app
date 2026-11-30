@@ -4,9 +4,11 @@ import { loadMigrations, migrateDown, migrateUp, type Migration } from '../migra
 import { createTestDb, TEST_DATABASE_URL, type TestDb } from '../test-utils.js';
 import {
   ADMIN_ROLE_ID,
+  CORE_PERMISSIONS,
   GUEST_ROLE_ID,
   MANAGER_ROLE_ID,
   MEMBER_ROLE_ID,
+  permissionsOfRoles,
   syncCorePermissions,
 } from './index.js';
 
@@ -86,6 +88,54 @@ describe.skipIf(!TEST_DATABASE_URL)('migração 0027 (papéis e permissões) com
       'lider@x.com 1': MANAGER_ROLE_ID,
       'lider@x.com 2': MEMBER_ROLE_ID,
     });
+  });
+
+  it('up: cada usuário mantém o acesso que tinha (gestor, membro, convidado e master)', async () => {
+    await migrateUp(t.sql, all.slice(0, target + 1));
+    // Como a API ao subir: o catálogo entra no banco com as concessões padrão.
+    await syncCorePermissions(t.sql);
+
+    const defaultsOf = (role: 'manager' | 'member' | 'guest') =>
+      CORE_PERMISSIONS.filter((p) => (p.defaultRoles as readonly string[]).includes(role))
+        .map((p) => p.key)
+        .sort();
+    // Permissões efetivas na equipe: papel do vínculo + papel global (como o middleware de equipe).
+    const effective = async (email: string, teamId: string) => {
+      const rows = await t.sql<{ roleId: string }[]>`
+        select m.role_id as "roleId" from team_members m join users u on u.id = m.user_id
+        where u.email = ${email} and m.team_id = ${teamId}
+        union
+        select role_id from users where email = ${email} and role_id is not null`;
+      return (
+        await permissionsOfRoles(
+          t.sql,
+          rows.map((r) => r.roleId),
+        )
+      ).sort();
+    };
+    const everything = (
+      await t.sql<{ key: string }[]>`select key from permissions where active order by key`
+    )
+      .map((r) => r.key)
+      .sort();
+
+    // Gestor na equipe 1; Membro na equipe 2 (o mesmo usuário tem acessos diferentes por equipe).
+    expect(await effective('lider@x.com', TEAM)).toEqual(defaultsOf('manager'));
+    expect(await effective('lider@x.com', OTHER_TEAM)).toEqual(defaultsOf('member'));
+    expect(await effective('ana@x.com', TEAM)).toEqual(defaultsOf('member'));
+    // Sem equipe, o papel antigo vira o papel global.
+    expect(await effective('sg@x.com', TEAM)).toEqual(defaultsOf('manager'));
+    expect(await effective('sm@x.com', TEAM)).toEqual(defaultsOf('member'));
+    // Convidado: sem papel nenhum, vale o Convidado.
+    expect(await effective('visita@x.com', TEAM)).toEqual(defaultsOf('guest'));
+    // Master vira Admin: todas as permissões ativas.
+    expect(await effective('master@x.com', TEAM)).toEqual(everything);
+
+    // O acesso de gestor não escorrega para o de membro nem o de convidado para o de membro.
+    expect(await effective('lider@x.com', TEAM)).toContain('team-member:edit');
+    expect(await effective('ana@x.com', TEAM)).not.toContain('team-member:edit');
+    expect(await effective('visita@x.com', TEAM)).not.toContain('schedule:view-own');
+    expect(await effective('visita@x.com', TEAM)).toContain('schedule:view');
   });
 
   it('down: devolve os papéis antigos; up de novo funciona', async () => {

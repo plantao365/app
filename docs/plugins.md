@@ -77,6 +77,44 @@ O plugin declara o que oferece ao cadastro de papéis no manifesto:
 - Front: `permission` em `PluginRoute`/`PluginNavItem`, `can(...)` de `usePermissions()` e `<Can permission="...">` para botões.
 - Ciclo de vida: instalar/atualizar sincroniza o catálogo (o que a versão tirou sai dos papéis); desabilitar inativa; desinstalar mantém os vínculos para a reinstalação e `?purge=true` os apaga. Detalhes em [permissions.md](permissions.md#permissões-de-plugins).
 
+## Migração do SDK (1.x para 2.0)
+
+O kernel 2.0.0 troca papel por permissão. Plugin com `kernelApi` `^1.x` é recusado no install; para migrar:
+
+1. **Manifesto**: suba `kernelApi` para `^2.0.0` e declare as permissões que o plugin oferece (`permissions`, ver acima). Suba também a `version`.
+2. **Servidor**: troque `requireRole` por `requirePermission` com a chave completa. `PluginUser.role` não existe mais; decida por `c.get('user').permissions`.
+3. **Front**: `role` em `PluginRoute`/`PluginNavItem` vira `permission`; `useRole` vira `usePermissions().can(...)` ou `<Can>`. Sem `permission`, o padrão é `plugin:use` (quem usa plugins em geral).
+4. **Convidado**: `guestReadPaths` continua liberando leitura (GET/HEAD) a quem não tem `plugin:use`, mas a rota ainda exige a permissão do plugin, que o Admin precisa conceder ao papel Convidado.
+5. **Atualize os SDKs** (`@plantao365/plugin-sdk` e `@plantao365/web-sdk` em `^2`), rode `npx plantao-plugin build`, `pack` e `install`.
+
+Antes e depois:
+
+```ts
+// 1.x
+router.get('/contacts', auth.requireRole('member'), handler);
+if (c.get('user')!.role === 'manager') {
+  /* ... */
+}
+
+// 2.0
+router.get('/contacts', auth.requirePermission('meu-plugin.contact:view'), handler);
+if (c.get('user')!.permissions.includes('meu-plugin.contact:edit')) {
+  /* ... */
+}
+```
+
+```tsx
+// 1.x
+{ path: 'new', component: ContactForm, role: 'manager' }
+const role = useRole();
+
+// 2.0
+{ path: 'new', component: ContactForm, permission: 'meu-plugin.contact:create' }
+const { can } = usePermissions();
+```
+
+Depois de atualizar o plugin, o Admin concede as permissões novas aos papéis em **Configuração > Papéis**: declarar não concede acesso (só o Admin recebe sozinho). Para manter o comportamento do plugin 1.x, marque nos papéis Gestor e Membro o que antes era de gestor e de membro. Guia completo na [wiki](https://github.com/plantao365/app/wiki/Plugins-Migracao-do-SDK).
+
 ## Versionamento do contrato (`KERNEL_API_VERSION`)
 
 O contrato do kernel tem versão própria, `KERNEL_API_VERSION` em `apps/api/src/plugins/types.ts` (hoje `2.0.0`), independente da versão do app. O plugin declara a faixa aceita em `kernelApi`, sempre no formato `^MAJOR.MINOR.PATCH`.

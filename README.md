@@ -9,6 +9,7 @@ Este README é para quem desenvolve. Uso, implantação, configuração e SSO es
 - [Primeiro acesso](https://github.com/plantao365/app/wiki/Primeiro-Acesso) · [Guia do gestor](https://github.com/plantao365/app/wiki/Guia-do-Gestor) · [Guia do membro](https://github.com/plantao365/app/wiki/Guia-do-Membro)
 - [Configuração (variáveis de ambiente)](https://github.com/plantao365/app/wiki/Configuracao) · [SSO Entra ID](https://github.com/plantao365/app/wiki/SSO-Entra-ID)
 - [Implantação](https://github.com/plantao365/app/wiki/Implantacao): [Kubernetes](https://github.com/plantao365/app/wiki/Implantacao-Kubernetes), [imagem única](https://github.com/plantao365/app/wiki/Implantacao-Imagem-Unica), [Docker Compose](https://github.com/plantao365/app/wiki/Implantacao-Docker-Compose)
+- [Papéis e permissões](https://github.com/plantao365/app/wiki/Papeis-e-Permissoes) · [Migração do SDK de plugins](https://github.com/plantao365/app/wiki/Plugins-Migracao-do-SDK)
 - [Solução de problemas](https://github.com/plantao365/app/wiki/Solucao-de-Problemas)
 - [Plugins](https://github.com/plantao365/app/wiki/Plugins) (a partir da 2.0.0): [guia do autor](https://github.com/plantao365/app/wiki/Plugins-Guia-do-Autor), [contrato](https://github.com/plantao365/app/wiki/Plugins-Contrato), [operação](https://github.com/plantao365/app/wiki/Plugins-Operacao)
 
@@ -34,6 +35,10 @@ deploy/k8s/       manifests Kubernetes (Kustomize)
 ```
 
 Convenções de código, rotas e padrão de telas: [CLAUDE.md](CLAUDE.md).
+
+### Papéis e permissões
+
+O acesso é por permissão (`recurso:ação`), agrupada em papéis que o Admin cadastra em **Configuração > Papéis**. Vêm de fábrica Admin, Convidado, Gestor e Membro; quem entra sem vínculo é Convidado. A API nega por padrão: **toda rota, tela e botão novos declaram a permissão que exigem**. Catálogo, matriz e regras em [docs/permissions.md](docs/permissions.md); guia do autor de plugin (que também declara permissões) em [docs/plugins.md](docs/plugins.md).
 
 ## Começando
 
@@ -68,6 +73,7 @@ npm run migrate -w @plantao365/api -- down 1     # reverte N migrações (ou "al
 | `npm run format` / `format:check` | Prettier                          |
 | `npm run typecheck`               | `tsc -b`                          |
 | `npm test`                        | Vitest                            |
+| `npm run test:e2e`                | Playwright (ver CONTRIBUTING)     |
 
 Antes de abrir PR: `npm run format:check && npm run lint && npm run typecheck && npm test && npm run build`.
 
