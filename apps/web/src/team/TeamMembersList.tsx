@@ -1,0 +1,189 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate } from 'react-router';
+import { api } from '../api/client';
+import { Avatar } from '../layout/Avatar';
+import { describeError, ROLE_OPTIONS } from '../members/types';
+import { EmptyState } from '../ui/EmptyState';
+import { FilterBar, normalizeSearch } from '../ui/FilterBar';
+import { Breadcrumb } from '../ui/FormPage';
+import { PageHeader } from '../ui/PageHeader';
+import { Pagination, usePagination } from '../ui/Pagination';
+import type { Team } from './TeamContext';
+import { TeamScope, membersCrumbs } from './TeamMembersPage';
+import { teamMemberPath, teamMembersNewPath } from './paths';
+import { roleLabel, sortTeamMembers } from './team-member-types';
+import type { TeamMember } from './team-member-types';
+import './teams.css';
+
+type RoleFilter = '' | 'manager' | 'member';
+type RotationFilter = '' | 'in' | 'out';
+
+/** Membros de uma equipe: papel e rodízio são definidos por equipe, no formulário do membro. */
+export function TeamMembersList() {
+  return (
+    <TeamScope tail="Membros">{(team) => <TeamMembersTable key={team.id} team={team} />}</TeamScope>
+  );
+}
+
+function TeamMembersTable({ team }: { team: Team }) {
+  const navigate = useNavigate();
+  const [items, setItems] = useState<TeamMember[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [role, setRole] = useState<RoleFilter>('');
+  const [rotation, setRotation] = useState<RotationFilter>('');
+
+  useEffect(() => {
+    const controller = new AbortController();
+    api
+      .get<TeamMember[]>(`/api/teams/${team.id}/members`, controller.signal)
+      .then((list) => setItems(sortTeamMembers(list)))
+      .catch((err: unknown) => {
+        if (!controller.signal.aborted) {
+          setError(describeError(err, 'Não foi possível carregar os membros da equipe.'));
+        }
+      });
+    return () => controller.abort();
+  }, [team.id]);
+
+  const visible = useMemo(() => {
+    const term = normalizeSearch(search);
+    return (items ?? []).filter(
+      (m) =>
+        (!term || normalizeSearch(`${m.name} ${m.email}`).includes(term)) &&
+        (!role || m.role === role) &&
+        (!rotation || (rotation === 'in') === m.participatesInRotation),
+    );
+  }, [items, search, role, rotation]);
+
+  const pager = usePagination(visible, [search, role, rotation].join('|'));
+  const clear = () => {
+    setSearch('');
+    setRole('');
+    setRotation('');
+  };
+
+  const cta = (
+    <Link to={teamMembersNewPath(team.id)} className="btn primary">
+      Vincular membro
+    </Link>
+  );
+
+  return (
+    <section>
+      <Breadcrumb crumbs={[...membersCrumbs(team).slice(0, 2), { label: 'Membros' }]} />
+      <PageHeader
+        title={`Membros de ${team.name}`}
+        description="Papel e rodízio são definidos por equipe."
+        action={items && items.length > 0 ? cta : undefined}
+      />
+      {error && (
+        <p className="alert" role="alert">
+          {error}
+        </p>
+      )}
+      {items === null && !error && (
+        <p className="status" role="status">
+          Carregando…
+        </p>
+      )}
+      {items?.length === 0 && (
+        <EmptyState action={cta}>
+          Nenhum membro vinculado. Vincule as pessoas que participam desta equipe.
+        </EmptyState>
+      )}
+      {items && items.length > 0 && (
+        <>
+          <FilterBar
+            search={search}
+            onSearch={setSearch}
+            placeholder="Buscar por nome ou e-mail"
+            onClear={clear}
+            clearable={Boolean(search || role || rotation)}
+          >
+            <select
+              aria-label="Papel"
+              value={role}
+              onChange={(e) => setRole(e.target.value as RoleFilter)}
+            >
+              <option value="">Qualquer papel</option>
+              {ROLE_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Rodízio"
+              value={rotation}
+              onChange={(e) => setRotation(e.target.value as RotationFilter)}
+            >
+              <option value="">Qualquer rodízio</option>
+              <option value="in">No rodízio</option>
+              <option value="out">Fora do rodízio</option>
+            </select>
+          </FilterBar>
+          {visible.length === 0 ? (
+            <p className="muted">Nenhum registro encontrado para os filtros aplicados.</p>
+          ) : (
+            <div className="ui-table-wrap">
+              <table className="ui-table" aria-label={`Membros de ${team.name}`}>
+                <thead>
+                  <tr>
+                    <th scope="col">Nome</th>
+                    <th scope="col">E-mail</th>
+                    <th scope="col">Papel</th>
+                    <th scope="col">Rodízio</th>
+                    <th scope="col">
+                      <span className="sr-only">Ações</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pager.slice.map((m) => (
+                    <tr
+                      key={m.id}
+                      className={m.active ? undefined : 'members-inactive'}
+                      onClick={() => void navigate(teamMemberPath(team.id, m.id))}
+                      style={{ cursor: 'pointer' }}
+                    >
+                      <th scope="row">
+                        <span className="teams-name-cell">
+                          <Avatar userId={m.id} name={m.name} />
+                          <span>{m.name}</span>
+                          {!m.active && <span className="teams-badge">Inativo</span>}
+                        </span>
+                      </th>
+                      <td>{m.email}</td>
+                      <td>{roleLabel(m.role)}</td>
+                      <td>{m.participatesInRotation ? 'Participa' : 'Fora do rodízio'}</td>
+                      <td className="ui-col-actions">
+                        <Link
+                          to={teamMemberPath(team.id, m.id)}
+                          className="btn sm"
+                          aria-label={`Editar ${m.name}`}
+                          onClick={(ev) => ev.stopPropagation()}
+                        >
+                          Editar
+                        </Link>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <Pagination
+            total={items.length}
+            filtered={visible.length}
+            page={pager.page}
+            pages={pager.pages}
+            pageSize={pager.pageSize}
+            onPage={pager.setPage}
+            onPageSize={pager.setPageSize}
+          />
+        </>
+      )}
+    </section>
+  );
+}

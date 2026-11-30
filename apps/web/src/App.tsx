@@ -28,7 +28,8 @@ import { SwapsPage } from './pages/SwapsPage';
 import { TeamSchedulePage } from './pages/TeamSchedulePage';
 import { TeamsPage } from './pages/TeamsPage';
 import { TeamForm } from './team/TeamForm';
-import { TeamMembersPage } from './team/TeamMembersPage';
+import { TeamMemberForm } from './team/TeamMemberForm';
+import { TeamMembersList } from './team/TeamMembersList';
 
 /** Rotas antigas em português: mantêm vivos links de e-mails já enviados e favoritos. */
 const LEGACY_PATHS: Record<string, string> = {
@@ -72,7 +73,9 @@ export function App() {
             <Route path="teams" element={<TeamsPage />} />
             <Route path="teams/new" element={<TeamForm />} />
             <Route path="teams/:id" element={<TeamForm />} />
-            <Route path="teams/:id/members" element={<TeamMembersPage />} />
+            <Route path="teams/:id/members" element={<TeamMembersList />} />
+            <Route path="teams/:id/members/new" element={<TeamMemberForm />} />
+            <Route path="teams/:id/members/:userId" element={<TeamMemberForm />} />
             <Route path="members" element={<MembersPage />} />
             <Route path="members/new" element={<MemberForm />} />
             <Route path="members/:id" element={<MemberForm />} />

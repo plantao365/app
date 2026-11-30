@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { App } from '../App';
@@ -240,96 +240,213 @@ describe('formulário de equipe', () => {
   });
 });
 
-describe('membros da equipe', () => {
-  it('abre a gestão de membros a partir do formulário da equipe', async () => {
-    renderAt('/teams/t1', [infra], (url) =>
-      url === '/api/teams/t1/members' ? json([ana]) : undefined,
-    );
+const profileOf = (m: typeof ana) => ({
+  ...m,
+  phone: null,
+  badgeNumber: null,
+  preferences: { avoidWeekdays: [], maxConsecutiveShifts: null },
+  unavailabilities: [],
+});
+
+/** Backend em memória dos membros da equipe t1 (listagem, perfil, vínculo e desvínculo). */
+function membersBackend(initial: (typeof ana)[], extra: Handler = () => undefined): Handler {
+  let members = initial;
+  return (url, init) => {
+    const custom = extra(url, init);
+    if (custom) return custom;
+    const one = /^\/api\/teams\/t1\/members\/(\d+)$/.exec(url);
+    if (one && init?.method === 'PUT') {
+      const body = JSON.parse(String(init.body)) as Partial<typeof ana>;
+      const base = [ana, bia].find((u) => u.id === one[1])!;
+      const saved = { ...(members.find((m) => m.id === one[1]) ?? base), ...body };
+      members = [...members.filter((m) => m.id !== one[1]), saved];
+      return json(saved);
+    }
+    if (one && init?.method === 'DELETE') {
+      members = members.filter((m) => m.id !== one[1]);
+      return new Response(null, { status: 204 });
+    }
+    if (one) {
+      const found = members.find((m) => m.id === one[1]);
+      return found ? json(profileOf(found)) : json({ error: 'not_found' }, 404);
+    }
+    if (url === '/api/teams/t1/members') return json(members);
+    if (url === '/api/users') return json([ana, bia]);
+    return undefined;
+  };
+}
+
+describe('listagem de membros da equipe', () => {
+  it('abre a partir do formulário da equipe', async () => {
+    renderAt('/teams/t1', [infra], membersBackend([ana]));
     await userEvent.click(await screen.findByRole('link', { name: 'Gerenciar membros' }));
     expect(await screen.findByRole('heading', { name: 'Membros de Infra' })).toBeTruthy();
-    expect(
-      await screen.findByRole('button', { name: 'Desvincular Ana Souza de Infra' }),
-    ).toBeTruthy();
+    expect(await screen.findByRole('table', { name: 'Membros de Infra' })).toBeTruthy();
   });
 
-  it('vincula e desvincula membros da equipe', async () => {
-    let members = [ana];
-    const puts: unknown[] = [];
-    renderAt('/teams/t1/members', [infra], (url, init) => {
-      if (url === '/api/teams/t1/members/2' && init?.method === 'PUT') {
-        puts.push(JSON.parse(String(init.body)));
-        members = [...members, bia];
-        return json(bia);
-      }
-      if (url === '/api/teams/t1/members/1' && init?.method === 'DELETE') {
-        members = members.filter((m) => m.id !== '1');
-        return new Response(null, { status: 204 });
-      }
-      if (url === '/api/teams/t1/members') return json(members);
-      if (url === '/api/users') return json([ana, bia]);
-      return undefined;
-    });
-    await screen.findByRole('button', { name: 'Desvincular Ana Souza de Infra' });
-
-    await userEvent.selectOptions(screen.getByLabelText('Adicionar membro a Infra'), '2');
-    await userEvent.selectOptions(screen.getByLabelText('Papel do novo membro'), 'manager');
-    await userEvent.selectOptions(screen.getByLabelText('Papel do novo membro'), 'member');
-    await userEvent.click(screen.getByRole('button', { name: 'Vincular a Infra' }));
-    expect(
-      await screen.findByRole('button', { name: 'Desvincular Bia Lima de Infra' }),
-    ).toBeTruthy();
-
-    expect(puts).toEqual([{ role: 'member', participatesInRotation: true }]);
-    expect((screen.getByLabelText('Papel de Ana Souza em Infra') as HTMLSelectElement).value).toBe(
-      'manager',
+  it('mostra avatar, papel e rodízio, com Editar por linha e contagem', async () => {
+    renderAt('/teams/t1/members', [infra], membersBackend([ana, bia]));
+    const table = await screen.findByRole('table', { name: 'Membros de Infra' });
+    expect(within(table).getByText('Ana Souza')).toBeTruthy();
+    expect(within(table).getByText('Gestor')).toBeTruthy();
+    expect(within(table).getByText('Fora do rodízio')).toBeTruthy();
+    expect(within(table).getByText('Participa')).toBeTruthy();
+    expect(table.querySelector('img[src="/api/users/1/photo"]')).not.toBeNull();
+    expect(table.querySelector('img[src="/api/users/2/photo"]')).not.toBeNull();
+    expect(within(table).getByRole('link', { name: 'Editar Bia Lima' }).getAttribute('href')).toBe(
+      '/teams/t1/members/2',
     );
-    expect(
-      (screen.getByLabelText('Participa do rodízio: Ana Souza') as HTMLInputElement).checked,
-    ).toBe(false);
-
-    await userEvent.click(screen.getByRole('button', { name: 'Desvincular Ana Souza de Infra' }));
-    await waitFor(() =>
-      expect(screen.queryByRole('button', { name: 'Desvincular Ana Souza de Infra' })).toBeNull(),
+    expect(screen.getByRole('link', { name: 'Vincular membro' }).getAttribute('href')).toBe(
+      '/teams/t1/members/new',
     );
+    expect(screen.getByText('2 de 2 registros')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Desvincular/ })).toBeNull();
   });
 
-  it('abre o cartão do membro com contatos, preferências e exceções', async () => {
-    renderAt('/teams/t1/members', [infra], (url) => {
-      if (url === '/api/teams/t1/members/2') {
-        return json({
-          ...bia,
-          phone: '+55 11 99999-0000',
-          preferences: { avoidWeekdays: [0, 6], maxConsecutiveShifts: 2 },
-          unavailabilities: [
-            {
-              id: 'u1',
-              kind: 'vacation',
-              startDate: '2099-01-10',
-              endDate: '2099-01-20',
-              note: 'Viagem',
-            },
-          ],
-        });
-      }
-      if (url === '/api/teams/t1/members') return json([bia]);
-      return undefined;
-    });
-    await userEvent.click(await screen.findByRole('button', { name: 'Perfil de Bia Lima' }));
+  it('busca sem acento, filtra por papel e rodízio e limpa os filtros', async () => {
+    renderAt('/teams/t1/members', [infra], membersBackend([ana, bia]));
+    await screen.findByRole('table', { name: 'Membros de Infra' });
 
+    await userEvent.type(screen.getByRole('searchbox'), 'BIA');
+    expect(screen.getByText('1 de 2 registros')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Editar Ana Souza' })).toBeNull();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Limpar filtros' }));
+    await userEvent.selectOptions(screen.getByLabelText('Papel'), 'manager');
+    expect(screen.getByText('1 de 2 registros')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Editar Ana Souza' })).toBeTruthy();
+
+    await userEvent.selectOptions(screen.getByLabelText('Rodízio'), 'in');
+    expect(screen.getByText('Nenhum registro encontrado para os filtros aplicados.')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Limpar filtros' }));
+    expect(screen.getByText('2 de 2 registros')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Limpar filtros' })).toBeNull();
+  });
+
+  it('sem membros mostra o estado vazio com o CTA e sem filtros', async () => {
+    renderAt('/teams/t1/members', [infra], membersBackend([]));
+    await screen.findByText(/Nenhum membro vinculado/);
+    expect(screen.getAllByRole('link', { name: 'Vincular membro' })).toHaveLength(1);
+    expect(screen.queryByRole('searchbox')).toBeNull();
+  });
+
+  it('equipe inexistente mostra mensagem com volta à listagem', async () => {
+    renderAt('/teams/nope/members', [infra]);
+    expect((await screen.findByRole('alert')).textContent).toBe('Equipe não encontrada.');
+    expect(screen.getByRole('link', { name: 'Voltar para a listagem' })).toBeTruthy();
+  });
+});
+
+describe('formulário de membro da equipe', () => {
+  it('vincula um membro e volta à listagem', async () => {
+    renderAt('/teams/t1/members/new', [infra], membersBackend([ana]));
+    const select = await screen.findByLabelText('Membro');
+    const options = within(select)
+      .getAllByRole('option')
+      .map((o) => o.textContent);
+    expect(options).toEqual(['Selecione um membro…', 'Bia Lima (b@b.c)']);
+    expect(screen.queryByRole('button', { name: 'Desvincular' })).toBeNull();
+
+    await userEvent.selectOptions(select, '2');
+    await userEvent.selectOptions(screen.getByLabelText('Papel'), 'manager');
+    expect((screen.getByLabelText('Participa do rodízio') as HTMLInputElement).checked).toBe(false);
+    await userEvent.selectOptions(screen.getByLabelText('Papel'), 'member');
+    expect((screen.getByLabelText('Participa do rodízio') as HTMLInputElement).checked).toBe(true);
+    await userEvent.click(screen.getByRole('button', { name: 'Vincular' }));
+
+    expect(await screen.findByRole('table', { name: 'Membros de Infra' })).toBeTruthy();
+    expect(JSON.parse(String(calls('PUT')[0]?.[1]?.body))).toEqual({
+      role: 'member',
+      participatesInRotation: true,
+    });
+    expect(screen.getByRole('link', { name: 'Editar Bia Lima' })).toBeTruthy();
+  });
+
+  it('exige selecionar o membro antes de vincular', async () => {
+    renderAt('/teams/t1/members/new', [infra], membersBackend([ana]));
+    await userEvent.click(await screen.findByRole('button', { name: 'Vincular' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Selecione o membro a vincular.');
+    expect(calls('PUT')).toHaveLength(0);
+  });
+
+  it('edita papel e rodízio e volta à listagem', async () => {
+    renderAt('/teams/t1/members/2', [infra], membersBackend([ana, bia]));
+    expect(await screen.findByRole('heading', { name: 'Editar membro da equipe' })).toBeTruthy();
+    expect((screen.getByLabelText('Papel') as HTMLSelectElement).value).toBe('member');
+    await userEvent.selectOptions(screen.getByLabelText('Papel'), 'manager');
+    await userEvent.click(screen.getByLabelText('Participa do rodízio'));
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+
+    expect(await screen.findByRole('table', { name: 'Membros de Infra' })).toBeTruthy();
+    expect(JSON.parse(String(calls('PUT')[0]?.[1]?.body))).toEqual({
+      role: 'manager',
+      participatesInRotation: false,
+    });
+  });
+
+  it('mostra avatar e o perfil com contatos, preferências e exceções', async () => {
+    renderAt(
+      '/teams/t1/members/2',
+      [infra],
+      membersBackend([bia], (url) =>
+        url === '/api/teams/t1/members/2'
+          ? json({
+              ...profileOf(bia),
+              phone: '+55 11 99999-0000',
+              preferences: { avoidWeekdays: [0, 6], maxConsecutiveShifts: 2 },
+              unavailabilities: [
+                {
+                  id: 'u1',
+                  kind: 'vacation',
+                  startDate: '2099-01-10',
+                  endDate: '2099-01-20',
+                  note: 'Viagem',
+                },
+              ],
+            })
+          : undefined,
+      ),
+    );
     const card = await screen.findByRole('article', { name: 'Perfil de Bia Lima' });
     expect(card.textContent).toContain('Domingo, Sábado');
     expect(card.textContent).toContain('Férias: 10/01/2099 a 20/01/2099');
     expect(screen.getByRole('link', { name: '+55 11 99999-0000' }).getAttribute('href')).toBe(
       'tel:+5511999990000',
     );
-    expect(screen.getByRole('link', { name: 'b@b.c' }).getAttribute('href')).toBe('mailto:b@b.c');
-
-    await userEvent.click(screen.getByRole('button', { name: 'Perfil de Bia Lima' }));
-    expect(screen.queryByRole('article', { name: 'Perfil de Bia Lima' })).toBeNull();
+    expect(document.querySelectorAll('img[src="/api/users/2/photo"]').length).toBeGreaterThan(0);
   });
 
-  it('equipe inexistente na rota de membros mostra mensagem', async () => {
-    renderAt('/teams/nope/members', [infra]);
-    expect((await screen.findByRole('alert')).textContent).toBe('Equipe não encontrada.');
+  it('desvincula só após confirmar e o cancelamento não desvincula', async () => {
+    renderAt('/teams/t1/members/2', [infra], membersBackend([ana, bia]));
+    await userEvent.click(await screen.findByRole('button', { name: 'Desvincular' }));
+    const dialog = screen.getByRole('dialog');
+    expect(calls('DELETE')).toHaveLength(0);
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(calls('DELETE')).toHaveLength(0);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Desvincular' }));
+    await userEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Desvincular' }),
+    );
+    expect(await screen.findByRole('table', { name: 'Membros de Infra' })).toBeTruthy();
+    expect(calls('DELETE')).toHaveLength(1);
+    expect(screen.queryByRole('link', { name: 'Editar Bia Lima' })).toBeNull();
+  }, 15000);
+
+  it('membro inexistente mostra mensagem com volta à listagem', async () => {
+    renderAt('/teams/t1/members/99', [infra], membersBackend([ana]));
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Membro não encontrado nesta equipe.',
+    );
+    expect(screen.getByRole('link', { name: 'Voltar para a listagem' })).toBeTruthy();
+  });
+
+  it('Cancelar volta à listagem sem salvar', async () => {
+    renderAt('/teams/t1/members/2', [infra], membersBackend([ana, bia]));
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancelar' }));
+    expect(await screen.findByRole('table', { name: 'Membros de Infra' })).toBeTruthy();
+    expect(calls('PUT')).toHaveLength(0);
   });
 });
