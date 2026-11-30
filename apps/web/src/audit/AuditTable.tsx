@@ -1,4 +1,5 @@
 import { Fragment, useState } from 'react';
+import { MemberName } from '../layout/Avatar';
 import { entityLabel, formatDateTime } from './types';
 import type { AuditItem, AuditJson } from './types';
 
@@ -19,7 +20,7 @@ function ActorCell({ item }: { item: AuditItem }) {
   if (item.actorName) {
     return (
       <>
-        {item.actorName}
+        {item.actorId ? <MemberName userId={item.actorId} name={item.actorName} /> : item.actorName}
         {item.actorEmail && <span className="muted block">{item.actorEmail}</span>}
       </>
     );

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { MemberName } from '../layout/Avatar';
 import { BalanceView } from './BalanceView';
 import { Diff } from './Diff';
 import { formatHours } from './format';
@@ -57,7 +58,7 @@ export function TeamBalance({ year }: { year: number }) {
                       setSelected(selected?.id === m.userId ? null : { id: m.userId, name: m.name })
                     }
                   >
-                    {m.name}
+                    <MemberName userId={m.userId} name={m.name} />
                   </button>
                 </th>
                 <td className="bal-r">{formatHours(m.planned)}</td>

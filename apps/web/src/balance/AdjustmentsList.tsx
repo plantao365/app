@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { MemberName } from '../layout/Avatar';
 import { Link, useNavigate } from 'react-router';
 import { api } from '../api/client';
 import { EmptyState } from '../ui/EmptyState';
@@ -192,12 +193,16 @@ export function AdjustmentsList({ year }: { year: number }) {
                       style={{ cursor: 'pointer' }}
                     >
                       <td>{formatDate(a.date)}</td>
-                      <td>{nameOf(a.userId)}</td>
+                      <td>
+                        <MemberName userId={a.userId} name={nameOf(a.userId) ?? 'Membro'} />
+                      </td>
                       <td className="bal-r">
                         <Diff value={a.hours} />
                       </td>
                       <td>{a.reason}</td>
-                      <td>{nameOf(a.createdBy)}</td>
+                      <td>
+                        <MemberName userId={a.createdBy} name={nameOf(a.createdBy) ?? 'Membro'} />
+                      </td>
                       <td className="ui-col-actions">
                         <Link
                           to={adjustmentPath(a.id)}

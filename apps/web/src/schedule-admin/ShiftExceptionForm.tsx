@@ -297,23 +297,23 @@ export function ShiftExceptionForm() {
           title="Jornada de trabalho"
           description="Aparece destacada no calendário nesta data."
         >
-          <div className="sad-row">
-            <label>
+          <div className="ui-choice-row">
+            <label className="ui-choice">
               <input
                 type="radio"
                 name="work"
                 checked={!draft.customWork}
                 onChange={() => setCustomWork(false)}
-              />{' '}
+              />
               Usar a jornada padrão da equipe
             </label>
-            <label>
+            <label className="ui-choice">
               <input
                 type="radio"
                 name="work"
                 checked={draft.customWork}
                 onChange={() => setCustomWork(true)}
-              />{' '}
+              />
               Definir jornada para este dia
             </label>
           </div>

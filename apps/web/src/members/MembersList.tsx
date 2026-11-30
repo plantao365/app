@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { MemberName } from '../layout/Avatar';
 import { Link, useNavigate } from 'react-router';
 import { api } from '../api/client';
 import { useManageableTeams } from '../team/TeamContext';
@@ -147,7 +148,7 @@ export function MembersList() {
                       style={{ cursor: 'pointer' }}
                     >
                       <td>
-                        {m.name}
+                        <MemberName userId={m.id} name={m.name} />
                         {!m.linked && (
                           <span className="members-badge">Aguardando primeiro acesso</span>
                         )}
