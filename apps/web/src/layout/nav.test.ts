@@ -19,6 +19,16 @@ describe('menu por permissão', () => {
     expect(paths(permissionsFor('manager'))).toContain('/plugins');
   });
 
+  it('Papéis e Permissões ficam em Configuração, só com role:view', () => {
+    const items = navItemsFor(canOf(['role:view'])).filter((i) => i.group === 'settings');
+    expect(items.map((i) => i.to)).toEqual(['/roles', '/permissions']);
+    expect(paths(permissionsFor('manager'))).not.toContain('/roles');
+    expect(paths(permissionsFor('manager'))).not.toContain('/permissions');
+    expect(paths(permissionsFor('admin'))).toEqual(
+      expect.arrayContaining(['/roles', '/permissions']),
+    );
+  });
+
   it('gestor vê as seções de gestão; membro e convidado não', () => {
     expect(paths(permissionsFor('manager'))).toEqual(
       expect.arrayContaining(['/schedule-admin', '/teams', '/members', '/vacations', '/audit']),

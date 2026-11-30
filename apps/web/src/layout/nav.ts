@@ -14,6 +14,7 @@ export type NavIcon =
   | 'calendar-star'
   | 'plane'
   | 'shield'
+  | 'key'
   | 'puzzle'
   | 'user';
 
@@ -83,6 +84,14 @@ export const NAV_ITEMS: NavItem[] = [
     icon: 'puzzle',
     group: 'settings',
     permission: ACCESS.plugins,
+  },
+  { to: '/roles', label: 'Papéis', icon: 'shield', group: 'settings', permission: ACCESS.roles },
+  {
+    to: '/permissions',
+    label: 'Permissões',
+    icon: 'key',
+    group: 'settings',
+    permission: ACCESS.roles,
   },
 ];
 

@@ -44,4 +44,6 @@ export const ACCESS = {
   audit: ['audit:view'],
   plugins: ['plugin:view'],
   pluginInstall: ['plugin:install'],
+  roles: ['role:view'],
+  roleCreate: ['role:create'],
 } as const satisfies Record<string, readonly PermissionKey[]>;
