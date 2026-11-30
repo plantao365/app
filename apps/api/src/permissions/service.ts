@@ -75,6 +75,6 @@ export async function permissionsOfRoles(db: Sql, roleIds: readonly string[]): P
       or exists (
         select 1 from role_permissions rp
         where rp.permission_key = p.key and rp.role_id = any(${ids}::uuid[])))
-    order by p.key`;
+    order by p.key collate "C"`; // mesma ordem em qualquer collation do banco
   return rows.map((r) => r.key);
 }
