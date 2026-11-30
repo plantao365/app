@@ -93,7 +93,7 @@ export function createEventHandlers(deps: HandlerDeps = {}): Required<EventHandl
       const managers = await tx<Person[]>`
         select u.id, u.name, u.email from users u
         join team_members m on m.user_id = u.id
-        where m.team_id = ${p.teamId}
+        where m.team_id = ${p.teamId} and m.status = 'accepted'
           and ${rolesGrant(tx, 'schedule:publish', tx`m.role_id, u.role_id`)}
           and u.active and not u.is_master and u.id <> ${p.actorId}
         order by u.id`;
@@ -125,6 +125,7 @@ export function createEventHandlers(deps: HandlerDeps = {}): Required<EventHandl
       await send(tx, user.email, email, `balance-adjusted:${p.adjustmentId}`, ctx.now);
     },
 
+    'team.member_invited': teamMember('invited', deps),
     'team.member_added': teamMember('added', deps),
     'team.member_updated': teamMember('updated', deps),
     'team.member_removed': teamMember('removed', deps),
@@ -140,7 +141,7 @@ export function createEventHandlers(deps: HandlerDeps = {}): Required<EventHandl
   };
 }
 
-function teamMember(kind: 'added' | 'updated' | 'removed', deps: HandlerDeps) {
+function teamMember(kind: 'invited' | 'added' | 'updated' | 'removed', deps: HandlerDeps) {
   return async (tx: Sql, e: Ev<DomainEventMap['team.member_added']>, ctx: { now: Date }) => {
     const p = e.payload;
     const user = await findUser(tx, p.userId, true);
@@ -150,7 +151,10 @@ function teamMember(kind: 'added' | 'updated' | 'removed', deps: HandlerDeps) {
       teamName: await teamName(tx, p.teamId),
       role: p.role,
       participatesInRotation: p.participatesInRotation,
-      appUrl: link(deps.appBaseUrl, '/my-schedule'),
+      appUrl: link(
+        deps.appBaseUrl,
+        kind === 'invited' ? `/invitations?team=${p.teamId}` : '/my-schedule',
+      ),
     });
     await send(tx, user.email, email, `team-member-${kind}:${e.id}`, ctx.now);
   };

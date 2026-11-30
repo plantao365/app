@@ -35,6 +35,8 @@ export interface AccessibleTeamDto extends TeamDto {
   managers: string[];
 }
 
+export type InvitationStatus = 'pending' | 'accepted' | 'declined';
+
 /** Equipe acessível e o acesso do usuário nela. */
 export interface TeamAccess extends TeamDto {
   /** Papel do vínculo; sem vínculo, o global; sem nenhum, Convidado. */
@@ -86,10 +88,11 @@ export async function resolveTeamAccess(
       m.role_id as "linkRoleId", m.participates_in_rotation as participates,
       coalesce((select array_agg(u.name order by lower(u.name))
         from team_members tm join users u on u.id = tm.user_id
-        where tm.team_id = t.id
+        where tm.team_id = t.id and tm.status = 'accepted'
           and ${rolesGrant(db, TEAM_ADMIN_PERMISSION, db`tm.role_id, u.role_id`)}), '{}') as managers
     from teams t
     left join team_members m on m.team_id = t.id and m.user_id = ${user.id}
+      and m.status = 'accepted'
     order by lower(t.name), t.id`;
 
   const cache = new Map<string, Promise<string[]>>();
@@ -141,7 +144,7 @@ export async function listAccessibleTeams(db: Sql, user: AccessUser): Promise<Ac
  * ativa. Sem equipe ativa não casa ninguém.
  */
 export const teamUserIds = (sql: Sql, teamId: string | null) =>
-  sql`select user_id from team_members where team_id = ${teamId}`;
+  sql`select user_id from team_members where team_id = ${teamId} and status = 'accepted'`;
 
 /** Nome antigo do papel do vínculo de alias `m`: 'manager' se ele administra a equipe. */
 const memberRole = (sql: Sql) => sql`
@@ -149,16 +152,19 @@ const memberRole = (sql: Sql) => sql`
     else 'member' end`;
 
 /**
- * Papel global (users.role_id) de quem muda de vínculo: com equipe, o acesso vem dos vínculos e o
- * papel global fica vazio; ao sair da última, a pessoa segue como Membro (não vira convidada).
- * Admin e papéis personalizados não são tocados.
+ * Papel global (users.role_id) de quem muda de vínculo: com equipe aceita, o acesso vem dos
+ * vínculos e o papel global fica vazio; ao sair da última (`leftTeam`), a pessoa segue como Membro
+ * (não vira convidada). Convite pendente, recusado ou cancelado não muda o papel global: senão um
+ * convidado ganharia acesso sem aceitar. Admin e papéis personalizados não são tocados.
  */
-async function syncGlobalRole(tx: Sql, userId: string): Promise<void> {
+async function syncGlobalRole(tx: Sql, userId: string, leftTeam = false): Promise<void> {
+  const linked = tx`exists (
+    select 1 from team_members where user_id = ${userId} and status = 'accepted')`;
   await tx`
     update users set updated_at = now(),
-      role_id = case when exists (select 1 from team_members where user_id = ${userId})
-        then null else ${MEMBER_ROLE_ID}::uuid end
+      role_id = case when ${linked} then null else ${MEMBER_ROLE_ID}::uuid end
     where id = ${userId} and not is_master
+      and (${linked} or ${leftTeam})
       and (role_id is null
         or role_id in (${GUEST_ROLE_ID}, ${MANAGER_ROLE_ID}, ${MEMBER_ROLE_ID}))`;
 }
@@ -182,7 +188,7 @@ async function administersWith(tx: Sql, userId: string, roleId: string): Promise
 async function assertNotLastTeamAdmin(tx: Sql, teamId: string, userId: string): Promise<void> {
   const [other] = await tx`
     select 1 from team_members m join users u on u.id = m.user_id
-    where m.team_id = ${teamId} and u.active and m.user_id <> ${userId}
+    where m.team_id = ${teamId} and m.status = 'accepted' and u.active and m.user_id <> ${userId}
       and ${rolesGrant(tx, TEAM_ADMIN_PERMISSION, tx`m.role_id, u.role_id`)}
     limit 1`;
   if (!other) {
@@ -300,8 +306,10 @@ export async function deleteTeam(db: Sql, actor: AuthUser, teamId: string): Prom
       update users u set role_id = m.role_id, updated_at = now()
       from team_members m
       where m.user_id = u.id and m.team_id = ${teamId} and u.role_id is null
+        and m.status = 'accepted'
         and not exists (
-          select 1 from team_members o where o.user_id = u.id and o.team_id <> ${teamId})`;
+          select 1 from team_members o
+          where o.user_id = u.id and o.team_id <> ${teamId} and o.status = 'accepted')`;
     await tx`delete from teams where id = ${teamId}`;
     await recordAudit(tx, {
       actorId: actor.id,
@@ -322,6 +330,10 @@ export interface TeamMemberDto {
   role: MemberRole;
   roleId: string;
   participatesInRotation: boolean;
+  /** Convite: pendente, aceito ou recusado. Só quem aceitou entra em escala e trocas. */
+  status: InvitationStatus;
+  /** Primeira data (AAAA-MM-DD) em que a pessoa passa a valer na equipe; nulo = desde sempre. */
+  joinedAt: string | null;
 }
 
 export async function listTeamMembers(
@@ -334,7 +346,8 @@ export async function listTeamMembers(
     await assertCanManage(tx, actor, teamId, 'team-member:view');
     return tx<TeamMemberDto[]>`
       select u.id, u.name, u.email, u.active, ${memberRole(tx)} as role, m.role_id as "roleId",
-        m.participates_in_rotation as "participatesInRotation"
+        m.participates_in_rotation as "participatesInRotation",
+        m.status, m.joined_at::text as "joinedAt"
       from users u
       join team_members m on m.user_id = u.id and m.team_id = ${teamId}
       where not u.is_master
@@ -369,7 +382,8 @@ export async function getTeamMemberProfile(
     const [member] = await tx<Omit<TeamMemberProfileDto, 'preferences' | 'unavailabilities'>[]>`
       select u.id, u.name, u.email, u.phone, u.badge_number as "badgeNumber", u.active,
         ${memberRole(tx)} as role, m.role_id as "roleId",
-        m.participates_in_rotation as "participatesInRotation"
+        m.participates_in_rotation as "participatesInRotation",
+        m.status, m.joined_at::text as "joinedAt"
       from users u
       join team_members m on m.user_id = u.id and m.team_id = ${teamId}
       where u.id = ${userId} and not u.is_master`;
@@ -388,6 +402,8 @@ export interface TeamMemberInput {
   /** Papel do vínculo (cadastro de papéis); não combina com `role`. */
   roleId?: string | undefined;
   participatesInRotation?: boolean | undefined;
+  /** Data de ingresso (AAAA-MM-DD); omitida no convite = hoje. */
+  joinedAt?: string | null | undefined;
 }
 
 /**
@@ -426,10 +442,17 @@ export async function setTeamMemberTx(
       select name, email, active from users where id = ${userId} and not is_master for update`;
   if (!user) throw new TeamsError(404, 'user_not_found', 'Usuário não encontrado');
   const [before] = await tx<
-    { role: MemberRole; roleId: string; participatesInRotation: boolean }[]
+    {
+      role: MemberRole;
+      roleId: string;
+      participatesInRotation: boolean;
+      status: InvitationStatus;
+      joinedAt: string | null;
+    }[]
   >`
       select ${memberRole(tx)} as role, m.role_id as "roleId",
-        m.participates_in_rotation as "participatesInRotation"
+        m.participates_in_rotation as "participatesInRotation", m.status,
+        m.joined_at::text as "joinedAt"
       from team_members m where m.team_id = ${teamId} and m.user_id = ${userId} for update`;
   // Sem mudança de papel, o vínculo existente mantém o dele.
   const legacyRole = input.role ?? before?.role ?? 'member';
@@ -444,18 +467,30 @@ export async function setTeamMemberTx(
   }
   const role: MemberRole = input.roleId ? await roleNameOf(tx, roleId) : legacyRole;
   const participates = input.participatesInRotation ?? before?.participatesInRotation ?? true;
+  const joinedAt =
+    input.joinedAt === undefined
+      ? before
+        ? before.joinedAt
+        : localIsoDate(new Date())
+      : input.joinedAt;
+  // Só vínculo aceito administra: convite pendente ou recusado pode ser alterado ou cancelado.
   if (
-    before &&
+    before?.status === 'accepted' &&
     roleId !== before.roleId &&
     (await administersWith(tx, userId, before.roleId)) &&
     !(await administersWith(tx, userId, roleId))
   ) {
     await assertNotLastTeamAdmin(tx, teamId, userId);
   }
+  let status: InvitationStatus = before?.status ?? 'pending';
   if (!before) {
+    // Convite: o vínculo só vale depois que a pessoa aceita. Quem se vincula sozinho já aceita.
+    status = actor.id === userId ? 'accepted' : 'pending';
     await tx`
-        insert into team_members (team_id, user_id, role_id, participates_in_rotation)
-        values (${teamId}, ${userId}, ${roleId}, ${participates})`;
+        insert into team_members
+          (team_id, user_id, role_id, participates_in_rotation, status, joined_at, responded_at)
+        values (${teamId}, ${userId}, ${roleId}, ${participates}, ${status}, ${joinedAt},
+          ${status === 'accepted' ? new Date() : null})`;
     await recordAudit(tx, {
       actorId: actor.id,
       action: 'team.add_member',
@@ -467,10 +502,12 @@ export async function setTeamMemberTx(
         role,
         roleId,
         participatesInRotation: participates,
+        status,
+        joinedAt,
       },
     });
-    if (notify) {
-      await publishEvent(tx, 'team.member_added', {
+    if (notify && status === 'pending') {
+      await publishEvent(tx, 'team.member_invited', {
         teamId,
         userId,
         role,
@@ -481,10 +518,12 @@ export async function setTeamMemberTx(
   } else if (
     before.roleId !== roleId ||
     before.role !== role ||
-    before.participatesInRotation !== participates
+    before.participatesInRotation !== participates ||
+    before.joinedAt !== joinedAt
   ) {
     await tx`
-        update team_members set role_id = ${roleId}, participates_in_rotation = ${participates}
+        update team_members set role_id = ${roleId}, participates_in_rotation = ${participates},
+          joined_at = ${joinedAt}
         where team_id = ${teamId} and user_id = ${userId}`;
     await recordAudit(tx, {
       actorId: actor.id,
@@ -496,10 +535,11 @@ export async function setTeamMemberTx(
         role: before.role,
         roleId: before.roleId,
         participatesInRotation: before.participatesInRotation,
+        joinedAt: before.joinedAt,
       },
-      after: { userId, role, roleId, participatesInRotation: participates },
+      after: { userId, role, roleId, participatesInRotation: participates, joinedAt },
     });
-    if (notify) {
+    if (notify && before.status === 'accepted') {
       await publishEvent(tx, 'team.member_updated', {
         teamId,
         userId,
@@ -518,7 +558,113 @@ export async function setTeamMemberTx(
     role,
     roleId,
     participatesInRotation: participates,
+    status,
+    joinedAt,
   };
+}
+
+/** Reenvia o convite de quem recusou (ou ainda não respondeu): volta a pendente e avisa por e-mail. */
+export async function resendInvitation(
+  db: Sql,
+  actor: AuthUser,
+  teamId: string,
+  userId: string,
+): Promise<TeamMemberDto> {
+  return db.begin(async (txRaw) => {
+    const tx = txRaw as unknown as Sql;
+    const { permissions } = await assertCanManage(tx, actor, teamId, 'team-member:edit');
+    const [row] = await tx<TeamMemberDto[]>`
+      select u.id, u.name, u.email, u.active, ${memberRole(tx)} as role, m.role_id as "roleId",
+        m.participates_in_rotation as "participatesInRotation", m.status,
+        m.joined_at::text as "joinedAt"
+      from team_members m join users u on u.id = m.user_id
+      where m.team_id = ${teamId} and m.user_id = ${userId} and not u.is_master for update of m`;
+    if (!row) throw new TeamsError(404, 'member_not_found', 'Membro não encontrado na equipe');
+    if (row.status === 'accepted') {
+      throw new TeamsError(409, 'invitation_accepted', 'O convite já foi aceito');
+    }
+    // Reenviar volta a oferecer o papel: quem reenvia precisa poder atribuí-lo.
+    await assertCanAssignRole(tx, { ...actor, permissions: [...permissions] }, row.roleId);
+    await tx`update team_members set status = 'pending', invited_at = now(), responded_at = null
+      where team_id = ${teamId} and user_id = ${userId}`;
+    await recordAudit(tx, {
+      actorId: actor.id,
+      action: 'team.resend_invite',
+      entityType: 'team',
+      entityId: teamId,
+      before: { userId, status: row.status },
+      after: { userId, status: 'pending' },
+    });
+    await publishEvent(tx, 'team.member_invited', {
+      teamId,
+      userId,
+      role: row.role,
+      participatesInRotation: row.participatesInRotation,
+      actorId: actor.id,
+    });
+    return { ...row, status: 'pending' };
+  });
+}
+
+export interface InvitationDto {
+  teamId: string;
+  teamName: string;
+  role: MemberRole;
+  /** Nome do papel oferecido no convite. */
+  roleName: string;
+  participatesInRotation: boolean;
+  joinedAt: string | null;
+  invitedAt: string;
+  /** Nomes dos gestores da equipe, em ordem alfabética. */
+  managers: string[];
+}
+
+/** Convites pendentes do usuário logado. */
+export async function listInvitations(db: Sql, userId: string): Promise<InvitationDto[]> {
+  return db<InvitationDto[]>`
+    select t.id as "teamId", t.name as "teamName", ${memberRole(db)} as role,
+      (select name from roles where id = m.role_id) as "roleName",
+      m.participates_in_rotation as "participatesInRotation",
+      m.joined_at::text as "joinedAt", m.invited_at::text as "invitedAt",
+      coalesce((select array_agg(u.name order by lower(u.name))
+        from team_members tm join users u on u.id = tm.user_id
+        where tm.team_id = t.id and tm.status = 'accepted'
+          and ${rolesGrant(db, TEAM_ADMIN_PERMISSION, db`tm.role_id, u.role_id`)}), '{}') as managers
+    from team_members m join teams t on t.id = m.team_id
+    where m.user_id = ${userId} and m.status = 'pending'
+    order by m.invited_at, t.id`;
+}
+
+/** O próprio usuário aceita ou recusa um convite pendente. */
+export async function respondInvitation(
+  db: Sql,
+  user: AuthUser,
+  teamId: string,
+  accept: boolean,
+): Promise<{ teamId: string; status: InvitationStatus }> {
+  return db.begin(async (txRaw) => {
+    const tx = txRaw as unknown as Sql;
+    const [row] = await tx<{ status: InvitationStatus }[]>`
+      select status from team_members
+      where team_id = ${teamId} and user_id = ${user.id} for update`;
+    if (!row) throw new TeamsError(404, 'invitation_not_found', 'Convite não encontrado');
+    if (row.status !== 'pending') {
+      throw new TeamsError(409, 'invitation_answered', 'Este convite já foi respondido');
+    }
+    const status: InvitationStatus = accept ? 'accepted' : 'declined';
+    await tx`update team_members set status = ${status}, responded_at = now()
+      where team_id = ${teamId} and user_id = ${user.id}`;
+    await syncGlobalRole(tx, user.id);
+    await recordAudit(tx, {
+      actorId: user.id,
+      action: accept ? 'team.accept_invite' : 'team.decline_invite',
+      entityType: 'team',
+      entityId: teamId,
+      before: { userId: user.id, status: 'pending' },
+      after: { userId: user.id, status },
+    });
+    return { teamId, status };
+  });
 }
 
 /** Desvincula o usuário da equipe; bloqueia se ele ainda tem plantões nas escalas dela. */
@@ -531,12 +677,14 @@ export async function unlinkTeamMember(
   await db.begin(async (txRaw) => {
     const tx = txRaw as unknown as Sql;
     await assertCanManage(tx, actor, teamId, 'team-member:delete');
-    const [link] = await tx<{ role: MemberRole; roleId: string; participates: boolean }[]>`
+    const [link] = await tx<
+      { role: MemberRole; roleId: string; participates: boolean; status: InvitationStatus }[]
+    >`
       select ${memberRole(tx)} as role, m.role_id as "roleId",
-        m.participates_in_rotation as participates
+        m.participates_in_rotation as participates, m.status
       from team_members m where m.team_id = ${teamId} and m.user_id = ${userId} for update`;
     if (!link) throw new TeamsError(404, 'member_not_found', 'Membro não encontrado na equipe');
-    if (await administersWith(tx, userId, link.roleId)) {
+    if (link.status === 'accepted' && (await administersWith(tx, userId, link.roleId))) {
       await assertNotLastTeamAdmin(tx, teamId, userId);
     }
     const [shift] = await tx`
@@ -550,7 +698,7 @@ export async function unlinkTeamMember(
       );
     }
     await tx`delete from team_members where team_id = ${teamId} and user_id = ${userId}`;
-    await syncGlobalRole(tx, userId);
+    await syncGlobalRole(tx, userId, link.status === 'accepted');
     await recordAudit(tx, {
       actorId: actor.id,
       action: 'team.remove_member',

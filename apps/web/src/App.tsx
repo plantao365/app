@@ -1,4 +1,6 @@
+import { useEffect, useState } from 'react';
 import { Navigate, Route, Routes } from 'react-router';
+import { api } from './api/client';
 import { ACCESS } from './auth/access';
 import { RequireAuth, RequirePermission } from './auth/guards';
 import { usePermissions } from './auth/usePermissions';
@@ -14,6 +16,7 @@ import { LoginPage } from './pages/LoginPage';
 import { HolidayForm } from './holidays/HolidayForm';
 import { HolidaysPage } from './pages/HolidaysPage';
 import { HomePage } from './pages/HomePage';
+import { InvitationsPage } from './pages/InvitationsPage';
 import { ScheduleAdminPage } from './pages/ScheduleAdminPage';
 import { ScheduleCsvExport } from './schedule-admin/ScheduleCsvExport';
 import { ScheduleEditorPage } from './schedule-admin/ScheduleEditorPage';
@@ -58,9 +61,23 @@ const LEGACY_PATHS: Record<string, string> = {
   auditoria: '/audit',
 };
 
-/** Rota inicial: a primeira tela do menu que o usuário pode abrir. */
+/** Rota inicial: convite pendente primeiro; senão, a primeira tela do menu que se pode abrir. */
 function InitialRoute() {
   const { can } = usePermissions();
+  // Quem tem convite pendente responde a ele antes de seguir (link do convite ou login).
+  const [pending, setPending] = useState<boolean | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    api
+      .get<unknown[]>('/api/me/invitations', controller.signal)
+      .then((list) => setPending(list.length > 0))
+      .catch(() => {
+        if (!controller.signal.aborted) setPending(false);
+      });
+    return () => controller.abort();
+  }, []);
+  if (pending === null) return null;
+  if (pending) return <Navigate to="/invitations" replace />;
   return <Navigate to={firstAllowedPath(can)} replace />;
 }
 
@@ -72,6 +89,7 @@ export function App() {
         <Route element={<Layout />}>
           <Route index element={<InitialRoute />} />
           <Route path="home" element={<HomePage />} />
+          <Route path="invitations" element={<InvitationsPage />} />
           {/* Telas dos plugins: o papel de cada rota é checado em PluginRoutes. */}
           <Route path="ext/:pluginId/*" element={<PluginRoutes />} />
           <Route element={<RequirePermission permission={ACCESS.calendar} />}>

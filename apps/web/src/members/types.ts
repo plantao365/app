@@ -20,22 +20,30 @@ export interface NewMemberTeamInput {
   role?: TeamRole;
   roleId?: string;
   participatesInRotation: boolean;
+  /** Data de ingresso (AAAA-MM-DD). */
+  joinedAt?: string;
 }
 
 export interface NewMemberInput {
   name: string;
   email: string;
-  /** Equipes já vinculadas no cadastro, antes do primeiro acesso. */
+  /** Equipes já convidadas no cadastro, antes do primeiro acesso. */
   teams?: NewMemberTeamInput[];
 }
 
-/** Link de acesso: a pessoa entra com a conta corporativa e o cadastro é associado pelo e-mail. */
-export const inviteLink = (): string => new URL('/login', window.location.origin).href;
+/**
+ * Link de acesso: a pessoa entra com a conta corporativa e o cadastro é associado pelo e-mail.
+ * Com `teamId`, depois do login ela cai direto no convite daquela equipe (aceitar ou recusar).
+ */
+export const inviteLink = (teamId?: string): string =>
+  teamId
+    ? new URL(`/invitations?team=${encodeURIComponent(teamId)}`, window.location.origin).href
+    : new URL('/login', window.location.origin).href;
 
 /** Copia o link de acesso; devolve false se o navegador não permitir. */
-export async function copyInviteLink(): Promise<boolean> {
+export async function copyInviteLink(teamId?: string): Promise<boolean> {
   try {
-    await navigator.clipboard.writeText(inviteLink());
+    await navigator.clipboard.writeText(inviteLink(teamId));
     return true;
   } catch {
     return false;
@@ -75,6 +83,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   email_in_use: 'Já existe um usuário com este e-mail.',
   has_future_published_shifts:
     'Não é possível desativar: o membro tem plantões futuros publicados. Reatribua-os antes.',
+  invitation_accepted: 'O convite já foi aceito.',
   last_manager: 'Não é possível remover, rebaixar ou desativar o último gestor ativo da equipe.',
   member_has_shifts:
     'Não é possível desvincular: o membro possui plantões nas escalas desta equipe.',

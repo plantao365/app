@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { requirePermission } from '../auth/authz.js';
+import { requireAuth, requirePermission } from '../auth/authz.js';
 import type { AuthEnv } from '../auth/types.js';
 import type { Sql } from '../db.js';
 import { RolesError } from '../roles/index.js';
@@ -11,7 +11,10 @@ import {
   getTeamMemberProfile,
   setTeamMember,
   listAccessibleTeams,
+  listInvitations,
   listTeamMembers,
+  resendInvitation,
+  respondInvitation,
   updateTeam,
   unlinkTeamMember,
 } from './service.js';
@@ -41,6 +44,12 @@ const memberInputSchema = z
     role: z.enum(['manager', 'member']).optional(),
     roleId: uuid.optional(),
     participatesInRotation: z.boolean().optional(),
+    joinedAt: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, 'Data de ingresso inválida')
+      .refine((v) => !Number.isNaN(Date.parse(`${v}T00:00:00Z`)), 'Data de ingresso inválida')
+      .nullable()
+      .optional(),
   })
   .strict()
   .refine((v) => v.role === undefined || v.roleId === undefined, {
@@ -64,6 +73,23 @@ export function createTeamsRouter({ db }: { db: Sql }): Hono<AuthEnv> {
   router.get('/teams', requirePermission('team:view'), async (c) =>
     c.json(await listAccessibleTeams(db, c.get('user')!)),
   );
+
+  router.get('/me/invitations', requireAuth(), async (c) =>
+    c.json(await listInvitations(db, c.get('user')!.id)),
+  );
+
+  for (const [action, accept] of [
+    ['accept', true],
+    ['decline', false],
+  ] as const) {
+    router.post(`/me/invitations/:teamId/${action}`, requireAuth(), async (c) => {
+      const teamId = uuid.safeParse(c.req.param('teamId'));
+      if (!teamId.success) {
+        return c.json({ error: 'invalid_request', message: 'Dados inválidos' }, 400);
+      }
+      return c.json(await respondInvitation(db, c.get('user')!, teamId.data, accept));
+    });
+  }
 
   router.post('/teams', requirePermission('team:create'), async (c) => {
     const parsed = createTeamSchema.safeParse(await c.req.json().catch(() => null));
@@ -125,6 +151,17 @@ export function createTeamsRouter({ db }: { db: Sql }): Hono<AuthEnv> {
       await setTeamMember(db, c.get('user')!, ids.data.id, ids.data.userId, input.data),
     );
   });
+
+  router.post(
+    '/teams/:id/members/:userId/resend-invitation',
+    requirePermission('team-member:edit'),
+    async (c) => {
+      const ids = memberParams.safeParse({ id: c.req.param('id'), userId: c.req.param('userId') });
+      if (!ids.success)
+        return c.json({ error: 'invalid_request', message: 'Dados inválidos' }, 400);
+      return c.json(await resendInvitation(db, c.get('user')!, ids.data.id, ids.data.userId));
+    },
+  );
 
   router.delete(
     '/teams/:id/members/:userId',

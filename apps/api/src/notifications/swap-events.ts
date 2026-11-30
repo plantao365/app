@@ -40,8 +40,10 @@ async function activeApprovers(sql: Sql, memberId: string): Promise<Recipient[]>
     where u.active and not u.is_master
       and exists (
         select 1 from team_members m
-        where m.user_id = u.id
-          and m.team_id in (select team_id from team_members where user_id = ${memberId})
+        where m.user_id = u.id and m.status = 'accepted'
+          and m.team_id in (
+            select team_id from team_members
+            where user_id = ${memberId} and status = 'accepted')
           and ${rolesGrant(sql, 'swap:approve', sql`m.role_id, u.role_id`)})
     order by u.id`;
 }

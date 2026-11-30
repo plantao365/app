@@ -196,6 +196,7 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('users module (PostgreSQL)', 
       const [link] = await sql<{ roleId: string; p: boolean; global: string | null }[]>`
         select m.role_id as "roleId", m.participates_in_rotation as p, u.role_id as global
         from team_members m join users u on u.id = m.user_id where u.email = 'bia@x.com'`;
+      // convite pendente: o papel fica no vínculo, sem papel global; só vale depois de aceito
       expect(link).toEqual({ roleId: MANAGER_ROLE_ID, p: false, global: null });
     });
 

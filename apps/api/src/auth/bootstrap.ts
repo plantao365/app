@@ -24,7 +24,8 @@ export async function bootstrapManagers(db: Sql, emails: readonly string[]): Pro
         select u.id, u.active,
           (coalesce(u.role_id = any(${roleIds}::uuid[]), false) or exists (
             select 1 from team_members m
-            where m.user_id = u.id and m.role_id = any(${roleIds}::uuid[]))) as manager
+            where m.user_id = u.id and m.status = 'accepted'
+              and m.role_id = any(${roleIds}::uuid[]))) as manager
         from users u where u.email = ${email} for update`;
       if (!existing) {
         const [row] = await tx<{ id: string }[]>`
@@ -70,7 +71,8 @@ export async function bootstrapManagers(db: Sql, emails: readonly string[]): Pro
     await db`
       update users u set role_id = null
       where u.email = ${email} and u.role_id = ${MANAGER_ROLE_ID}
-        and exists (select 1 from team_members m where m.user_id = u.id)`;
+        and exists (select 1 from team_members m
+          where m.user_id = u.id and m.status = 'accepted')`;
     if (didChange) changed.push(email);
   }
   return changed;

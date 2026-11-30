@@ -12,7 +12,14 @@ import { csrfHeaders, DEFAULT_TEAM_ID, loginAs, type TestUser } from './test-app
 import { createTestDb, TEST_DATABASE_URL, type TestDb } from './test-utils.js';
 
 /** As únicas rotas de /api que exigem só sessão. Rota nova declara permissão. */
-const AUTHENTICATED_ONLY = ['GET /api/me', 'GET /api/users/:id/photo'];
+// Os convites são do próprio usuário: quem ainda não tem equipe aceita precisa responder.
+const AUTHENTICATED_ONLY = [
+  'GET /api/me',
+  'GET /api/me/invitations',
+  'GET /api/users/:id/photo',
+  'POST /api/me/invitations/:teamId/accept',
+  'POST /api/me/invitations/:teamId/decline',
+];
 
 /** Middlewares valendo para todo /api: equipe ativa e, do router de escalas, sessão e equipe. */
 const BLANKET = 'ALL /api/*';

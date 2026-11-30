@@ -28,7 +28,7 @@ export async function notifyScheduleImpact(
     const managers = await sql<{ id: string; email: string }[]>`
       select u.id, u.email from users u
       join team_members m on m.user_id = u.id
-      where m.team_id = ${team.teamId} and u.active and not u.is_master
+      where m.team_id = ${team.teamId} and m.status = 'accepted' and u.active and not u.is_master
         and ${rolesGrant(sql, 'schedule:edit', sql`m.role_id, u.role_id`)}
       order by u.id`;
     if (managers.length === 0) continue;

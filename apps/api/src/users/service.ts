@@ -88,6 +88,10 @@ export const createUserSchema = z
             role: z.enum(['manager', 'member']).optional(),
             roleId: z.string().regex(UUID_FORMAT, 'Papel inválido').optional(),
             participatesInRotation: z.boolean().optional(),
+            joinedAt: z
+              .string()
+              .regex(/^\d{4}-\d{2}-\d{2}$/, 'Data de ingresso inválida')
+              .optional(),
           })
           .strict()
           .refine((t) => t.role === undefined || t.roleId === undefined, {
@@ -240,7 +244,12 @@ export async function createUser(
         actor,
         t.teamId,
         row!.id,
-        { role: t.role, roleId: t.roleId, participatesInRotation: t.participatesInRotation },
+        {
+          role: t.role,
+          roleId: t.roleId,
+          participatesInRotation: t.participatesInRotation,
+          joinedAt: t.joinedAt,
+        },
         { notify: false },
       );
     }
@@ -322,11 +331,12 @@ async function assertNotSoleTeamAdmin(tx: Sql, userId: string): Promise<void> {
     order by id for update`;
   const [sole] = await tx`
     select 1 from team_members m join users u on u.id = m.user_id
-    where m.user_id = ${userId}
+    where m.user_id = ${userId} and m.status = 'accepted'
       and ${rolesGrant(tx, TEAM_ADMIN_PERMISSION, tx`m.role_id, u.role_id`)}
       and not exists (
         select 1 from team_members o join users ou on ou.id = o.user_id
-        where o.team_id = m.team_id and ou.active and o.user_id <> ${userId}
+        where o.team_id = m.team_id and o.status = 'accepted' and ou.active
+          and o.user_id <> ${userId}
           and ${rolesGrant(tx, TEAM_ADMIN_PERMISSION, tx`o.role_id, ou.role_id`)})
     limit 1`;
   if (sole) {

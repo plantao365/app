@@ -57,7 +57,7 @@ export function renderBalanceAdjustedEmail(input: BalanceAdjustedEmailInput): Re
   });
 }
 
-export type TeamMemberEmailKind = 'added' | 'updated' | 'removed';
+export type TeamMemberEmailKind = 'invited' | 'added' | 'updated' | 'removed';
 
 export interface TeamMemberEmailInput {
   kind: TeamMemberEmailKind;
@@ -80,6 +80,11 @@ export function renderTeamMemberEmail(input: TeamMemberEmailInput): RenderedEmai
     );
   }
   const copy: { subject: string; badge: EmailContent['badge']; text: string } = {
+    invited: {
+      subject: `Convite para a equipe ${input.teamName}`,
+      badge: { label: 'Convite', tone: 'info' as const },
+      text: `Você foi convidado para a equipe ${input.teamName}. Entre no Plantão365 para aceitar ou recusar o convite.`,
+    },
     added: {
       subject: `Você foi adicionado à equipe ${input.teamName}`,
       badge: { label: 'Nova equipe', tone: 'info' as const },
@@ -102,7 +107,12 @@ export function renderTeamMemberEmail(input: TeamMemberEmailInput): RenderedEmai
     paragraphs: [copy.text],
     lines,
     ...(input.appUrl && input.kind !== 'removed'
-      ? { action: { label: 'Abrir o Plantão365', url: input.appUrl } }
+      ? {
+          action: {
+            label: input.kind === 'invited' ? 'Responder ao convite' : 'Abrir o Plantão365',
+            url: input.appUrl,
+          },
+        }
       : {}),
   });
 }

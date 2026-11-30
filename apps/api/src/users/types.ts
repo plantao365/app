@@ -41,6 +41,7 @@ export interface CreateUserInput {
     role?: MemberRole;
     roleId?: string;
     participatesInRotation?: boolean;
+    joinedAt?: string;
   }[];
 }
 

@@ -71,6 +71,7 @@ export interface DomainEventMap {
   'unavailability.conflict': UnavailabilityConflictEvent;
   'schedule.impact': ScheduleImpactPayload;
   'balance.adjusted': BalanceAdjustedPayload;
+  'team.member_invited': TeamMemberPayload;
   'team.member_added': TeamMemberPayload;
   'team.member_updated': TeamMemberPayload;
   'team.member_removed': TeamMemberPayload;

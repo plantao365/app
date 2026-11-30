@@ -98,7 +98,7 @@ export function createBalanceRouter({
     if (!parsed.success) return invalid(c, parsed.error);
     const [target] = await db<{ id: string }[]>`
       select user_id as id from team_members
-      where user_id = ${id.data} and team_id = ${c.get('teamId')}`;
+      where user_id = ${id.data} and team_id = ${c.get('teamId')} and status = 'accepted'`;
     if (!target) return fail(c, 404, 'user_not_found', 'Usuário não encontrado');
     return c.json(await memberBalance(id.data, parsed.data.year ?? yearOf(now())));
   });
@@ -112,6 +112,7 @@ export function createBalanceRouter({
     const users = await db<{ id: string; name: string }[]>`
       select u.id, u.name from users u
       join team_members m on m.user_id = u.id and m.team_id = ${c.get('teamId')}
+        and m.status = 'accepted'
       where u.active
         and (m.participates_in_rotation or u.id = any(${[...balances.keys()]}::uuid[]))
       order by u.name, u.id`;
@@ -148,7 +149,7 @@ export function createBalanceRouter({
     const input = parsed.data;
     const [target] = await db<{ id: string }[]>`
       select user_id as id from team_members
-      where user_id = ${input.userId} and team_id = ${c.get('teamId')}`;
+      where user_id = ${input.userId} and team_id = ${c.get('teamId')} and status = 'accepted'`;
     if (!target) return fail(c, 404, 'user_not_found', 'Usuário não encontrado');
     const adjustment = await db.begin(async (tx) => {
       const created = await insertAdjustment(tx, { ...input, createdBy: user.id });

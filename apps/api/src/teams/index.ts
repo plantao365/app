@@ -7,5 +7,6 @@ export {
   resolveTeamAccess,
   setTeamMemberTx,
   teamUserIds,
+  type InvitationDto,
   type TeamDto,
 } from './service.js';

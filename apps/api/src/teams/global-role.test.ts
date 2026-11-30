@@ -10,7 +10,14 @@ import {
 } from '../permissions/index.js';
 import { DEFAULT_TEAM_ID } from '../test-app.js';
 import { createTestDb, TEST_DATABASE_URL, type TestDb } from '../test-utils.js';
-import { createTeam, deleteTeam, setTeamMember, unlinkTeamMember } from './service.js';
+import {
+  createTeam,
+  deleteTeam,
+  respondInvitation,
+  setTeamMember,
+  unlinkTeamMember,
+  type TeamMemberInput,
+} from './service.js';
 
 describe.skipIf(!TEST_DATABASE_URL)('papel global (users.role_id) conforme os vínculos', () => {
   let t: TestDb;
@@ -45,12 +52,41 @@ describe.skipIf(!TEST_DATABASE_URL)('papel global (users.role_id) conforme os v�
     return session(id);
   };
 
+  /** Convida e aceita: o vínculo só vale depois do aceite. */
+  const join = async (
+    actor: Awaited<ReturnType<typeof session>>,
+    teamId: string,
+    id: string,
+    input?: TeamMemberInput,
+  ) => {
+    await setTeamMember(t.sql, actor, teamId, id, input);
+    await respondInvitation(t.sql, await session(id), teamId, true);
+  };
+
+  it('convite pendente, recusado ou cancelado não dá acesso nem papel global', async () => {
+    const actor = await master();
+    const id = await addUser('convidada@x.com');
+    const team = await createTeam(t.sql, actor, { name: 'Temporária' });
+
+    await setTeamMember(t.sql, actor, team.id, id, { role: 'manager' });
+    await setTeamMember(t.sql, actor, DEFAULT_TEAM_ID, id, { role: 'manager' });
+    expect(await globalRole(id)).toBeNull();
+    expect(await role(id)).toBe('guest');
+    expect((await session(id)).permissions).not.toContain('team-member:edit');
+
+    await respondInvitation(t.sql, await session(id), DEFAULT_TEAM_ID, false);
+    await unlinkTeamMember(t.sql, actor, DEFAULT_TEAM_ID, id);
+    await deleteTeam(t.sql, actor, team.id);
+    expect(await globalRole(id)).toBeNull();
+    expect(await role(id)).toBe('guest');
+  });
+
   it('quem ganha equipe passa a depender do vínculo; ao sair da última vira Membro', async () => {
     const actor = await master();
     const id = await addUser('ana@x.com');
     expect(await role(id)).toBe('guest');
 
-    await setTeamMember(t.sql, actor, DEFAULT_TEAM_ID, id);
+    await join(actor, DEFAULT_TEAM_ID, id);
     expect(await globalRole(id)).toBeNull();
     expect(await role(id)).toBe('member');
 
@@ -64,9 +100,9 @@ describe.skipIf(!TEST_DATABASE_URL)('papel global (users.role_id) conforme os v�
     const boss = await addUser('chefe@x.com');
     const both = await addUser('duas@x.com');
     const team = await createTeam(t.sql, actor, { name: 'Temporária' });
-    await setTeamMember(t.sql, actor, team.id, boss, { role: 'manager' });
-    await setTeamMember(t.sql, actor, team.id, both, { role: 'manager' });
-    await setTeamMember(t.sql, actor, DEFAULT_TEAM_ID, both, { role: 'member' });
+    await join(actor, team.id, boss, { role: 'manager' });
+    await join(actor, team.id, both, { role: 'manager' });
+    await join(actor, DEFAULT_TEAM_ID, both, { role: 'member' });
 
     await deleteTeam(t.sql, actor, team.id);
 

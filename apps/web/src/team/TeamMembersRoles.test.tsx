@@ -26,6 +26,8 @@ const ana = {
   role: 'member',
   roleId: COORD_ID,
   participatesInRotation: true,
+  status: 'accepted',
+  joinedAt: null,
 };
 const bia = { id: '2', name: 'Bia', email: 'bia@x.com', active: true };
 const profile = {
@@ -36,7 +38,7 @@ const profile = {
   unavailabilities: [],
 };
 
-function mockApi(permissions: readonly string[]) {
+function mockApi(permissions: readonly string[], status = 'accepted') {
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
     const get = !init?.method || init.method === 'GET';
     if (url === '/auth/me') {
@@ -53,7 +55,7 @@ function mockApi(permissions: readonly string[]) {
     }
     if (url === '/api/teams') return Promise.resolve(json([{ id: 't1', name: 'Infra' }]));
     if (url === '/api/roles' && get) return Promise.resolve(json(ROLES));
-    if (url === '/api/teams/t1/members' && get) return Promise.resolve(json([ana]));
+    if (url === '/api/teams/t1/members' && get) return Promise.resolve(json([{ ...ana, status }]));
     if (url === '/api/teams/t1/members/1' && get) return Promise.resolve(json(profile));
     if (url === '/api/users') return Promise.resolve(json([{ ...ana }, bia]));
     if (init?.method === 'PUT')
@@ -109,7 +111,7 @@ describe('papel do membro na equipe', () => {
     // O rodízio não é deduzido do nome do papel.
     expect(puts(fetchMock)[0]).toEqual([
       '/api/teams/t1/members/1',
-      { roleId: MEMBER_ID, participatesInRotation: true },
+      { roleId: MEMBER_ID, participatesInRotation: true, joinedAt: null },
     ]);
     expect(await screen.findByRole('table', { name: 'Membros de Infra' })).toBeTruthy();
   });
@@ -125,7 +127,11 @@ describe('papel do membro na equipe', () => {
     await waitFor(() => expect(puts(fetchMock)).toHaveLength(1));
     expect(puts(fetchMock)[0]).toEqual([
       '/api/teams/t1/members/2',
-      { roleId: COORD_ID, participatesInRotation: false },
+      {
+        roleId: COORD_ID,
+        participatesInRotation: false,
+        joinedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      },
     ]);
     expect(await screen.findByRole('table', { name: 'Membros de Infra' })).toBeTruthy();
   });
@@ -149,6 +155,13 @@ describe('somente leitura dos membros da equipe', () => {
     expect(await screen.findByRole('link', { name: 'Ver Ana' })).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Vincular membro' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Editar Ana' })).toBeNull();
+  });
+
+  it('não oferece reenviar convite', async () => {
+    mockApi(VIEW_ONLY, 'pending');
+    renderAt('/teams/t1/members');
+    expect(await screen.findByRole('link', { name: 'Ver Ana' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Reenviar convite/ })).toBeNull();
   });
 
   it('o membro abre com campos bloqueados, sem salvar nem desvincular', async () => {

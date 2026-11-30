@@ -214,8 +214,12 @@ export async function checkFeasibility(
     if (e2) return e2;
   }
 
-  const parties = await tx<{ id: string; active: boolean; participates: boolean }[]>`
-    select u.id, u.active, coalesce(m.participates_in_rotation, false) as participates
+  const parties = await tx<
+    { id: string; active: boolean; participates: boolean; joinedAt: string | null }[]
+  >`
+    select u.id, u.active,
+      coalesce(m.participates_in_rotation and m.status = 'accepted', false) as participates,
+      m.joined_at::text as "joinedAt"
     from users u
     left join team_members m on m.user_id = u.id
       and m.team_id = (select team_id from schedules where id = ${requesterShift!.schedule_id})
@@ -227,6 +231,21 @@ export async function checkFeasibility(
   }
   if (!rq?.active || !rq.participates) {
     return fail(422, 'requester_inactive', 'O solicitante não pode receber plantões');
+  }
+  // Ingresso na equipe: ninguém assume plantão de data anterior à própria entrada.
+  if (cp.joinedAt && requesterShift!.date < cp.joinedAt) {
+    return fail(
+      422,
+      'counterpart_not_joined',
+      'O colega ainda não fazia parte da equipe nesta data',
+    );
+  }
+  if (f.kind === 'swap' && rq.joinedAt && counterpartShift!.date < rq.joinedAt) {
+    return fail(
+      422,
+      'requester_not_joined',
+      'Solicitante ainda não fazia parte da equipe na data do plantão do colega',
+    );
   }
 
   // Exceção do colega na data que ele passaria a cobrir: recusa com mensagem genérica.
@@ -260,7 +279,8 @@ export async function createSwap(tx: Sql, i: CreateInput): Promise<Result<SwapDt
     return fail(422, 'invalid_counterpart', 'Escolha outro membro para a troca');
   }
   const [cp] = i.teamId
-    ? await tx`select 1 from team_members where user_id = ${i.counterpartId} and team_id = ${i.teamId}`
+    ? await tx`select 1 from team_members
+        where user_id = ${i.counterpartId} and team_id = ${i.teamId} and status = 'accepted'`
     : await tx`select 1 from users where id = ${i.counterpartId}`;
   if (!cp) return fail(404, 'user_not_found', 'Colega não encontrado');
   if (i.teamId) {

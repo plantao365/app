@@ -165,17 +165,27 @@ describe.skipIf(!TEST_DATABASE_URL)('E2E de API: fluxo principal', () => {
         200,
       );
     }
-    // cada cadastro gera um convite e cada vínculo um aviso de equipe; confere e zera a caixa
+    // cada cadastro gera um convite e cada vínculo um convite de equipe; confere e zera a caixa
     const welcome = await drainEmails(MEMBERS.length * 2);
     const invites = welcome.filter((m) => m.subject === 'Você foi convidado para o Plantão365');
     expect(invites).toHaveLength(MEMBERS.length);
     expect(invites.flatMap((m) => m.to).sort()).toEqual(MEMBERS.map((m) => m.email).sort());
-    const added = welcome.filter((m) => m.subject.startsWith('Você foi adicionado à equipe'));
+    const added = welcome.filter((m) => m.subject.startsWith('Convite para a equipe'));
     expect(added.flatMap((m) => m.to).sort()).toEqual(MEMBERS.map((m) => m.email).sort());
     smtp.clear();
 
     const cookies = new Map<string, string>();
     for (const m of MEMBERS) cookies.set(m.email, await login(m.email));
+    // o vínculo só vale depois que cada pessoa aceita o convite da equipe
+    for (const m of MEMBERS) {
+      await json(
+        await call('/api/me/invitations/00000000-0000-0000-0000-000000000001/accept', {
+          method: 'POST',
+          cookie: cookies.get(m.email)!,
+        }),
+        200,
+      );
+    }
     const ana = MEMBERS[0].email;
     const bruno = MEMBERS[1].email;
 

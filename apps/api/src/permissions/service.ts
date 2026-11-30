@@ -77,12 +77,12 @@ export const rolesGrant = (sql: Sql, key: CorePermissionKey, roleIds: Fragment) 
         select 1 from role_permissions grp
         where grp.role_id = gr.id and grp.permission_key = gp.key)))`;
 
-/** Permissões somadas de todos os papéis do usuário (global e de cada equipe). */
+/** Permissões somadas de todos os papéis do usuário (global e de cada equipe aceita). */
 export async function permissionsOfUser(db: Sql, userId: string): Promise<string[]> {
   const rows = await db<{ roleId: string }[]>`
     select role_id as "roleId" from users where id = ${userId} and role_id is not null
     union
-    select role_id from team_members where user_id = ${userId}`;
+    select role_id from team_members where user_id = ${userId} and status = 'accepted'`;
   return permissionsOfRoles(
     db,
     rows.map((r) => r.roleId),

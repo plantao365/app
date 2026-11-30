@@ -108,6 +108,14 @@ async function loadLastAssignments(sql: Sql, from: LocalDate, teamId: string) {
     order by s.date`;
 }
 
+/** Datas do período anteriores à data de ingresso: o membro ainda não fazia parte da equipe. */
+function datesBefore(joinedAt: string | null, from: LocalDate, to: LocalDate): LocalDate[] {
+  const dates: LocalDate[] = [];
+  if (!joinedAt) return dates;
+  for (let d = from; d <= to && d < joinedAt; d = addDays(d, 1)) dates.push(d);
+  return dates;
+}
+
 /** Gera o rascunho dentro da transação `tx`; lança ScheduleOverlapError se houver sobreposição. */
 /**
  * Ponto de extensão: devolve ajustes de regra (plugins) para a geração, carregados na transação
@@ -139,10 +147,14 @@ export async function generateDraft(
     limit 1`;
   if (overlap) throw new ScheduleOverlapError(overlap.id);
 
-  const users = await tx<{ id: string; name: string; active: boolean; participates: boolean }[]>`
-    select u.id, u.name, u.active, m.participates_in_rotation as participates
+  // Só quem aceitou o convite entra no rodízio, e só a partir da data de ingresso.
+  const users = await tx<
+    { id: string; name: string; active: boolean; participates: boolean; joinedAt: string | null }[]
+  >`
+    select u.id, u.name, u.active, m.participates_in_rotation as participates,
+      m.joined_at::text as "joinedAt"
     from users u join team_members m on m.user_id = u.id and m.team_id = ${teamId}
-    where u.active and m.participates_in_rotation order by u.id`;
+    where u.active and m.participates_in_rotation and m.status = 'accepted' order by u.id`;
   if (users.length === 0) throw new NoEligibleMembersError();
 
   const holidays = await listHolidayDates(tx, from, to);
@@ -168,7 +180,10 @@ export async function generateDraft(
       name: u.name,
       active: u.active,
       participatesInRotation: u.participates,
-      unavailableDates: unavailable.byUser.get(u.id) ?? [],
+      unavailableDates: [
+        ...(unavailable.byUser.get(u.id) ?? []),
+        ...datesBefore(u.joinedAt, from, to),
+      ],
       preferences: {
         avoidWeekdays: prefs?.avoidWeekdays ?? [],
         maxConsecutiveShifts: prefs?.maxConsecutiveShifts ?? null,

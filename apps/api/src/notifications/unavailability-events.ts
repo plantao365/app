@@ -33,8 +33,10 @@ export async function notifyUnavailabilityConflict(
     where u.active and not u.is_master
       and exists (
         select 1 from team_members m
-        where m.user_id = u.id
-          and m.team_id in (select team_id from team_members where user_id = ${event.userId})
+        where m.user_id = u.id and m.status = 'accepted'
+          and m.team_id in (
+            select team_id from team_members
+            where user_id = ${event.userId} and status = 'accepted')
           and ${rolesGrant(sql, 'schedule:edit', sql`m.role_id, u.role_id`)})
     order by u.id`;
   const appUrl = opts.appBaseUrl ? new URL('/schedule', opts.appBaseUrl).href : undefined;

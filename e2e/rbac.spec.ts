@@ -100,8 +100,19 @@ test.describe('papéis e permissões', () => {
       .getByRole('row', { name: /Carla/ });
     await expect(row).toContainText(ROLE_NAME);
 
+    await expect(row).toContainText('Pendente');
+
+    // O vínculo nasce como convite: sem aceitar, Carla segue sem as permissões do papel.
     member = await contextOf(browser, carla.token);
     const mine = await member.newPage();
+    await openApp(mine);
+    await expect(mine).toHaveURL(/\/invitations$/);
+    await expect(mine.getByText(ROLE_NAME)).toBeVisible();
+    await expect(menuLink(mine, 'Feriados')).toBeVisible();
+    await expect(menuLink(mine, 'Plantão')).toHaveCount(0);
+    expect((await member.request.get(CONTACTS_API)).status()).toBe(403);
+    await mine.getByRole('button', { name: 'Sim, aceitar' }).click();
+    await expect(mine).not.toHaveURL(/\/invitations$/);
     await openApp(mine);
     await expect(menuLink(mine, 'Calendário')).toBeVisible();
     await expect(menuLink(mine, 'Feriados')).toBeVisible();
