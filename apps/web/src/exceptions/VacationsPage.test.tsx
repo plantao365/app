@@ -9,10 +9,18 @@ import { toast } from '../toast/toast-store';
 import { VacationForm } from './VacationForm';
 import { VacationsPage } from './VacationsPage';
 
-const auth = vi.hoisted(() => ({ role: 'manager' as 'member' | 'manager' }));
+const auth = vi.hoisted(() => ({
+  role: 'manager' as 'member' | 'manager',
+  team: null as { id: string } | null,
+}));
 
 vi.mock('../auth/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'g1', name: 'Gil', role: auth.role }, status: 'authenticated' }),
+}));
+
+vi.mock('../team/TeamContext', async (original) => ({
+  ...(await original<typeof import('../team/TeamContext')>()),
+  useActiveTeam: () => auth.team,
 }));
 
 const json = (body: unknown, status = 200) =>
@@ -89,6 +97,7 @@ const fillDates = (start = '2040-12-24', end = '2041-01-02') => {
 
 beforeEach(() => {
   auth.role = 'manager';
+  auth.team = null;
 });
 
 afterEach(() => {
@@ -270,6 +279,34 @@ describe('férias: formulário', () => {
     await vi.waitFor(() => expect(writes(fetchMock)).toHaveLength(1));
     expect(posted(fetchMock)).toMatchObject({ kind: 'vacation', userId: 'u1' });
     expect(await screen.findByRole('link', { name: 'Novas férias' })).toBeTruthy();
+  });
+
+  it('oferece só membros da equipe ativa e o próprio gestor', async () => {
+    auth.team = { id: 't1' };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) =>
+        Promise.resolve(
+          json(
+            url === '/api/users'
+              ? [
+                  { id: 'g1', name: 'Gil', active: true, teamIds: [] },
+                  { id: 'u1', name: 'Ana', active: true, teamIds: ['t1'] },
+                  { id: 'u2', name: 'Bia', active: true, teamIds: ['t2'] },
+                ]
+              : { items: [] },
+          ),
+        ),
+      ),
+    );
+    renderApp('/vacations/new');
+    const select = await screen.findByLabelText('Membro');
+    await within(select).findByRole('option', { name: 'Ana' });
+    expect(
+      within(select)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['Gil', 'Ana']);
   });
 
   it('valida datas no cliente sem chamar a API', async () => {

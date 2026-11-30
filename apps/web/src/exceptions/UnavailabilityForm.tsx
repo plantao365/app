@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
-import { useRole } from '../team/TeamContext';
+import { useActiveTeam, useRole } from '../team/TeamContext';
 import { ConfirmDialog, type Crumb, FormActions, FormPage, FormSection } from '@plantao365/web-sdk';
 import { PROFILE_EXCEPTIONS_PATH, SCOPES, VACATIONS_PATH } from './paths';
 import type { UnavailabilityMode } from './paths';
@@ -206,7 +206,11 @@ function UnavailabilityFormBody({
     patch({ startDate: next.startDate, endDate: next.endDate, days: next.days });
   };
 
-  const activeMembers = members.filter((m) => m.active);
+  const teamId = useActiveTeam()?.id;
+  // A API só aceita cadastro para membros da equipe ativa (ou para si).
+  const activeMembers = members.filter(
+    (m) => m.active && (!teamId || m.id === selfId || m.teamIds?.includes(teamId)),
+  );
   const picking = vacations && isNew && values.collective && !values.allTeam;
   const kindOptions =
     item?.kind === 'vacation' ? [LEGACY_VACATION_OPTION, ...KIND_OPTIONS] : KIND_OPTIONS;
