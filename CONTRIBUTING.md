@@ -2,7 +2,7 @@
 
 ## Fluxo
 
-1. Todo o trabalho entra na branch `main`.
+1. Todo o trabalho entra na branch `main`; sub-tarefas de uma milestone entram na branch dela (ver [release candidate](#release-candidate-em-branch-de-milestone)).
 2. Antes de abrir PR ou fazer push, rode:
    ```bash
    npm run format:check && npm run lint && npm run typecheck && npm test && npm run build
@@ -62,6 +62,12 @@ Exemplos:
 | demais (📝 ♻️ ✅ 🔧 …)                    | sem release |
 
 A cada push em `main`, o workflow [Release](.github/workflows/release.yml) valida (formatação, lint, tipos, testes, build) e roda o semantic-release, que cria a tag, atualiza `CHANGELOG.md` e publica o GitHub Release. O commit de release (`🔖 chore(release): …`) leva `[skip ci]`; não o edite à mão.
+
+### Release candidate em branch de milestone
+
+Um push em `feat/microkernel-plugins` roda a mesma validação e publica um pré-release `X.Y.Z-rc.N`: tag, GitHub Release marcado como pré-release, pacotes npm na dist-tag `rc` e imagens Docker com a versão e a tag móvel `rc` (`latest` só muda pela `main`). A RC não gera commit de release nem altera o `CHANGELOG.md`; a versão final sai no merge para a `main`.
+
+Para uma nova milestone, troque a branch em `release.yml` (`on.push.branches`) e em [release.config.js](release.config.js) (`RC_BRANCH`).
 
 ## Ambiente local
 
