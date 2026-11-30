@@ -20,6 +20,8 @@ export interface UserListItemDto {
   active: boolean;
   createdAt: string;
   linked: boolean;
+  /** Papel global (`users.role_id`); o acesso por equipe vem dos vínculos. */
+  roleId: string | null;
   /** Equipes às quais o usuário está vinculado. */
   teamIds: string[];
 }
@@ -34,12 +36,19 @@ export interface CreateUserInput {
   name: string;
   email: string;
   /** Equipes já vinculadas no cadastro (o gestor precisa gerenciá-las). */
-  teams?: { teamId: string; role?: MemberRole; participatesInRotation?: boolean }[];
+  teams?: {
+    teamId: string;
+    role?: MemberRole;
+    roleId?: string;
+    participatesInRotation?: boolean;
+  }[];
 }
 
 export interface UpdateUserInput {
   name?: string;
   active?: boolean;
+  /** Papel global; `null` remove. */
+  roleId?: string | null;
 }
 
 export interface FutureShiftDto {

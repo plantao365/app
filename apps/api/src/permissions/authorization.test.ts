@@ -159,10 +159,13 @@ describe.skipIf(!TEST_DATABASE_URL)('autorização por permissão', () => {
   it('quem administra a equipe é quem tem team-member:edit, em qualquer papel', async () => {
     const lead = await loginAs(t.sql, { email: 'lider@x.com', name: 'Lia' });
     const other = await loginAs(t.sql, { email: 'outro@x.com', name: 'Otto' });
-    await setLinkRole(
-      lead.id,
-      await createRole('Líder', 'team:view', 'team-member:edit', 'team-member:delete'),
+    const leaderRole = await createRole(
+      'Líder',
+      'team:view',
+      'team-member:edit',
+      'team-member:delete',
     );
+    await setLinkRole(lead.id, leaderRole);
     const teams = (await (await call(lead, 'GET', '/api/teams')).json()) as {
       managers: string[];
       role: string;
@@ -174,7 +177,7 @@ describe.skipIf(!TEST_DATABASE_URL)('autorização por permissão', () => {
     expect(removed.status).toBe(409);
     expect(await removed.json()).toMatchObject({ error: 'last_manager' });
     // Com outra pessoa administrando, pode sair.
-    expect((await call(lead, 'PUT', link(other.id), { role: 'manager' })).status).toBe(200);
+    expect((await call(lead, 'PUT', link(other.id), { roleId: leaderRole })).status).toBe(200);
     expect((await call(lead, 'DELETE', link(lead.id))).status).toBe(204);
   });
 

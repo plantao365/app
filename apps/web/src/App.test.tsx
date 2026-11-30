@@ -17,6 +17,9 @@ function mockApi(me: AuthUser | null, masterLogin = false) {
   const fetchMock = vi.fn((url: string) => {
     if (url === '/auth/me') return Promise.resolve(me ? json(me) : json({}, 401));
     if (url === '/auth/config') return Promise.resolve(json({ masterLogin, sso: true }));
+    if (url.startsWith('/api/audit')) {
+      return Promise.resolve(json({ items: [], total: 0, limit: 25, offset: 0 }));
+    }
     return Promise.resolve(json({ ok: true }));
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -348,6 +351,7 @@ describe('papéis cadastrados', () => {
     mockApi(auditor);
     renderAt('/audit');
     expect(await screen.findByRole('heading', { name: 'Auditoria' })).toBeTruthy();
+    expect(await screen.findByText('Nenhum registro encontrado.')).toBeTruthy();
   });
 
   it('o formulário exige a permissão de criar, não só a de ver a listagem', async () => {

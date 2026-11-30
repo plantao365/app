@@ -3,6 +3,7 @@ import type { ZodType } from 'zod';
 import { requireAuth, requirePermission, type AuthEnv } from '../auth/index.js';
 import type { Sql } from '../db.js';
 import { compatRole } from '../permissions/index.js';
+import { RolesError } from '../roles/index.js';
 import { TeamsError } from '../teams/index.js';
 import { requireTeam } from '../teams/middleware.js';
 import type { FutureShiftsFinder } from './types.js';
@@ -65,6 +66,9 @@ export function createUsersRouter({ db, futureShiftsFinder, now }: UsersRouterDe
     }
     if (err instanceof TeamsError) {
       return c.json({ error: err.code, message: err.message }, err.status);
+    }
+    if (err instanceof RolesError) {
+      return c.json({ error: err.code, message: err.message, ...(err.details ?? {}) }, err.status);
     }
     throw err;
   });
@@ -165,7 +169,7 @@ export function createUsersRouter({ db, futureShiftsFinder, now }: UsersRouterDe
     const input = parseWith(c, updateUserSchema, body.raw);
     if ('response' in input) return input.response;
     return c.json(
-      await updateUser(db, c.get('user')!.id, id, input.data, {
+      await updateUser(db, c.get('user')!, id, input.data, {
         finder: futureShiftsFinder,
         now,
       }),

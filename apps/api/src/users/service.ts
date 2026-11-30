@@ -11,6 +11,7 @@ import {
   rolesGrant,
   TEAM_ADMIN_PERMISSION,
 } from '../permissions/index.js';
+import { assertCanAssignRole, assertCanChangeRoleFrom } from '../roles/index.js';
 import { setTeamMemberTx } from '../teams/index.js';
 import type {
   CreateUserInput,
@@ -85,9 +86,13 @@ export const createUserSchema = z
           .object({
             teamId: z.string().regex(UUID_FORMAT, 'Equipe inválida'),
             role: z.enum(['manager', 'member']).optional(),
+            roleId: z.string().regex(UUID_FORMAT, 'Papel inválido').optional(),
             participatesInRotation: z.boolean().optional(),
           })
-          .strict(),
+          .strict()
+          .refine((t) => t.role === undefined || t.roleId === undefined, {
+            message: 'Informe role ou roleId, não os dois',
+          }),
       )
       .max(100)
       .refine((t) => new Set(t.map((x) => x.teamId)).size === t.length, 'Equipe repetida')
@@ -99,6 +104,7 @@ export const updateUserSchema = z
   .object({
     name: nameSchema.optional(),
     active: z.boolean().optional(),
+    roleId: z.string().regex(UUID_FORMAT, 'Papel inválido').nullable().optional(),
   })
   .strict()
   .refine((v) => Object.values(v).some((x) => x !== undefined), {
@@ -116,6 +122,7 @@ interface UserRow {
   participates_in_rotation: boolean;
   reminders_enabled: boolean;
   is_master: boolean;
+  role_id: string | null;
   created_at: Date;
 }
 
@@ -138,6 +145,7 @@ const toListItem = (r: UserRow, teamIds: string[]): UserListItemDto => ({
   active: r.active,
   createdAt: r.created_at.toISOString(),
   linked: r.oid !== null,
+  roleId: r.role_id,
   teamIds,
 });
 
@@ -232,7 +240,7 @@ export async function createUser(
         actor,
         t.teamId,
         row!.id,
-        { role: t.role, participatesInRotation: t.participatesInRotation },
+        { role: t.role, roleId: t.roleId, participatesInRotation: t.participatesInRotation },
         { notify: false },
       );
     }
@@ -289,7 +297,11 @@ export async function listFutureShifts(
  * Bloqueia deixar o sistema sem nenhum Admin ativo (papel global; o master conta enquanto estiver
  * configurado). A trava serializa desativações simultâneas de dois Admins.
  */
-export async function assertNotLastAdmin(tx: Sql, userId: string): Promise<void> {
+export async function assertNotLastAdmin(
+  tx: Sql,
+  userId: string,
+  message = 'Não é possível desativar o último Admin ativo',
+): Promise<void> {
   const admins = () => tx`users u join roles r on r.id = u.role_id and r.system_key = 'admin'`;
   const [target] = await tx`select 1 from ${admins()} where u.id = ${userId}`;
   if (!target) return;
@@ -297,7 +309,7 @@ export async function assertNotLastAdmin(tx: Sql, userId: string): Promise<void>
   const [other] = await tx`
     select 1 from ${admins()} where u.active and u.id <> ${userId} limit 1`;
   if (!other) {
-    throw new UsersError(409, 'last_admin', 'Não é possível desativar o último Admin ativo');
+    throw new UsersError(409, 'last_admin', message);
   }
 }
 
@@ -346,11 +358,12 @@ export async function assertCanDeactivate(
 
 export async function updateUser(
   db: Sql,
-  actorId: string,
+  actor: AuthUser,
   userId: string,
   input: UpdateUserInput,
   opts: { finder?: FutureShiftsFinder; now?: () => Date } = {},
 ): Promise<UserListItemDto> {
+  const actorId = actor.id;
   return db.begin(async (tx) => {
     const sql = tx as unknown as Sql;
     const [before] = await tx<UserRow[]>`select * from users where id = ${userId} for update`;
@@ -365,10 +378,19 @@ export async function updateUser(
       await assertCanDeactivate(tx, userId, opts.finder, (opts.now ?? (() => new Date()))());
     }
 
+    const roleId = input.roleId === undefined ? before.role_id : input.roleId;
+    const roleChanged = roleId !== before.role_id;
+    if (roleChanged) {
+      await assertCanChangeRoleFrom(sql, actor, before.role_id);
+      if (roleId !== null) await assertCanAssignRole(sql, actor, roleId);
+      await assertNotLastAdmin(sql, userId, 'Não é possível remover o papel do último Admin ativo');
+    }
+
     const [after] = await tx<UserRow[]>`
       update users u set
         name = ${input.name ?? before.name},
         active = ${active},
+        role_id = ${roleId}::uuid,
         updated_at = now()
       where u.id = ${userId} returning u.*`;
     if (deactivating) await tx`delete from sessions where user_id = ${userId}`;
@@ -378,14 +400,27 @@ export async function updateUser(
         actorId,
       });
     }
-    await recordAudit(tx, {
-      actorId,
-      action: 'update',
-      entityType: 'user',
-      entityId: userId,
-      before: snapshot(await toProfile(tx, before)),
-      after: snapshot(await toProfile(tx, after!)),
-    });
+    if (roleChanged) {
+      await recordAudit(tx, {
+        actorId,
+        action: 'assign_role',
+        entityType: 'user',
+        entityId: userId,
+        before: { roleId: before.role_id },
+        after: { roleId },
+      });
+    }
+    // Só a troca de papel já tem registro próprio.
+    if (input.name !== undefined || input.active !== undefined) {
+      await recordAudit(tx, {
+        actorId,
+        action: 'update',
+        entityType: 'user',
+        entityId: userId,
+        before: snapshot(await toProfile(tx, before)),
+        after: snapshot(await toProfile(tx, after!)),
+      });
+    }
     return toListItem(after!, await teamIdsOf(tx, after!.id));
   });
 }

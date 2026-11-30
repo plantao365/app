@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { requirePermission } from '../auth/authz.js';
 import type { AuthEnv } from '../auth/types.js';
 import type { Sql } from '../db.js';
+import { RolesError } from '../roles/index.js';
 import {
   TeamsError,
   createTeam,
@@ -33,14 +34,18 @@ const createTeamSchema = z
     avatar: optionalText(16),
   })
   .strict();
+// z.uuid() recusa o id da equipe principal (versão 0); basta o formato.
+const uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
 const memberInputSchema = z
   .object({
     role: z.enum(['manager', 'member']).optional(),
+    roleId: uuid.optional(),
     participatesInRotation: z.boolean().optional(),
   })
-  .strict();
-// z.uuid() recusa o id da equipe principal (versão 0); basta o formato.
-const uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
+  .strict()
+  .refine((v) => v.role === undefined || v.roleId === undefined, {
+    message: 'Informe role ou roleId, não os dois',
+  });
 const memberParams = z.object({ id: uuid, userId: uuid });
 
 export function createTeamsRouter({ db }: { db: Sql }): Hono<AuthEnv> {
@@ -49,6 +54,9 @@ export function createTeamsRouter({ db }: { db: Sql }): Hono<AuthEnv> {
   router.onError((err, c) => {
     if (err instanceof TeamsError) {
       return c.json({ error: err.code, message: err.message }, err.status);
+    }
+    if (err instanceof RolesError) {
+      return c.json({ error: err.code, message: err.message, ...(err.details ?? {}) }, err.status);
     }
     throw err;
   });

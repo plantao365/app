@@ -16,6 +16,7 @@ import {
   type MemberRole,
   type Role,
 } from '../permissions/index.js';
+import { assertCanAssignRole, assertCanChangeRoleFrom } from '../roles/index.js';
 import { getPreferences } from '../preferences/service.js';
 import type { PreferencesDto } from '../preferences/types.js';
 
@@ -162,6 +163,13 @@ async function syncGlobalRole(tx: Sql, userId: string): Promise<void> {
         or role_id in (${GUEST_ROLE_ID}, ${MANAGER_ROLE_ID}, ${MEMBER_ROLE_ID}))`;
 }
 
+/** Nome antigo do papel (`roleId`): 'manager' se ele concede a administração da equipe. */
+async function roleNameOf(tx: Sql, roleId: string): Promise<MemberRole> {
+  const [row] = await tx<{ admin: boolean }[]>`
+    select ${rolesGrant(tx, TEAM_ADMIN_PERMISSION, tx`${roleId}::uuid`)} as admin`;
+  return row?.admin ? 'manager' : 'member';
+}
+
 /** O usuário administraria a equipe com este papel no vínculo (somado ao papel global)? */
 async function administersWith(tx: Sql, userId: string, roleId: string): Promise<boolean> {
   const [row] = await tx<{ administers: boolean }[]>`
@@ -223,16 +231,23 @@ async function assertCanManage(
   actor: AuthUser,
   teamId: string,
   permission: CorePermissionKey,
-): Promise<{ name: string; dashboardUrl: string | null; avatar: string | null }> {
+): Promise<{
+  name: string;
+  dashboardUrl: string | null;
+  avatar: string | null;
+  /** Permissões do ator nesta equipe (papel do vínculo somado ao global). */
+  permissions: readonly string[];
+}> {
   const [team] = await tx<
     { name: string; dashboardUrl: string | null; avatar: string | null }[]
   >`select name, dashboard_url as "dashboardUrl", avatar from teams where id = ${teamId} for update`;
   if (!team) throw new TeamsError(404, 'team_not_found', 'Equipe não encontrada');
   const { teams } = await resolveTeamAccess(tx, actor);
-  if (!teams.find((t) => t.id === teamId)?.permissions.includes(permission)) {
+  const permissions = teams.find((t) => t.id === teamId)?.permissions;
+  if (!permissions?.includes(permission)) {
     throw new TeamsError(404, 'team_not_found', 'Equipe não encontrada');
   }
-  return team;
+  return { ...team, permissions };
 }
 
 export async function updateTeam(
@@ -303,7 +318,9 @@ export interface TeamMemberDto {
   name: string;
   email: string;
   active: boolean;
+  /** Nome antigo, derivado das permissões do papel. */
   role: MemberRole;
+  roleId: string;
   participatesInRotation: boolean;
 }
 
@@ -316,7 +333,7 @@ export async function listTeamMembers(
     const tx = txRaw as unknown as Sql;
     await assertCanManage(tx, actor, teamId, 'team-member:view');
     return tx<TeamMemberDto[]>`
-      select u.id, u.name, u.email, u.active, ${memberRole(tx)} as role,
+      select u.id, u.name, u.email, u.active, ${memberRole(tx)} as role, m.role_id as "roleId",
         m.participates_in_rotation as "participatesInRotation"
       from users u
       join team_members m on m.user_id = u.id and m.team_id = ${teamId}
@@ -351,7 +368,7 @@ export async function getTeamMemberProfile(
     await assertCanManage(tx, actor, teamId, 'team-member:view');
     const [member] = await tx<Omit<TeamMemberProfileDto, 'preferences' | 'unavailabilities'>[]>`
       select u.id, u.name, u.email, u.phone, u.badge_number as "badgeNumber", u.active,
-        ${memberRole(tx)} as role,
+        ${memberRole(tx)} as role, m.role_id as "roleId",
         m.participates_in_rotation as "participatesInRotation"
       from users u
       join team_members m on m.user_id = u.id and m.team_id = ${teamId}
@@ -368,6 +385,8 @@ export async function getTeamMemberProfile(
 
 export interface TeamMemberInput {
   role?: MemberRole | undefined;
+  /** Papel do vínculo (cadastro de papéis); não combina com `role`. */
+  roleId?: string | undefined;
   participatesInRotation?: boolean | undefined;
 }
 
@@ -397,7 +416,12 @@ export async function setTeamMemberTx(
   opts: { notify?: boolean } = {},
 ): Promise<TeamMemberDto> {
   const notify = opts.notify ?? true;
-  await assertCanManage(tx, actor, teamId, 'team-member:edit');
+  const { permissions: actorPermissions } = await assertCanManage(
+    tx,
+    actor,
+    teamId,
+    'team-member:edit',
+  );
   const [user] = await tx<{ name: string; email: string; active: boolean }[]>`
       select name, email, active from users where id = ${userId} and not is_master for update`;
   if (!user) throw new TeamsError(404, 'user_not_found', 'Usuário não encontrado');
@@ -407,9 +431,18 @@ export async function setTeamMemberTx(
       select ${memberRole(tx)} as role, m.role_id as "roleId",
         m.participates_in_rotation as "participatesInRotation"
       from team_members m where m.team_id = ${teamId} and m.user_id = ${userId} for update`;
-  const role = input.role ?? before?.role ?? 'member';
   // Sem mudança de papel, o vínculo existente mantém o dele.
-  const roleId = !before || role !== before.role ? memberRoleId(role) : before.roleId;
+  const legacyRole = input.role ?? before?.role ?? 'member';
+  const roleId =
+    input.roleId ??
+    (!before || legacyRole !== before.role ? memberRoleId(legacyRole) : before.roleId);
+  if (!before || roleId !== before.roleId) {
+    // A permissão vale na equipe do vínculo, não na ativa da requisição.
+    const holder = { ...actor, permissions: actorPermissions };
+    if (before) await assertCanChangeRoleFrom(tx, holder, before.roleId);
+    await assertCanAssignRole(tx, holder, roleId);
+  }
+  const role: MemberRole = input.roleId ? await roleNameOf(tx, roleId) : legacyRole;
   const participates = input.participatesInRotation ?? before?.participatesInRotation ?? true;
   if (
     before &&
@@ -428,7 +461,13 @@ export async function setTeamMemberTx(
       action: 'team.add_member',
       entityType: 'team',
       entityId: teamId,
-      after: { userId, email: user.email, role, participatesInRotation: participates },
+      after: {
+        userId,
+        email: user.email,
+        role,
+        roleId,
+        participatesInRotation: participates,
+      },
     });
     if (notify) {
       await publishEvent(tx, 'team.member_added', {
@@ -439,7 +478,11 @@ export async function setTeamMemberTx(
         actorId: actor.id,
       });
     }
-  } else if (before.role !== role || before.participatesInRotation !== participates) {
+  } else if (
+    before.roleId !== roleId ||
+    before.role !== role ||
+    before.participatesInRotation !== participates
+  ) {
     await tx`
         update team_members set role_id = ${roleId}, participates_in_rotation = ${participates}
         where team_id = ${teamId} and user_id = ${userId}`;
@@ -451,9 +494,10 @@ export async function setTeamMemberTx(
       before: {
         userId,
         role: before.role,
+        roleId: before.roleId,
         participatesInRotation: before.participatesInRotation,
       },
-      after: { userId, role, participatesInRotation: participates },
+      after: { userId, role, roleId, participatesInRotation: participates },
     });
     if (notify) {
       await publishEvent(tx, 'team.member_updated', {
@@ -472,6 +516,7 @@ export async function setTeamMemberTx(
     email: user.email,
     active: user.active,
     role,
+    roleId,
     participatesInRotation: participates,
   };
 }
