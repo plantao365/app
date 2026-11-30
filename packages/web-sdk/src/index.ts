@@ -51,7 +51,12 @@ export interface PluginNavItem {
 }
 
 /** Pontos nomeados das telas nativas onde um plugin pode inserir conteúdo. */
-export const SLOT_NAMES = ['schedule.toolbar', 'my-schedule.aside', 'profile.sections'] as const;
+export const SLOT_NAMES = [
+  'home',
+  'schedule.toolbar',
+  'my-schedule.aside',
+  'profile.sections',
+] as const;
 export type SlotName = (typeof SLOT_NAMES)[number];
 
 export interface PluginWebModule {

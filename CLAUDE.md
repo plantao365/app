@@ -18,7 +18,7 @@ Convenções do Plantão365 para agentes e pessoas. Visão geral e setup no [REA
 ## Rotas e endpoints
 
 - Sempre em inglês, kebab-case, substantivos no plural para coleções.
-- **Front** (`apps/web/src/App.tsx`, menu em `apps/web/src/layout/nav.ts`): `/my-schedule`, `/schedule`, `/swaps`, `/balance`, `/profile`, e de gestor `/members`, `/vacations`, `/schedule-admin`, `/holidays`, `/audit`, `/plugins`. Telas dos plugins em `/ext/<id>/...`.
+- **Front** (`apps/web/src/App.tsx`, menu em `apps/web/src/layout/nav.ts`): `/home` (tela inicial; `/` redireciona para ela), `/my-schedule`, `/schedule`, `/swaps`, `/balance`, `/profile`, e de gestor `/members`, `/vacations`, `/schedule-admin`, `/holidays`, `/audit`, `/plugins`. Telas dos plugins em `/ext/<id>/...`.
   - Ao renomear uma rota, adicione a antiga em `LEGACY_PATHS` (App.tsx) para não quebrar links de e-mails já enviados e favoritos.
   - Links do front gerados pela API (e-mails em `apps/api/src/notifications`) usam os mesmos paths; mude os dois juntos.
 - **API**: tudo sob `/api` (`app.route('/api', ...)` em `apps/api/src/app.ts`), exceto `/auth/*` e `/health`. Ex.: `/api/schedules/:id/publish`, `/api/me/preferences`, `/api/users/:id/balance`. Recursos do usuário logado ficam em `/api/me/...`.

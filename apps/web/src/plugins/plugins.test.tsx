@@ -19,7 +19,10 @@ const demo = definePluginWeb({
     { path: 'admin', role: 'manager', component: () => <p>Configuração dos contatos</p> },
   ],
   nav: [{ label: 'Contatos', group: 'schedule', icon: ['M3 12h18'] }],
-  slots: { 'profile.sections': () => <p>Seção do plugin</p> },
+  slots: {
+    home: () => <p>Aviso do plugin na home</p>,
+    'profile.sections': () => <p>Seção do plugin</p>,
+  },
 });
 
 const loaded = (over: Partial<LoadedPlugin> = {}): LoadedPlugin => ({
@@ -99,6 +102,15 @@ describe('kernel de plugins no front', () => {
     const link = screen.getByRole('link', { name: /Contatos/ });
     expect(link.getAttribute('href')).toBe('/ext/demo');
     expect(link.querySelector('svg path')?.getAttribute('d')).toBe('M3 12h18');
+  });
+
+  it('mostra na home o conteúdo do plugin, junto da marca do app', async () => {
+    plugins = [loaded()];
+    stubApi('member');
+    renderApp('/home');
+    const content = await screen.findByText('Aviso do plugin na home');
+    expect(content.closest('[data-slot="home"]')?.classList.contains('plg-demo')).toBe(true);
+    expect(document.querySelector('.home-mark svg')).not.toBeNull();
   });
 
   it('respeita o papel da rota do plugin', async () => {

@@ -16,7 +16,7 @@ import { scaffold } from './templates.js';
  */
 
 export const MANIFEST_FILE = 'plantao365.plugin.json';
-const KERNEL_API = '^1.1.0';
+const KERNEL_API = '^1.2.0';
 
 interface Manifest {
   id: string;

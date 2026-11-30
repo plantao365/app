@@ -25,7 +25,7 @@ describe('CLI plantao-plugin', () => {
     const dir = path.join(tmp, 'contacts');
     await create('contacts', dir);
     const manifest = JSON.parse(await readFile(path.join(dir, MANIFEST_FILE), 'utf8'));
-    expect(manifest).toMatchObject({ id: 'contacts', version: '0.1.0', kernelApi: '^1.1.0' });
+    expect(manifest).toMatchObject({ id: 'contacts', version: '0.1.0', kernelApi: '^1.2.0' });
     const vite = await readFile(path.join(dir, 'web/vite.config.ts'), 'utf8');
     expect(vite).toContain("name: 'plugin_contacts'");
     // root relativo faz o plugin carregar um React próprio e quebrar no host
