@@ -5,6 +5,7 @@ import { recordAudit, type AuditJson } from '../audit/index.js';
 import { publishEvent } from '../events/publisher.js';
 import type { AuthUser, Role } from '../auth/index.js';
 import type { Sql } from '../db.js';
+import { legacyUserRole, MANAGER_ROLE_ID } from '../permissions/index.js';
 import { setTeamMemberTx } from '../teams/index.js';
 import type {
   CreateUserInput,
@@ -126,7 +127,7 @@ const toProfile = (r: UserRow): ProfileDto => ({
   remindersEnabled: r.reminders_enabled,
 });
 
-const toListItem = (r: UserRow, teamIds: string[]): UserListItemDto => ({
+const toListItem = (r: Omit<UserRow, 'role'>, teamIds: string[]): UserListItemDto => ({
   id: r.id,
   name: r.name,
   email: r.email,
@@ -145,7 +146,8 @@ async function teamIdsOf(db: Sql | Tx, userId: string): Promise<string[]> {
 const snapshot = (p: ProfileDto): AuditJson => ({ ...p });
 
 export async function getProfile(db: Sql, userId: string): Promise<ProfileDto> {
-  const [row] = await db<UserRow[]>`select * from users where id = ${userId}`;
+  const [row] = await db<UserRow[]>`
+    select u.*, ${legacyUserRole(db)} as role from users u where u.id = ${userId}`;
   if (!row) throw new UsersError(404, 'not_found', 'Usuário não encontrado');
   return toProfile(row);
 }
@@ -156,14 +158,17 @@ export async function updateProfile(
   input: UpdateProfileInput,
 ): Promise<ProfileDto> {
   return db.begin(async (tx) => {
-    const [before] = await tx<UserRow[]>`select * from users where id = ${userId} for update`;
+    const sql = tx as unknown as Sql;
+    const [before] = await tx<UserRow[]>`
+      select u.*, ${legacyUserRole(sql)} as role from users u where u.id = ${userId} for update`;
     if (!before) throw new UsersError(404, 'not_found', 'Usuário não encontrado');
     const phone = input.phone === undefined ? before.phone : input.phone;
     const badge = input.badgeNumber === undefined ? before.badge_number : input.badgeNumber || null;
     const reminders = input.remindersEnabled ?? before.reminders_enabled;
     const [after] = await tx<UserRow[]>`
-      update users set phone = ${phone}, badge_number = ${badge}, reminders_enabled = ${reminders}, updated_at = now()
-      where id = ${userId} returning *`;
+      update users u
+      set phone = ${phone}, badge_number = ${badge}, reminders_enabled = ${reminders}, updated_at = now()
+      where u.id = ${userId} returning u.*, ${legacyUserRole(sql)} as role`;
     await recordAudit(tx, {
       actorId: userId,
       action: 'update',
@@ -178,7 +183,7 @@ export async function updateProfile(
 
 /** Todos os usuários cadastrados (exceto master); o vínculo com equipes é feito na equipe. */
 export async function listUsers(db: Sql): Promise<UserListItemDto[]> {
-  const rows = await db<UserRow[]>`
+  const rows = await db<Omit<UserRow, 'role'>[]>`
     select * from users where not is_master order by lower(name), email`;
   const links = await db<{ user_id: string; team_id: string }[]>`
     select user_id, team_id from team_members
@@ -208,9 +213,9 @@ export async function createUser(
       throw new UsersError(409, 'email_in_use', 'Já existe um usuário com este e-mail');
     }
     const [row] = await tx<UserRow[]>`
-      insert into users (name, email, role, participates_in_rotation)
-      values (${input.name}, ${input.email}, 'guest', false)
-      returning *`;
+      insert into users as u (name, email, participates_in_rotation)
+      values (${input.name}, ${input.email}, false)
+      returning u.*, ${legacyUserRole(tx as unknown as Sql)} as role`;
     await recordAudit(tx, {
       actorId,
       action: 'create',
@@ -304,7 +309,9 @@ export async function updateUser(
   opts: { finder?: FutureShiftsFinder; now?: () => Date } = {},
 ): Promise<UserListItemDto> {
   return db.begin(async (tx) => {
-    const [before] = await tx<UserRow[]>`select * from users where id = ${userId} for update`;
+    const sql = tx as unknown as Sql;
+    const [before] = await tx<UserRow[]>`
+      select u.*, ${legacyUserRole(sql)} as role from users u where u.id = ${userId} for update`;
     if (!before || before.is_master) {
       throw new UsersError(404, 'not_found', 'Usuário não encontrado');
     }
@@ -314,14 +321,15 @@ export async function updateUser(
       // Serializa com outras mudanças de gestão das equipes em que o usuário é gestor.
       await tx`
         select id from teams
-        where id in (select team_id from team_members where user_id = ${userId} and role = 'manager')
+        where id in (
+          select team_id from team_members where user_id = ${userId} and role_id = ${MANAGER_ROLE_ID})
         order by id for update`;
       const [sole] = await tx`
         select 1 from team_members m
-        where m.user_id = ${userId} and m.role = 'manager'
+        where m.user_id = ${userId} and m.role_id = ${MANAGER_ROLE_ID}
           and not exists (
             select 1 from team_members o join users ou on ou.id = o.user_id
-            where o.team_id = m.team_id and o.role = 'manager' and ou.active
+            where o.team_id = m.team_id and o.role_id = ${MANAGER_ROLE_ID} and ou.active
               and o.user_id <> ${userId})
         limit 1`;
       if (sole) {
@@ -335,11 +343,11 @@ export async function updateUser(
     }
 
     const [after] = await tx<UserRow[]>`
-      update users set
+      update users u set
         name = ${input.name ?? before.name},
         active = ${active},
         updated_at = now()
-      where id = ${userId} returning *`;
+      where u.id = ${userId} returning u.*, ${legacyUserRole(sql)} as role`;
     if (deactivating) await tx`delete from sessions where user_id = ${userId}`;
     if (deactivating || (!before.active && active)) {
       await publishEvent(tx, deactivating ? 'user.deactivated' : 'user.activated', {

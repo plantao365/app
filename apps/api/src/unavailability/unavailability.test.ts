@@ -6,6 +6,7 @@ import { createUnavailabilityRouter, listUnavailableByDate } from './index.js';
 import { listUnavailabilities } from './service.js';
 import { createOnUnavailabilityConflict } from '../notifications/unavailability-events.js';
 import type { ConflictChecker, UnavailabilityConflictEvent } from './types.js';
+import { MEMBER_ROLE_ID } from '../permissions/index.js';
 
 describe.skipIf(!process.env['TEST_DATABASE_URL'])('unavailability (PostgreSQL)', () => {
   let t: TestDb;
@@ -450,7 +451,8 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('unavailability (PostgreSQL)'
   it('com equipe ativa, lista as próprias exceções mesmo sem ser membro dela', async () => {
     const [team] = await sql<{ id: string }[]>`
       insert into teams (name) values ('Equipe teste') returning id`;
-    await sql`insert into team_members (team_id, user_id, role) values (${team!.id}, ${ana.id}, 'member')`;
+    await sql`insert into team_members (team_id, user_id, role_id)
+      values (${team!.id}, ${ana.id}, ${MEMBER_ROLE_ID})`;
     const one = { kind: 'time_off', startDate: '2026-12-11', endDate: '2026-12-11' };
     await call('POST', '/unavailabilities', manager, one);
     await call('POST', '/unavailabilities', ana, one);

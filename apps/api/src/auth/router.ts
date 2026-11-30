@@ -113,8 +113,8 @@ export function createAuthRouter({ db, logger, options, provider }: AuthRouterDe
     const name = identity.name ?? email.split('@')[0] ?? email;
     return db.begin(async (tx) => {
       const [created] = await tx<UserRow[]>`
-        insert into users (email, name, role, active, participates_in_rotation, reminders_enabled)
-        values (${email}, ${name}, 'guest', true, false, false)
+        insert into users (email, name, active, participates_in_rotation, reminders_enabled)
+        values (${email}, ${name}, true, false, false)
         on conflict (email) do nothing
         returning id, name, oid, active`;
       if (!created) {

@@ -1,6 +1,7 @@
 import { enqueueEmail, renderScheduleImpactEmail } from '../email/index.js';
 import type { Sql } from '../db.js';
 import type { ScheduleImpactPayload } from '../schedule-impact/types.js';
+import { MANAGER_ROLE_ID } from '../permissions/index.js';
 
 /**
  * Regra core: avisa por e-mail (outbox) os gestores ativos de cada equipe cujo plantão publicado
@@ -27,7 +28,7 @@ export async function notifyScheduleImpact(
     const managers = await sql<{ id: string; email: string }[]>`
       select u.id, u.email from users u
       join team_members m on m.user_id = u.id
-      where m.team_id = ${team.teamId} and m.role = 'manager' and u.active and not u.is_master
+      where m.team_id = ${team.teamId} and m.role_id = ${MANAGER_ROLE_ID} and u.active and not u.is_master
       order by u.id`;
     if (managers.length === 0) continue;
     const rendered = renderScheduleImpactEmail({

@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import type { Sql } from '../db.js';
+import { legacyUserRole } from '../permissions/index.js';
 import type { AuthUser, Role, SessionCookieOptions } from './types.js';
 
 export const SESSION_COOKIE = 'p360_session';
@@ -43,7 +44,7 @@ interface SessionRow {
 export async function loadSessionUser(db: Sql, token: string): Promise<AuthUser | null> {
   const id = hashToken(token);
   const [row] = await db<SessionRow[]>`
-    select u.id, u.email, u.name, u.role, u.phone, u.participates_in_rotation,
+    select u.id, u.email, u.name, ${legacyUserRole(db)} as role, u.phone, u.participates_in_rotation,
            u.reminders_enabled, u.is_master, u.active, s.expires_at <= now() as expired
     from sessions s join users u on u.id = s.user_id
     where s.id = ${id}`;

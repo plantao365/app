@@ -1,5 +1,6 @@
 import type { Sql } from '../db.js';
 import { recordAudit } from '../audit/index.js';
+import { ADMIN_ROLE_ID, legacyUserRole, MANAGER_ROLE_ID } from '../permissions/index.js';
 
 interface ExistingRow {
   id: string;
@@ -18,11 +19,12 @@ export async function bootstrapManagers(db: Sql, emails: readonly string[]): Pro
   for (const email of new Set(emails.map((e) => e.trim().toLowerCase()).filter(Boolean))) {
     const didChange = await db.begin(async (tx) => {
       const [existing] = await tx<ExistingRow[]>`
-        select id, role, active from users where email = ${email} for update`;
+        select u.id, ${legacyUserRole(db)} as role, u.active
+        from users u where u.email = ${email} for update`;
       if (!existing) {
         const [row] = await tx<{ id: string }[]>`
-          insert into users (email, name, role, active, participates_in_rotation)
-          values (${email}, ${email.split('@')[0] ?? email}, 'manager', true, false)
+          insert into users (email, name, role_id, active, participates_in_rotation)
+          values (${email}, ${email.split('@')[0] ?? email}, ${MANAGER_ROLE_ID}, true, false)
           returning id`;
         await recordAudit(tx, {
           actorId: null,
@@ -35,9 +37,11 @@ export async function bootstrapManagers(db: Sql, emails: readonly string[]): Pro
         return true;
       }
       if (existing.role === 'manager' && existing.active) return false;
-      await tx`update users set role = 'manager', active = true, updated_at = now()
+      // Quem é Admin continua Admin.
+      await tx`update users set active = true, updated_at = now(),
+          role_id = case when role_id = ${ADMIN_ROLE_ID} then role_id else ${MANAGER_ROLE_ID}::uuid end
         where id = ${existing.id}`;
-      await tx`update team_members set role = 'manager' where user_id = ${existing.id}`;
+      await tx`update team_members set role_id = ${MANAGER_ROLE_ID} where user_id = ${existing.id}`;
       await recordAudit(tx, {
         actorId: null,
         action: 'update',
@@ -51,12 +55,17 @@ export async function bootstrapManagers(db: Sql, emails: readonly string[]): Pro
     });
     // Gestor sem equipe não acessa nada: entra na equipe mais antiga (a padrão da migração).
     await db`
-      insert into team_members (team_id, user_id, role, participates_in_rotation)
-      select (select id from teams order by created_at, id limit 1), u.id, 'manager', false
+      insert into team_members (team_id, user_id, role_id, participates_in_rotation)
+      select (select id from teams order by created_at, id limit 1), u.id, ${MANAGER_ROLE_ID}, false
       from users u
       where u.email = ${email}
         and not exists (select 1 from team_members m where m.user_id = u.id)
       on conflict do nothing`;
+    // Com equipe, o acesso vem do vínculo; o papel global de gestor valeria em todas elas.
+    await db`
+      update users u set role_id = null
+      where u.email = ${email} and u.role_id = ${MANAGER_ROLE_ID}
+        and exists (select 1 from team_members m where m.user_id = u.id)`;
     if (didChange) changed.push(email);
   }
   return changed;

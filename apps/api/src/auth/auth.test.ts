@@ -20,6 +20,7 @@ import {
 import { createAuthRouter, STATE_COOKIE } from './router.js';
 import { SESSION_COOKIE } from './sessions.js';
 import type { AuthEnv, AuthOptions } from './types.js';
+import { legacyUserRole, memberRoleId } from '../permissions/index.js';
 
 const options: AuthOptions = {
   appBaseUrl: 'http://localhost:5173',
@@ -59,9 +60,9 @@ describe.skipIf(!TEST_DATABASE_URL)('auth', () => {
     await t.sql`delete from users`;
   });
 
-  const addUser = (email: string, extra: { active?: boolean; oid?: string; role?: string } = {}) =>
-    t.sql`insert into users (email, name, role, active, oid)
-      values (${email}, 'Fulano', ${extra.role ?? 'member'}, ${extra.active ?? true}, ${extra.oid ?? null})`;
+  const addUser = (email: string, extra: { active?: boolean; oid?: string } = {}) =>
+    t.sql`insert into users (email, name, role_id, active, oid)
+      values (${email}, 'Fulano', ${memberRoleId('member')}, ${extra.active ?? true}, ${extra.oid ?? null})`;
 
   function buildApp(provider?: OidcProvider, opts: AuthOptions = options) {
     const app = new Hono();
@@ -473,7 +474,8 @@ describe.skipIf(!TEST_DATABASE_URL)('auth', () => {
     it('creates active managers outside the rotation', async () => {
       const created = await bootstrapManagers(t.sql, ['Gestor@Example.com', 'gestor@example.com']);
       expect(created).toEqual(['gestor@example.com']);
-      const [u] = await t.sql`select role, active, participates_in_rotation from users`;
+      const [u] = await t.sql`
+        select ${legacyUserRole(t.sql)} as role, u.active, u.participates_in_rotation from users u`;
       expect(u).toMatchObject({ role: 'manager', active: true, participates_in_rotation: false });
     });
 
@@ -483,7 +485,9 @@ describe.skipIf(!TEST_DATABASE_URL)('auth', () => {
       expect(await bootstrapManagers(t.sql, ['membro@example.com'])).toEqual([
         'membro@example.com',
       ]);
-      const [m] = await t.sql`select role, active, participates_in_rotation, name from users`;
+      const [m] = await t.sql`
+        select ${legacyUserRole(t.sql)} as role, u.active, u.participates_in_rotation, u.name
+        from users u`;
       expect(m).toMatchObject({
         role: 'manager',
         active: true,

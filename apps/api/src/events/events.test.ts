@@ -5,6 +5,7 @@ import { processPluginDeliveries } from '../plugins/index.js';
 import { createTestDb, drainEvents, type TestDb } from '../test-utils.js';
 import { processDomainEvents, type EventHandlers } from './consumer.js';
 import { publishEvent } from './publisher.js';
+import { memberRoleId } from '../permissions/index.js';
 
 const NOW = new Date('2026-03-01T12:00:00Z');
 const BASE = 'https://plantao.example';
@@ -23,12 +24,11 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('eventos de domínio (Postgre
 
   async function user(name: string, opts: { active?: boolean; manager?: boolean } = {}) {
     const [r] = await sql<{ id: string }[]>`
-      insert into users (name, email, active, role)
-      values (${name}, ${`${name.toLowerCase()}@example.com`}, ${opts.active ?? true},
-        ${opts.manager ? 'manager' : 'member'})
+      insert into users (name, email, active)
+      values (${name}, ${`${name.toLowerCase()}@example.com`}, ${opts.active ?? true})
       returning id`;
-    await sql`insert into team_members (team_id, user_id, role)
-      values (${TEAM}, ${r!.id}, ${opts.manager ? 'manager' : 'member'})`;
+    await sql`insert into team_members (team_id, user_id, role_id)
+      values (${TEAM}, ${r!.id}, ${memberRoleId(opts.manager ? 'manager' : 'member')})`;
     return r!.id;
   }
 

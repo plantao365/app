@@ -5,6 +5,7 @@ import { createTestDb, type TestDb } from '../test-utils.js';
 import { createSchedulesRouter } from '../schedules/index.js';
 import { createUsersRouter } from '../users/index.js';
 import { createTeamsRouter } from './router.js';
+import { legacyMemberRole, legacyUserRole, MEMBER_ROLE_ID } from '../permissions/index.js';
 
 describe.skipIf(!process.env['TEST_DATABASE_URL'])('equipes (PostgreSQL)', () => {
   let t: TestDb;
@@ -206,19 +207,21 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('equipes (PostgreSQL)', () =>
       await call('POST', '/teams', gestor.cookie, undefined, { name: 'Papéis' })
     ).json()) as { id: string };
     const [pre] = await sql<{ id: string }[]>`
-      insert into users (name, email, role, participates_in_rotation)
-      values ('Pré', 'pre7@x.com', 'guest', false) returning id`;
+      insert into users (name, email, participates_in_rotation)
+      values ('Pré', 'pre7@x.com', false) returning id`;
     const linked = await call('PUT', `/teams/${id}/members/${pre!.id}`, gestor.cookie, undefined, {
       role: 'manager',
       participatesInRotation: false,
     });
     expect(await linked.json()).toMatchObject({ role: 'manager', participatesInRotation: false });
-    const [{ role }] = await sql<{ role: string }[]>`select role from users where id = ${pre!.id}`;
+    const [{ role }] = await sql<{ role: string }[]>`
+      select ${legacyUserRole(sql)} as role from users u where u.id = ${pre!.id}`;
     expect(role).toBe('manager');
 
     // gestor numa equipe, membro na outra
     const [{ role: inDefault }] = await sql<{ role: string }[]>`
-      select role from team_members where team_id = ${DEFAULT_TEAM_ID} and user_id = ${gestor.id}`;
+      select ${legacyMemberRole(sql)} as role from team_members m
+      where m.team_id = ${DEFAULT_TEAM_ID} and m.user_id = ${gestor.id}`;
     expect(inDefault).toBe('manager');
     const demoted = await call('PUT', `/teams/${id}/members/${pre!.id}`, gestor.cookie, undefined, {
       role: 'member',
@@ -249,7 +252,7 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('equipes (PostgreSQL)', () =>
       role: 'manager',
     });
     // gestor em Ativa, membro na equipe principal
-    await sql`update team_members set role = 'member'
+    await sql`update team_members set role_id = ${MEMBER_ROLE_ID}
       where team_id = ${DEFAULT_TEAM_ID} and user_id = ${alvo.id}`;
     expect((await call('GET', '/users', alvo.cookie, id)).status).toBe(200);
     expect((await call('GET', '/users', alvo.cookie, DEFAULT_TEAM_ID)).status).toBe(403);

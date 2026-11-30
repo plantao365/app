@@ -3,6 +3,7 @@ import type { Sql } from '../db.js';
 import { buildTestApp, csrfHeaders, loginAs, TEST_ORIGIN } from '../test-app.js';
 import { createTestDb, drainEvents, type TestDb } from '../test-utils.js';
 import { createUsersRouter } from './router.js';
+import { ADMIN_ROLE_ID, legacyMemberRole, legacyUserRole } from '../permissions/index.js';
 
 describe.skipIf(!process.env['TEST_DATABASE_URL'])('users module (PostgreSQL)', () => {
   let t: TestDb;
@@ -193,7 +194,8 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('users module (PostgreSQL)', 
       expect(res.status).toBe(201);
       expect(await res.json()).toMatchObject({ linked: false, teamIds: [team!.id] });
       const [link] = await sql<{ role: string; p: boolean; urole: string }[]>`
-        select m.role, m.participates_in_rotation as p, u.role as urole
+        select ${legacyMemberRole(sql)} as role, m.participates_in_rotation as p,
+          ${legacyUserRole(sql)} as urole
         from team_members m join users u on u.id = m.user_id where u.email = 'bia@x.com'`;
       expect(link).toEqual({ role: 'manager', p: false, urole: 'manager' });
     });
@@ -260,8 +262,8 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('users module (PostgreSQL)', 
       const g = await loginAs(sql, { email: 'g@x.com', role: 'manager' });
       await call('POST', '/users', g.cookie, { name: 'Visita', email: 'visita@x.com' });
       const [master] = await sql<{ id: string }[]>`
-        insert into users (email, name, role, is_master, participates_in_rotation)
-        values ('master@plantao365.invalid', 'root', 'manager', true, false) returning id`;
+        insert into users (email, name, role_id, is_master, participates_in_rotation)
+        values ('master@plantao365.invalid', 'root', ${ADMIN_ROLE_ID}, true, false) returning id`;
       const list = (await (await call('GET', '/users', g.cookie)).json()) as {
         id: string;
         email: string;
