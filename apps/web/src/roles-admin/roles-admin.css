@@ -7,21 +7,16 @@
   font-size: 0.75rem;
   color: var(--muted);
 }
-.roles-resource {
-  margin: 0 0 14px;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+.roles-check-col {
+  width: 40px;
+  text-align: center;
 }
-.roles-resource legend {
-  padding: 0 6px;
-  font-weight: 600;
+.roles-fields {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 640px;
 }
-.roles-perm {
-  display: block;
-  margin: 6px 0;
-}
-.roles-perm .muted {
-  display: block;
-  margin-left: 24px;
+.roles-fields input,
+.roles-fields textarea {
+  width: 100%;
+  box-sizing: border-box;
 }

@@ -8,6 +8,7 @@ import { RequirePermission } from '../auth/guards';
 import { permissionsFor, type TestRole } from '../test/permissions';
 import { ToastViewport } from '../toast/ToastViewport';
 import { toast } from '../toast/toast-store';
+import { PermissionsGrid } from './PermissionsGrid';
 import { PermissionsList } from './PermissionsList';
 import { RoleForm } from './RoleForm';
 import { RolesList } from './RolesList';
@@ -207,7 +208,9 @@ describe('formulário de papel', () => {
     renderApp('/roles/new');
     await user.type(await screen.findByLabelText('Nome'), '  Supervisão ');
     await user.type(screen.getByLabelText('Descrição'), 'Supervisiona');
-    await user.click(screen.getByLabelText('Marcar todas de schedule'));
+    await user.selectOptions(screen.getByLabelText('Recurso'), 'schedule');
+    await user.click(screen.getByLabelText('Marcar todas as permissões filtradas'));
+    await user.click(screen.getByRole('button', { name: 'Limpar filtros' }));
     await user.click(screen.getByRole('checkbox', { name: /Ver contatos/ }));
     await user.click(screen.getByRole('checkbox', { name: /Editar escala/ }));
     await user.click(screen.getByRole('button', { name: 'Salvar' }));
@@ -222,16 +225,79 @@ describe('formulário de papel', () => {
     });
   });
 
-  it('separa as permissões de plugin e marca o recurso parcialmente', async () => {
+  it('lista as permissões em grid com ação, descrição, recurso e origem, e filtra', async () => {
     mockApi(() => undefined);
     const user = userEvent.setup();
     renderApp('/roles/new');
-    expect(await screen.findByRole('region', { name: 'Permissões: Core' })).toBeTruthy();
-    expect(screen.getByRole('region', { name: 'Permissões: Plugin contacts' })).toBeTruthy();
-    await user.click(screen.getByRole('checkbox', { name: /Ver escala/ }));
-    const all = screen.getByLabelText('Marcar todas de schedule') as HTMLInputElement;
+    const table = await screen.findByRole('table', { name: 'Permissões do papel' });
+    const rows = () => within(table).getAllByRole('row').slice(1);
+    expect(rows()).toHaveLength(3);
+    expect(rows()[0]!.textContent).toContain('Ver escala');
+    expect(rows()[0]!.textContent).toContain('Ver o calendário.');
+    expect(rows()[0]!.textContent).toContain('Core');
+    expect(rows()[2]!.textContent).toContain('Plugin contacts');
+    expect(screen.getByText(/3 de 3 permissões/)).toBeTruthy();
+
+    await user.selectOptions(screen.getByLabelText('Origem'), 'contacts');
+    expect(rows()).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: 'Limpar filtros' }));
+    await user.type(
+      screen.getByPlaceholderText('Buscar por ação, recurso ou descrição'),
+      'calendario',
+    );
+    expect(rows()).toHaveLength(1);
+    await user.type(screen.getByPlaceholderText('Buscar por ação, recurso ou descrição'), 'zzz');
+    expect(screen.getByText('Nenhum registro encontrado para os filtros aplicados.')).toBeTruthy();
+  });
+
+  it('marca o cabeçalho como parcial quando só parte das permissões está marcada', async () => {
+    mockApi(() => undefined);
+    const user = userEvent.setup();
+    renderApp('/roles/new');
+    await user.click(await screen.findByRole('checkbox', { name: /Ver escala/ }));
+    const all = screen.getByLabelText('Marcar todas as permissões filtradas') as HTMLInputElement;
     expect(all.checked).toBe(false);
     expect(all.indeterminate).toBe(true);
+    expect(screen.getByText('1 de 3 permissões marcadas.')).toBeTruthy();
+  });
+
+  it('pagina o grid e preserva a marcação entre páginas', async () => {
+    const many: PermissionGroup[] = [
+      {
+        source: 'core',
+        resources: [
+          {
+            resource: 'bulk',
+            permissions: Array.from({ length: 30 }, (_, i) => ({
+              key: `bulk:a${String(i).padStart(2, '0')}`,
+              action: `a${i}`,
+              label: `Ação ${String(i).padStart(2, '0')}`,
+              description: '',
+            })),
+          },
+        ],
+      },
+    ];
+    const onToggle = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <PermissionsGrid
+        catalog={many}
+        selected={new Set(['bulk:a29'])}
+        disabled={false}
+        onToggle={onToggle}
+      />,
+    );
+    const rows = () => within(screen.getByRole('table')).getAllByRole('row').slice(1);
+    expect(rows()).toHaveLength(25);
+    expect(screen.getByText('1 de 2 páginas')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Próxima' }));
+    expect(rows()).toHaveLength(5);
+    expect((screen.getByRole('checkbox', { name: /Ação 29/ }) as HTMLInputElement).checked).toBe(
+      true,
+    );
+    await user.click(screen.getByRole('checkbox', { name: /Ação 28/ }));
+    expect(onToggle).toHaveBeenCalledWith(['bulk:a28'], true);
   });
 
   it('valida o nome no formulário antes de enviar', async () => {
