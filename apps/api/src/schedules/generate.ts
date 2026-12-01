@@ -17,6 +17,7 @@ import type { AuthEnv } from '../auth/index.js';
 import { listActualHoursByUser } from '../balance/index.js';
 import type { Sql } from '../db.js';
 import { listHolidayDates } from '../holidays/service.js';
+import { getTeamParameters } from '../parameters/index.js';
 import { listPreferences } from '../preferences/service.js';
 import { listUnavailableByDate } from '../unavailability/service.js';
 import { MAX_RANGE_DAYS, getSchedule, listShiftsOfSchedule } from './service.js';
@@ -179,7 +180,15 @@ export async function generateDraft(
     };
   });
 
-  const result = generateRotation({ from, to, shiftContext, members, lastAssignments });
+  const parameters = await getTeamParameters(tx, teamId);
+  const result = generateRotation({
+    from,
+    to,
+    shiftContext,
+    members,
+    lastAssignments,
+    rules: { allowConsecutiveDays: parameters.allowConsecutiveShifts },
+  });
 
   const [created] = await tx<{ id: string }[]>`
     insert into schedules (start_date, end_date, status, created_by, team_id)
