@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { recordAudit } from '../audit/index.js';
-import { requireAuth, requirePermission } from '../auth/authz.js';
+import { requirePermission } from '../auth/authz.js';
 import type { AuthEnv } from '../auth/index.js';
 import type { Sql } from '../db.js';
 import { requireTeam } from '../teams/middleware.js';
@@ -20,11 +20,11 @@ const putBody = z
 /** GET/PUT /parameters: parâmetros da equipe ativa. Valem para as próximas escalas geradas. */
 export function createParametersRouter({ db }: ParametersRouterDeps): Hono<AuthEnv> {
   const router = new Hono<AuthEnv>();
-  router.use('*', requireAuth(), requireTeam());
+  router.get('/parameters', requirePermission('parameter:view'), requireTeam(), async (c) =>
+    c.json(await getTeamParameters(db, c.get('teamId')!)),
+  );
 
-  router.get('/parameters', requirePermission('parameter:view'), async (c) => c.json(await getTeamParameters(db, c.get('teamId')!)));
-
-  router.put('/parameters', requirePermission('parameter:edit'), async (c) => {
+  router.put('/parameters', requirePermission('parameter:edit'), requireTeam(), async (c) => {
     const parsed = putBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) {
       return c.json(

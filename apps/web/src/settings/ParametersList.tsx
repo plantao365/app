@@ -2,7 +2,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { api } from '../api/client';
 import { describe } from '../schedule-admin/types';
-import { FilterBar, normalizeSearch, PageHeader, Pagination, usePagination } from '@plantao365/web-sdk';
+import {
+  FilterBar,
+  normalizeSearch,
+  PageHeader,
+  Pagination,
+  usePagination,
+} from '@plantao365/web-sdk';
 import { parameterPath } from './paths';
 import { PARAMETER_DEFS, type TeamParameters } from './types';
 
