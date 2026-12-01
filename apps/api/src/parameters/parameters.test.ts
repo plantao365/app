@@ -1,0 +1,84 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { Sql } from '../db.js';
+import { createSchedulesRouter } from '../schedules/router.js';
+import { buildTestApp, csrfHeaders, loginAs, type TestUser } from '../test-app.js';
+import { createTestDb, type TestDb } from '../test-utils.js';
+import { createParametersRouter } from './router.js';
+
+describe.skipIf(!process.env['TEST_DATABASE_URL'])('parameters (PostgreSQL)', () => {
+  let t: TestDb;
+  let sql: Sql;
+  let app: ReturnType<typeof buildTestApp>;
+  let manager: TestUser;
+  let member: TestUser;
+
+  const call = (method: string, path: string, user: TestUser, body?: unknown) =>
+    app.request(path, {
+      method,
+      headers: {
+        cookie: user.cookie,
+        ...(method === 'GET' ? {} : csrfHeaders),
+        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+
+  beforeAll(async () => {
+    t = await createTestDb();
+    sql = t.sql;
+    app = buildTestApp(sql, (a) => {
+      a.route('/', createParametersRouter({ db: sql }));
+      a.route('/', createSchedulesRouter({ db: sql, now: () => new Date('2027-06-01T12:00:00Z') }));
+    });
+    manager = await loginAs(sql, { email: 'g@x.com', role: 'manager' });
+    member = await loginAs(sql, { email: 'm@x.com' });
+    await loginAs(sql, { email: 'o@x.com' });
+  });
+
+  afterAll(async () => {
+    await t.drop();
+  });
+
+  it('começa permitindo dias seguidos (padrão)', async () => {
+    const res = await call('GET', '/parameters', member);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ allowConsecutiveShifts: true });
+  });
+
+  it('só gestor altera, valida e audita', async () => {
+    const off = { allowConsecutiveShifts: false };
+    expect((await call('PUT', '/parameters', member, off)).status).toBe(403);
+    expect(
+      (await call('PUT', '/parameters', manager, { allowConsecutiveShifts: 'x' })).status,
+    ).toBe(400);
+    expect((await call('PUT', '/parameters', manager, { ...off, extra: 1 })).status).toBe(400);
+    expect((await call('PUT', '/parameters', manager, off)).status).toBe(200);
+    expect(await (await call('GET', '/parameters', member)).json()).toEqual(off);
+    const audits = await sql<{ action: string; before: unknown; after: unknown }[]>`
+      select action, before, after from audit_log where entity_type = 'parameters'`;
+    expect(audits).toEqual([
+      {
+        action: 'parameters.update',
+        before: { allowConsecutiveShifts: true },
+        after: off,
+      },
+    ]);
+  });
+
+  it('a geração respeita o parâmetro: sem repetir a mesma pessoa em dias seguidos', async () => {
+    await call('PUT', '/parameters', manager, { allowConsecutiveShifts: false });
+    const res = await call('POST', '/schedules/generate', manager, {
+      from: '2027-06-07',
+      to: '2027-06-20',
+    });
+    expect(res.status).toBe(201);
+    const { shifts, preferenceViolations } = (await res.json()) as {
+      shifts: Array<{ userId: string | null }>;
+      preferenceViolations: unknown[];
+    };
+    expect(preferenceViolations).toEqual([]);
+    for (let i = 1; i < shifts.length; i++) {
+      expect(shifts[i]!.userId).not.toBe(shifts[i - 1]!.userId);
+    }
+  });
+});

@@ -15,6 +15,7 @@ import {
 import { createAuditRouter } from './audit/index.js';
 import { createBalanceRouter } from './balance/index.js';
 import { createOnPublished, createOnShiftChanged } from './notifications/schedule-events.js';
+import { createParametersRouter } from './parameters/index.js';
 import { createPreferencesRouter } from './preferences/index.js';
 import { createHolidaysRouter, createOnShiftsRecalculated } from './holidays/index.js';
 import {
@@ -164,6 +165,7 @@ export function createApp({
     );
     app.route('/api', createSwapsRouter({ db, onSwapEvent: createOnSwapEvent(notifyDeps) }));
     app.route('/api', createPreferencesRouter({ db }));
+    app.route('/api', createParametersRouter({ db }));
     app.route('/api', createBalanceRouter({ db }));
   }
 

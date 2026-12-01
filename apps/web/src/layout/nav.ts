@@ -6,6 +6,7 @@ export type NavIcon =
   | 'repeat'
   | 'clock'
   | 'sliders'
+  | 'settings'
   | 'users'
   | 'layers'
   | 'calendar-star'
@@ -51,6 +52,7 @@ export const NAV_ITEMS: NavItem[] = [
     role: 'manager',
   },
   { to: '/audit', label: 'Auditoria', icon: 'shield', group: 'admin', role: 'manager' },
+  { to: '/settings', label: 'Configurações', icon: 'settings', group: 'admin', role: 'manager' },
 ];
 
 /** Perfil não tem item no menu: abre pela foto/nome do usuário no rodapé. */

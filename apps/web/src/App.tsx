@@ -15,6 +15,8 @@ import { HolidayForm } from './holidays/HolidayForm';
 import { HolidaysPage } from './pages/HolidaysPage';
 import { InvitationsPage } from './pages/InvitationsPage';
 import { ScheduleAdminPage } from './pages/ScheduleAdminPage';
+import { SettingsPage } from './pages/SettingsPage';
+import { ParameterForm } from './settings/ParameterForm';
 import { ScheduleCsvExport } from './schedule-admin/ScheduleCsvExport';
 import { ScheduleEditorPage } from './schedule-admin/ScheduleEditorPage';
 import { ScheduleGenerateForm } from './schedule-admin/ScheduleGenerateForm';
@@ -118,6 +120,8 @@ export function App() {
             <Route path="holidays/new" element={<HolidayForm />} />
             <Route path="holidays/:id" element={<HolidayForm />} />
             <Route path="audit" element={<AuditPage />} />
+            <Route path="settings" element={<SettingsPage />} />
+            <Route path="settings/parameters/:key" element={<ParameterForm />} />
           </Route>
           {Object.entries(LEGACY_PATHS).map(([from, to]) => (
             <Route key={from} path={from} element={<Navigate to={to} replace />} />
