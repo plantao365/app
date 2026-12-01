@@ -7,21 +7,7 @@
   font-size: 0.75rem;
   color: var(--muted);
 }
-.roles-resource {
-  margin: 0 0 14px;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-}
-.roles-resource legend {
-  padding: 0 6px;
-  font-weight: 600;
-}
-.roles-perm {
-  display: block;
-  margin: 6px 0;
-}
-.roles-perm .muted {
-  display: block;
-  margin-left: 24px;
+.roles-check-col {
+  width: 40px;
+  text-align: center;
 }

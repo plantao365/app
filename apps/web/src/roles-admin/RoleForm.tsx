@@ -4,9 +4,9 @@ import { ConfirmDialog, FormActions, FormPage, FormSection } from '@plantao365/w
 import { api } from '../api/client';
 import { usePermissions } from '../auth/usePermissions';
 import { ROLES_PATH } from './paths';
+import { PermissionsGrid } from './PermissionsGrid';
 import {
   EMPTY_ROLE,
-  sourceLabel,
   usageLabel,
   validateRole,
   type PermissionGroup,
@@ -15,38 +15,6 @@ import {
   type RoleFormValues,
 } from './types';
 import './roles-admin.css';
-
-/** Marca todas as ações de um recurso; fica "parcial" quando só algumas estão marcadas. */
-function ResourceToggle({
-  resource,
-  keys,
-  selected,
-  disabled,
-  onToggle,
-}: {
-  resource: string;
-  keys: string[];
-  selected: ReadonlySet<string>;
-  disabled: boolean;
-  onToggle: (keys: string[], on: boolean) => void;
-}) {
-  const count = keys.filter((k) => selected.has(k)).length;
-  return (
-    <label>
-      <input
-        type="checkbox"
-        aria-label={`Marcar todas de ${resource}`}
-        checked={count === keys.length}
-        disabled={disabled}
-        ref={(el) => {
-          if (el) el.indeterminate = count > 0 && count < keys.length;
-        }}
-        onChange={(e) => onToggle(keys, e.target.checked)}
-      />{' '}
-      {resource}
-    </label>
-  );
-}
 
 /** Cadastro, edição e exclusão de um papel (rota própria, separada da listagem). */
 export function RoleForm() {
@@ -221,43 +189,18 @@ export function RoleForm() {
               </p>
             )}
           </FormSection>
-          {catalog.map((group) => (
-            <FormSection
-              key={group.source}
-              title={`Permissões: ${sourceLabel(group.source)}`}
-              description={
-                group.source === 'core'
-                  ? 'Marque ação a ação ou o recurso todo.'
-                  : 'Permissões declaradas por um plugin. Marque ação a ação ou o recurso todo.'
-              }
-            >
-              {group.resources.map((res) => (
-                <fieldset key={res.resource} className="roles-resource">
-                  <legend>
-                    <ResourceToggle
-                      resource={res.resource}
-                      keys={res.permissions.map((p) => p.key)}
-                      selected={selected}
-                      disabled={busy || readOnly}
-                      onToggle={toggle}
-                    />
-                  </legend>
-                  {res.permissions.map((p) => (
-                    <label key={p.key} className="roles-perm">
-                      <input
-                        type="checkbox"
-                        checked={selected.has(p.key)}
-                        onChange={(e) => toggle([p.key], e.target.checked)}
-                      />{' '}
-                      {p.label} <code>{p.key}</code>
-                      {p.description && <span className="muted">{p.description}</span>}
-                    </label>
-                  ))}
-                </fieldset>
-              ))}
-            </FormSection>
-          ))}
         </fieldset>
+        <FormSection
+          title="Permissões"
+          description="Marque as ações que o papel concede. Use a busca e os filtros para localizar por recurso ou origem (core ou plugin)."
+        >
+          <PermissionsGrid
+            catalog={catalog}
+            selected={selected}
+            disabled={busy || readOnly}
+            onToggle={toggle}
+          />
+        </FormSection>
         {!isNew && canDelete && inUse && (
           <p className="muted" role="status">
             Este papel está em uso e não pode ser excluído. Troque o papel de quem o usa antes.
