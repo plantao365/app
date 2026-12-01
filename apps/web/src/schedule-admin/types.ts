@@ -32,7 +32,7 @@ export interface GenerateResult {
   preferenceViolations: Array<{
     date: LocalDate;
     userId: string;
-    kind: 'avoid_weekday' | 'max_consecutive';
+    kind: 'avoid_weekday' | 'max_consecutive' | 'consecutive_day';
   }>;
   summary: Array<{ userId: string; hours: number; weekendHolidayShifts: number; shifts: number }>;
 }
@@ -51,6 +51,7 @@ export interface EditResult {
 export const VIOLATION_LABEL = {
   avoid_weekday: 'dia da semana que prefere evitar',
   max_consecutive: 'limite de plantões consecutivos excedido',
+  consecutive_day: 'mesma pessoa em dias seguidos (parâmetro da equipe)',
 } as const;
 
 export function formatDate(date: LocalDate): string {

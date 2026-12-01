@@ -61,6 +61,8 @@ export const CORE_PERMISSIONS = [
   'preference:edit-own',
   'preference:view-team',
   'audit:view',
+  'parameter:view',
+  'parameter:edit',
   'plugin:use',
   'plugin:view',
   'plugin:install',

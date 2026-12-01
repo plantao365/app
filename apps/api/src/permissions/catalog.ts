@@ -255,6 +255,19 @@ export const CORE_PERMISSIONS = [
 
   permission('audit:view', MANAGERS, 'Ver auditoria', 'Consultar o registro de auditoria.'),
 
+  permission(
+    'parameter:view',
+    MANAGERS,
+    'Ver parâmetros',
+    'Ver os parâmetros da equipe usados na geração da escala.',
+  ),
+  permission(
+    'parameter:edit',
+    MANAGERS,
+    'Alterar parâmetros',
+    'Alterar os parâmetros da equipe usados na geração da escala.',
+  ),
+
   permission('plugin:use', TEAM, 'Usar plugins', 'Usar as telas e rotas dos plugins ativos.'),
   permission('plugin:view', MANAGERS, 'Ver plugins', 'Ver os plugins instalados e a loja.'),
   permission('plugin:install', MANAGERS, 'Instalar plugin', 'Instalar e atualizar plugins.'),

@@ -187,6 +187,35 @@ describe('generateRotation', () => {
     expect(forced.preferenceViolations.every((v) => v.kind === 'max_consecutive')).toBe(true);
   });
 
+  it('regra da equipe: sem dias seguidos para a mesma pessoa, inclusive colado ao último plantão', () => {
+    const rules = { allowConsecutiveDays: false };
+    const heavy = member('a', { history: { hoursDone: 0, weekendHolidayShiftsDone: 0 } });
+    const light = member('b', { history: { hoursDone: 500, weekendHolidayShiftsDone: 0 } });
+    const free = generateRotation(input([heavy, light]));
+    const ruled = generateRotation(
+      input([heavy, light], {
+        rules,
+        lastAssignments: [{ date: '2026-03-01', userId: 'a' }],
+      }),
+    );
+    expect(ruled.preferenceViolations).toEqual([]);
+    expect(ruled.shifts[0]!.userId).toBe('b');
+    for (let i = 1; i < ruled.shifts.length; i++) {
+      expect(ruled.shifts[i]!.userId).not.toBe(ruled.shifts[i - 1]!.userId);
+    }
+    // Sem a regra o desequilíbrio de histórico deixa 'a' encadear dias.
+    expect(free.shifts.some((s, i) => i > 0 && s.userId === free.shifts[i - 1]!.userId)).toBe(true);
+  });
+
+  it('regra da equipe: sem alternativa o dia é atribuído e a violação é reportada', () => {
+    const out = generateRotation(
+      input([member('a')], { to: '2026-03-04', rules: { allowConsecutiveDays: false } }),
+    );
+    expect(out.shifts.map((s) => s.userId)).toEqual(['a', 'a', 'a']);
+    expect(out.preferenceViolations.every((v) => v.kind === 'consecutive_day')).toBe(true);
+    expect(out.preferenceViolations.length).toBeGreaterThan(0);
+  });
+
   it('é determinístico e independe da ordem dos membros', () => {
     const members = ['c', 'a', 'd', 'b'].map((id, i) =>
       member(id, { history: { hoursDone: i * 10, weekendHolidayShiftsDone: i } }),
