@@ -149,7 +149,7 @@ export function RoleForm() {
       >
         <fieldset disabled={busy || readOnly} style={{ border: 0, margin: 0, padding: 0 }}>
           <FormSection title="Identificação" description="Nome e descrição do papel.">
-            <div className="ui-fields">
+            <div className="ui-fields roles-fields">
               <label className="ui-field" htmlFor={`${fieldId}-name`}>
                 Nome
                 <input
@@ -166,7 +166,7 @@ export function RoleForm() {
                   </span>
                 )}
               </label>
-              <label className="ui-field ui-field--wide" htmlFor={`${fieldId}-description`}>
+              <label className="ui-field" htmlFor={`${fieldId}-description`}>
                 Descrição
                 <textarea
                   id={`${fieldId}-description`}
