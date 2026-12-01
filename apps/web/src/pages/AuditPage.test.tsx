@@ -42,7 +42,7 @@ const item = (n: number, extra: Partial<AuditItem> = {}): AuditItem => ({
 const page = (items: AuditItem[], total = items.length, offset = 0): AuditPageData => ({
   items,
   total,
-  limit: 50,
+  limit: 25,
   offset,
 });
 
@@ -90,7 +90,8 @@ describe('tela de auditoria', () => {
     expect(within(screen.getByRole('table')).getByText('Plantão')).toBeTruthy();
     expect(screen.getByText('troca aprovada')).toBeTruthy();
     expect(screen.getByText(/09\/03\/2026,? 22:30:00/)).toBeTruthy();
-    expect(screen.getByText('1–1 de 1')).toBeTruthy();
+    expect(screen.getByText('1 de 1 registro')).toBeTruthy();
+    expect(screen.getByText('1 de 1 página')).toBeTruthy();
   });
 
   it('mostra ator removido e sistema', async () => {
@@ -149,18 +150,38 @@ describe('tela de auditoria', () => {
     });
     const ui = userEvent.setup();
     renderAudit();
-    await screen.findByText('1–1 de 120');
+    await screen.findByText('1 de 5 páginas');
+    expect(screen.getByText('120 de 120 registros')).toBeTruthy();
+    expect(auditCalls(fetchMock)[0]!.searchParams.get('limit')).toBe('25');
     expect((screen.getByRole('button', { name: 'Anterior' }) as HTMLButtonElement).disabled).toBe(
       true,
     );
 
     await ui.click(screen.getByRole('button', { name: 'Próxima' }));
-    await screen.findByText('51–51 de 120');
-    expect(auditCalls(fetchMock)[1]!.searchParams.get('offset')).toBe('50');
+    await screen.findByText('2 de 5 páginas');
+    expect(auditCalls(fetchMock)[1]!.searchParams.get('offset')).toBe('25');
 
     await ui.click(screen.getByRole('button', { name: 'Anterior' }));
-    await screen.findByText('1–1 de 120');
+    await screen.findByText('1 de 5 páginas');
     expect(auditCalls(fetchMock)[2]!.searchParams.get('offset')).toBe('0');
+  });
+
+  it('muda o tamanho da página e volta à primeira página', async () => {
+    const fetchMock = mockApi(user('manager'), (url) => {
+      const offset = Number(new URL(url, 'http://localhost').searchParams.get('offset'));
+      return json(page([item(offset + 1)], 120, offset));
+    });
+    const ui = userEvent.setup();
+    renderAudit();
+    await screen.findByText('1 de 5 páginas');
+    await ui.click(screen.getByRole('button', { name: 'Próxima' }));
+    await screen.findByText('2 de 5 páginas');
+
+    await ui.selectOptions(screen.getByLabelText('Registros por página'), '100');
+    await screen.findByText('1 de 2 páginas');
+    const last = auditCalls(fetchMock).at(-1)!.searchParams;
+    expect(last.get('limit')).toBe('100');
+    expect(last.get('offset')).toBe('0');
   });
 
   it('mostra estado vazio', async () => {

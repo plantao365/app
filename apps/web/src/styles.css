@@ -790,15 +790,6 @@ input[type='radio'] {
   font-size: 12px;
 }
 
-.pager {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: var(--space);
-  color: var(--muted);
-}
-
 @media (max-width: 899px) {
   .audit-table,
   .members-table {
