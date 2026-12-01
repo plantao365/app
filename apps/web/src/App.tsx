@@ -18,6 +18,8 @@ import { HolidaysPage } from './pages/HolidaysPage';
 import { HomePage } from './pages/HomePage';
 import { InvitationsPage } from './pages/InvitationsPage';
 import { ScheduleAdminPage } from './pages/ScheduleAdminPage';
+import { SettingsPage } from './pages/SettingsPage';
+import { ParameterForm } from './settings/ParameterForm';
 import { ScheduleCsvExport } from './schedule-admin/ScheduleCsvExport';
 import { ScheduleEditorPage } from './schedule-admin/ScheduleEditorPage';
 import { ScheduleGenerateForm } from './schedule-admin/ScheduleGenerateForm';
@@ -184,6 +186,12 @@ export function App() {
           </Route>
           <Route element={<RequirePermission permission={ACCESS.audit} />}>
             <Route path="audit" element={<AuditPage />} />
+          </Route>
+          <Route element={<RequirePermission permission={ACCESS.parameters} />}>
+            <Route path="settings" element={<SettingsPage />} />
+          </Route>
+          <Route element={<RequirePermission permission={ACCESS.parameterEdit} />}>
+            <Route path="settings/parameters/:key" element={<ParameterForm />} />
           </Route>
           <Route element={<RequirePermission permission={ACCESS.plugins} />}>
             <Route path="plugins" element={<PluginsPage />} />

@@ -20,6 +20,7 @@ import {
   type PluginRegistry,
   type PluginStore,
 } from './plugins/index.js';
+import { createParametersRouter } from './parameters/index.js';
 import { createPreferencesRouter } from './preferences/index.js';
 import { createHolidaysRouter, createOnShiftsRecalculated } from './holidays/index.js';
 import {
@@ -200,6 +201,7 @@ export function createApp({
       }),
     );
     app.route('/api', createPreferencesRouter({ db }));
+    app.route('/api', createParametersRouter({ db }));
     app.route('/api', createBalanceRouter({ db }));
   }
 

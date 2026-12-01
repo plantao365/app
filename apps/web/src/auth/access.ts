@@ -42,6 +42,8 @@ export const ACCESS = {
   ],
   ownUnavailabilityForm: ['unavailability:create-own', 'unavailability:edit-own'],
   audit: ['audit:view'],
+  parameters: ['parameter:view', 'parameter:edit'],
+  parameterEdit: ['parameter:edit'],
   plugins: ['plugin:view'],
   pluginInstall: ['plugin:install'],
   roles: ['role:view'],

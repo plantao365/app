@@ -149,6 +149,8 @@ describe.skipIf(!TEST_DATABASE_URL)('paridade da matriz com as rotas', () => {
     'preference:edit-own': ['PUT', '/api/me/preferences'],
     'preference:view-team': ['GET', `/api/users/${UNKNOWN}/preferences`],
     'audit:view': ['GET', '/api/audit'],
+    'parameter:view': ['GET', '/api/parameters'],
+    'parameter:edit': ['PUT', '/api/parameters', 403, { allowConsecutiveShifts: true }],
     'plugin:use': ['GET', '/api/plugins/manifest'],
     'plugin:view': ['GET', '/api/plugins'],
     'plugin:install': ['POST', '/api/plugins'],

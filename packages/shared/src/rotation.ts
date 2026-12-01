@@ -16,7 +16,10 @@
  *    elevam rápido a carga por plantão, então ele não absorve a compensação inteira.
  * 4. Preferências brandas somam penalidade equivalente a PREFERENCE_PENALTY_SHIFTS plantões
  *    do próprio membro (atendidas se o equilíbrio permitir); violações são reportadas.
- * 5. Empate (tolerância numérica) decidido por id, e a ordem dos membros no input é irrelevante.
+ * 5. Regra da equipe `allowConsecutiveDays = false`: o mesmo membro não assume dias seguidos
+ *    (inclusive colado ao último plantão publicado). É rígida enquanto houver alternativa; se
+ *    todos os elegíveis do dia repetiriam, o dia é atribuído e a violação é reportada.
+ * 6. Empate (tolerância numérica) decidido por id, e a ordem dos membros no input é irrelevante.
  */
 import { type LocalDate, addDays, dateRange, dayOfWeek } from './dates.js';
 import { type DayType, type ShiftContext, classifyDay, shiftHoursFor } from './shifts.js';
@@ -54,6 +57,14 @@ export interface RotationAdjuster {
   penalty?(userId: string, date: LocalDate): number;
 }
 
+/** Regras da equipe aplicadas à geração. */
+export interface RotationRules {
+  /** false = a mesma pessoa não pode ser escalada em dois dias seguidos. */
+  allowConsecutiveDays: boolean;
+}
+
+export const DEFAULT_ROTATION_RULES: RotationRules = { allowConsecutiveDays: true };
+
 export interface RotationInput {
   from: LocalDate;
   to: LocalDate;
@@ -62,6 +73,7 @@ export interface RotationInput {
   /** Plantões imediatamente anteriores ao período, para contar consecutivos. */
   lastAssignments?: readonly { date: LocalDate; userId: string }[];
   adjusters?: readonly RotationAdjuster[];
+  rules?: RotationRules;
 }
 
 export interface RotationShift {
@@ -71,7 +83,7 @@ export interface RotationShift {
   hours: number;
 }
 
-export type PreferenceViolationKind = 'avoid_weekday' | 'max_consecutive';
+export type PreferenceViolationKind = 'avoid_weekday' | 'max_consecutive' | 'consecutive_day';
 
 export interface PreferenceViolation {
   date: LocalDate;
@@ -122,6 +134,7 @@ function consecutiveRun(
 }
 
 export function generateRotation(input: RotationInput): RotationOutput {
+  const rules = input.rules ?? DEFAULT_ROTATION_RULES;
   const holidays = new Set(input.shiftContext.holidays);
   const ctx: ShiftContext = { ...input.shiftContext, holidays };
   const days = dateRange(input.from, input.to).map((date) => ({
@@ -185,9 +198,18 @@ export function generateRotation(input: RotationInput): RotationOutput {
     const special = dayType !== 'weekday';
     const dow = dayOfWeek(date);
 
-    let best: { state: MemberState; score: number; avoid: boolean; consecutive: boolean } | null =
-      null;
-    for (const state of candidates) {
+    let best: {
+      state: MemberState;
+      score: number;
+      avoid: boolean;
+      consecutive: boolean;
+      repeat: boolean;
+    } | null = null;
+    // Regra da equipe: descarta quem repetiria o dia anterior/seguinte, se sobrar alguém.
+    const repeats = (state: MemberState): boolean =>
+      !rules.allowConsecutiveDays && consecutiveRun(assigned, state.member.id, date) > 0;
+    const free = candidates.filter((s) => !repeats(s));
+    for (const state of free.length > 0 ? free : candidates) {
       const { member } = state;
       const avail = Math.max(state.availableDays, 1);
       const hoursBefore = (member.history.hoursDone + state.hours) / avail;
@@ -209,7 +231,7 @@ export function generateRotation(input: RotationInput): RotationOutput {
       const penalty = weight > 0 ? weight * (after - before) : 0;
       const score = after + penalty;
       if (best === null || score < best.score - EPSILON)
-        best = { state, score, avoid, consecutive };
+        best = { state, score, avoid, consecutive, repeat: repeats(state) };
     }
 
     if (best === null) continue; // não ocorre: o dia tem ao menos um elegível
@@ -222,6 +244,9 @@ export function generateRotation(input: RotationInput): RotationOutput {
       preferenceViolations.push({ date, userId: state.member.id, kind: 'avoid_weekday' });
     if (best.consecutive) {
       preferenceViolations.push({ date, userId: state.member.id, kind: 'max_consecutive' });
+    }
+    if (best.repeat) {
+      preferenceViolations.push({ date, userId: state.member.id, kind: 'consecutive_day' });
     }
   }
   preferenceViolations.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));

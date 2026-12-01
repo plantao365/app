@@ -87,6 +87,8 @@ código fica inativa. Permissão de plugin não tem concessão padrão: só o Ad
 | `preference:edit-own`           | Alterar as próprias preferências.                        |   ✔   |   ✔    |   ✔    |     —     |
 | `preference:view-team`          | Ver as preferências de outras pessoas.                   |   ✔   |   ✔    |   —    |     —     |
 | `audit:view`                    | Consultar o registro de auditoria.                       |   ✔   |   ✔    |   —    |     —     |
+| `parameter:view`                | Ver os parâmetros da equipe usados na geração da escala. |   ✔   |   ✔    |   —    |     —     |
+| `parameter:edit`                | Alterar os parâmetros da equipe usados na geração.       |   ✔   |   ✔    |   —    |     —     |
 | `plugin:use`                    | Usar as telas e rotas dos plugins ativos.                |   ✔   |   ✔    |   ✔    |     —     |
 | `plugin:view`                   | Ver os plugins instalados e a loja.                      |   ✔   |   ✔    |   —    |     —     |
 | `plugin:install`                | Instalar e atualizar plugins.                            |   ✔   |   ✔    |   —    |     —     |

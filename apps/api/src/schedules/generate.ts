@@ -18,6 +18,7 @@ import type { AuthEnv } from '../auth/index.js';
 import { listActualHoursByUser } from '../balance/index.js';
 import type { Sql } from '../db.js';
 import { listHolidayDates } from '../holidays/service.js';
+import { getTeamParameters } from '../parameters/index.js';
 import { listPreferences } from '../preferences/service.js';
 import { listUnavailableByDate } from '../unavailability/service.js';
 import { MAX_RANGE_DAYS, getSchedule, listShiftsOfSchedule } from './service.js';
@@ -198,6 +199,7 @@ export async function generateDraft(
   const adjusters = input.rotationAdjusters
     ? await input.rotationAdjusters(tx, { teamId, from, to, memberIds: users.map((u) => u.id) })
     : [];
+  const parameters = await getTeamParameters(tx, teamId);
   const result = generateRotation({
     from,
     to,
@@ -205,6 +207,7 @@ export async function generateDraft(
     members,
     lastAssignments,
     adjusters,
+    rules: { allowConsecutiveDays: parameters.allowConsecutiveShifts },
   });
 
   const [created] = await tx<{ id: string }[]>`

@@ -8,6 +8,7 @@ export type NavIcon =
   | 'repeat'
   | 'clock'
   | 'sliders'
+  | 'settings'
   | 'users'
   | 'layers'
   | 'calendar-star'
@@ -77,6 +78,13 @@ export const NAV_ITEMS: NavItem[] = [
     permission: ACCESS.vacations,
   },
   { to: '/audit', label: 'Auditoria', icon: 'shield', group: 'admin', permission: ACCESS.audit },
+  {
+    to: '/settings',
+    label: 'Parâmetros',
+    icon: 'settings',
+    group: 'settings',
+    permission: ACCESS.parameters,
+  },
   {
     to: '/plugins',
     label: 'Plugins',
