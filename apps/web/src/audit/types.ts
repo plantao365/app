@@ -31,8 +31,6 @@ export interface AuditFilterValues {
 
 export const EMPTY_FILTERS: AuditFilterValues = { from: '', to: '', entityType: '', actorId: '' };
 
-export const PAGE_SIZE = 50;
-
 export const ENTITY_TYPES: { value: string; label: string }[] = [
   { value: 'user', label: 'Usuário' },
   { value: 'holiday', label: 'Feriado' },
@@ -50,13 +48,13 @@ export function entityLabel(type: string): string {
 
 const OFFSET = '-03:00';
 
-export function buildAuditQuery(filters: AuditFilterValues, offset: number): string {
+export function buildAuditQuery(filters: AuditFilterValues, offset: number, limit: number): string {
   const params = new URLSearchParams();
   if (filters.from) params.set('from', `${filters.from}T00:00:00.000${OFFSET}`);
   if (filters.to) params.set('to', `${filters.to}T23:59:59.999${OFFSET}`);
   if (filters.entityType) params.set('entityType', filters.entityType);
   if (filters.actorId.trim()) params.set('actorId', filters.actorId.trim());
-  params.set('limit', String(PAGE_SIZE));
+  params.set('limit', String(limit));
   params.set('offset', String(offset));
   return params.toString();
 }

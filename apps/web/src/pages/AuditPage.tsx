@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { api } from '../api/client';
 import { AuditTable } from '../audit/AuditTable';
-import { buildAuditQuery, EMPTY_FILTERS, ENTITY_TYPES, PAGE_SIZE } from '../audit/types';
+import { buildAuditQuery, EMPTY_FILTERS, ENTITY_TYPES } from '../audit/types';
 import type { AuditFilterValues, AuditPageData } from '../audit/types';
 import { PageTitle } from '../team/PageTitle';
+import { DEFAULT_PAGE_SIZE, Pagination } from '@plantao365/web-sdk';
 
 interface ActorOption {
   id: string;
@@ -21,10 +22,11 @@ interface Loaded {
 export function AuditPage() {
   const [draft, setDraft] = useState<AuditFilterValues>(EMPTY_FILTERS);
   const [applied, setApplied] = useState<AuditFilterValues>(EMPTY_FILTERS);
-  const [offset, setOffset] = useState(0);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [actors, setActors] = useState<ActorOption[]>([]);
-  const query = buildAuditQuery(applied, offset);
+  const query = buildAuditQuery(applied, (page - 1) * pageSize, pageSize);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -56,13 +58,18 @@ export function AuditPage() {
   const apply = (e: FormEvent) => {
     e.preventDefault();
     setApplied(draft);
-    setOffset(0);
+    setPage(1);
   };
 
   const clear = () => {
     setDraft(EMPTY_FILTERS);
     setApplied(EMPTY_FILTERS);
-    setOffset(0);
+    setPage(1);
+  };
+
+  const changePageSize = (size: number) => {
+    setPageSize(size);
+    setPage(1);
   };
 
   const rangeInvalid = draft.from !== '' && draft.to !== '' && draft.from > draft.to;
@@ -126,41 +133,48 @@ export function AuditPage() {
           {outcome.error}
         </p>
       )}
-      {outcome !== null && 'data' in outcome && <Results data={outcome.data} onPage={setOffset} />}
+      {outcome !== null && 'data' in outcome && (
+        <Results
+          data={outcome.data}
+          page={page}
+          pageSize={pageSize}
+          onPage={setPage}
+          onPageSize={changePageSize}
+        />
+      )}
     </section>
   );
 }
 
-function Results({ data, onPage }: { data: AuditPageData; onPage: (offset: number) => void }) {
-  if (data.items.length === 0) {
+function Results({
+  data,
+  page,
+  pageSize,
+  onPage,
+  onPageSize,
+}: {
+  data: AuditPageData;
+  page: number;
+  pageSize: number;
+  onPage: (page: number) => void;
+  onPageSize: (size: number) => void;
+}) {
+  if (data.total === 0) {
     return <p className="status muted">Nenhum registro encontrado.</p>;
   }
-  const first = data.offset + 1;
-  const last = data.offset + data.items.length;
+  const pages = Math.max(1, Math.ceil(data.total / pageSize));
   return (
     <>
       <AuditTable items={data.items} />
-      <nav className="pager" aria-label="Paginação">
-        <button
-          type="button"
-          className="btn"
-          disabled={data.offset === 0}
-          onClick={() => onPage(Math.max(0, data.offset - PAGE_SIZE))}
-        >
-          Anterior
-        </button>
-        <span className="muted">
-          {first}–{last} de {data.total}
-        </span>
-        <button
-          type="button"
-          className="btn"
-          disabled={last >= data.total}
-          onClick={() => onPage(data.offset + PAGE_SIZE)}
-        >
-          Próxima
-        </button>
-      </nav>
+      <Pagination
+        total={data.total}
+        filtered={data.total}
+        page={Math.min(page, pages)}
+        pages={pages}
+        pageSize={pageSize}
+        onPage={onPage}
+        onPageSize={onPageSize}
+      />
     </>
   );
 }
