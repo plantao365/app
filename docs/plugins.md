@@ -54,14 +54,30 @@ A loja é um `catalog.json` estático com os pacotes ao lado, servido por CDN so
 ### Front (`definePluginWeb({ routes, nav, slots })`)
 
 - **Rotas**: em `/ext/<id>/<path>`, com a permissão da rota (`permission`; padrão `plugin:use`).
-- **Menu**: `nav` com grupo (`schedule` ou `admin`), permissão (`permission`) e ícone como dados `d` de paths SVG 24x24 em traço.
+- **Menu**: `nav` com grupo (`schedule`, `admin` ou uma seção que o plugin declara em `navGroups`, ver abaixo), permissão (`permission`) e ícone como dados `d` de paths SVG 24x24 em traço.
 - **Slots**: `home` (kernel `1.2.0`), `schedule.toolbar`, `my-schedule.aside` e `profile.sections`. O host dá a moldura e o isolamento de erro. O conteúdo de `home` aparece abaixo da marca do app na tela inicial, para todos os papéis (use `<Can>` para restringir).
 - **Componentes e serviços**: só do `web-sdk` (`PluginPage`, `PageHeader`, `FilterBar`, `ui-table`, `FormPage`/`FormSection`/`FormActions`, `ConfirmDialog`, `EmptyState`, `Pagination`, `api`, `toast`, `usePermissions`/`<Can>`, `useActiveTeam`). Siga o padrão de telas do [CLAUDE.md](../CLAUDE.md) e o [checklist visual](../packages/web-sdk/README.md#checklist-visual-do-plugin).
 - **CSS**: todo seletor sob `.plg-<id>` (o host aplica essa classe), só tokens semânticos. A CLI reprova no build e o kernel reprova no install o que fugir disso.
 
 ### Manifesto (`plantao365.plugin.json`)
 
-`id`, `name`, `version` (semver), `description`, `kernelApi`, `plantao365`, `requires`, `guestReadPaths`, `settingsSchema`, `permissions`. A CLI acrescenta `server`, `web` e `styleCheck` no build.
+`id`, `name`, `version` (semver), `description`, `kernelApi`, `plantao365`, `requires`, `guestReadPaths`, `navGroups`, `settingsSchema`, `permissions`. A CLI acrescenta `server`, `web` e `styleCheck` no build.
+
+#### Seções de menu (`navGroups`, kernel 2.1.0)
+
+O plugin pode criar uma seção no menu lateral, ou entrar numa que outro plugin já criou, declarando-a no manifesto:
+
+```json
+"navGroups": [{ "id": "integrations", "label": "Integrações" }]
+```
+
+E apontando os itens de `nav` para ela: `{ label: 'Splunk', group: 'integrations' }`.
+
+- `id` em kebab-case (2 a 30 caracteres); `label` de até 40 caracteres; até 5 seções por plugin.
+- As seções do app (`schedule`, `admin`, `settings`) não se declaram, só se referenciam.
+- Dois plugins com o mesmo `id` compartilham a seção; vale o rótulo da primeira declaração.
+- A ordem do menu é Plantão, Gestão, as seções dos plugins (na ordem declarada) e Configuração. Seção sem nenhum item visível ao usuário some, como as do app.
+- Item cujo `group` ninguém declarou cai em Gestão (`admin`), para não sumir do menu. Quem usa `navGroups` deve pedir `kernelApi` `^2.1.0`: num kernel mais antigo o campo é ignorado.
 
 ## Permissões
 
@@ -153,13 +169,14 @@ Depois de atualizar o plugin, o Admin concede as permissões novas aos papéis e
 
 ## Versionamento do contrato (`KERNEL_API_VERSION`)
 
-O contrato do kernel tem versão própria, `KERNEL_API_VERSION` em `apps/api/src/plugins/types.ts` (hoje `2.0.0`), independente da versão do app. O plugin declara a faixa aceita em `kernelApi`, sempre no formato `^MAJOR.MINOR.PATCH`.
+O contrato do kernel tem versão própria, `KERNEL_API_VERSION` em `apps/api/src/plugins/types.ts` (hoje `2.1.0`), independente da versão do app. O plugin declara a faixa aceita em `kernelApi`, sempre no formato `^MAJOR.MINOR.PATCH`.
 
 - O kernel instala o plugin se o **major** for o mesmo e o kernel for **igual ou mais novo** que o pedido. Exemplo: kernel `1.1.0` aceita `^1.0.0` e `^1.1.0`, recusa `^1.2.0` e `^2.0.0`.
 - **Patch**: correção sem mudar o contrato.
 - **Minor**: só adição compatível (novo campo em `ctx`, novo slot, novo evento, campo opcional no manifesto). Plugin antigo continua funcionando.
 - **Major**: qualquer quebra (remover ou mudar assinatura em `ctx`, mudar payload de evento do core, tornar obrigatório um campo do manifesto, mudar o formato do pacote). Plugins precisam de nova versão; anote no CHANGELOG do app.
 - **2.0.0**: `requireRole`/`PluginRole`/`PluginUser.role` saem; entram `permissions` no manifesto, `ctx.auth.requirePermission` e `PluginUser.permissions`; no front, `permission` substitui `role` e `usePermissions`/`<Can>` substituem `useRole`. Plugin `^1.x` é recusado no install com mensagem pedindo versão nova.
+- **2.1.0**: `navGroups` no manifesto (seções de menu declaradas por plugins) e `PluginNavItem.group` aceita o `id` delas; `GET /api/plugins/manifest` devolve `navGroups` de cada plugin. Compatível: plugin `^2.0.0` continua funcionando.
 - Mudou o contrato? Atualize `KERNEL_API_VERSION`, o comentário de versão em `packages/plugin-sdk/src/index.ts`, o `kernelApi` do template da CLI e o do plugin de referência, juntos.
 
 Eventos do core que plugins assinam (`team.member_added` etc.) fazem parte do contrato: o payload só ganha campos em minor.

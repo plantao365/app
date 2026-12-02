@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { settingsSchemaSchema, type SettingsSchema } from './settings-schema.js';
 
 /** Versão do contrato do kernel (ver packages/plugin-sdk). Mude o major ao quebrar o contrato. */
-export const KERNEL_API_VERSION = '2.0.0';
+export const KERNEL_API_VERSION = '2.1.0';
 
 export const PLUGIN_STATUSES = ['installed', 'enabled', 'disabled', 'failed'] as const;
 export type PluginStatus = (typeof PLUGIN_STATUSES)[number];
@@ -41,6 +41,20 @@ export const pluginCoreAccessSchema = z.object({
   reason: z.string().trim().min(1).max(300),
 });
 export type PluginCoreAccessDeclaration = z.infer<typeof pluginCoreAccessSchema>;
+
+/** Seções do menu do app; um plugin só as referencia, não as redeclara. */
+export const CORE_NAV_GROUPS = ['schedule', 'admin', 'settings'] as const;
+export const MAX_PLUGIN_NAV_GROUPS = 5;
+
+/** Seção de menu que o plugin cria (ou na qual entra, se outro plugin já a declarou). */
+export const pluginNavGroupSchema = z.object({
+  id: z
+    .string()
+    .regex(/^[a-z][a-z0-9-]{1,29}$/)
+    .refine((id) => !(CORE_NAV_GROUPS as readonly string[]).includes(id), 'reservado'),
+  label: z.string().trim().min(1).max(40),
+});
+export type PluginNavGroupDeclaration = z.infer<typeof pluginNavGroupSchema>;
 
 export const pluginManifestSchema = z.object({
   id: z
@@ -98,6 +112,24 @@ export const pluginManifestSchema = z.object({
     .max(20)
     .optional(),
   web: z.object({ entry: packagePath }).optional(),
+  /**
+   * Seções do menu que o plugin declara (kernel 2.1.0). Os itens de `nav` apontam para elas pelo
+   * `id`. Se outro plugin já declarou o mesmo `id`, os itens entram na mesma seção (vale o
+   * rótulo da primeira declaração). Seções do app (`schedule`, `admin`, `settings`) não se declaram.
+   */
+  navGroups: z
+    .array(pluginNavGroupSchema)
+    .max(MAX_PLUGIN_NAV_GROUPS)
+    .superRefine((list, ctx) => {
+      const seen = new Set<string>();
+      list.forEach((g, index) => {
+        if (seen.has(g.id)) {
+          ctx.addIssue({ code: 'custom', path: [index], message: `seção duplicada: ${g.id}` });
+        }
+        seen.add(g.id);
+      });
+    })
+    .optional(),
   /** Gravado pela CLI quando o CSS do pacote passou no lint de estilo; obrigatório com `web`. */
   styleCheck: z.literal('passed').optional(),
   /** Campos da configuração (subconjunto de JSON Schema); gera o formulário em /plugins/:id. */

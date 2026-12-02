@@ -82,6 +82,7 @@ describe.skipIf(!TEST_DATABASE_URL)('front dos plugins (/plugins-assets)', () =>
         id: 'web-demo',
         name: 'Web demo',
         version: '1.2.0',
+        navGroups: [],
         web: {
           // o hash do pacote na URL fura o cache immutable quando o conteúdo muda
           entry: expect.stringMatching(

@@ -40,6 +40,11 @@ const demo = definePluginWeb({
   },
 });
 
+const integrationsPlugin = definePluginWeb({
+  routes: [{ path: '', component: () => <PageHeader title="Splunk On-Call" /> }],
+  nav: [{ label: 'Splunk', group: 'integrations' }],
+});
+
 const loaded = (over: Partial<LoadedPlugin> = {}): LoadedPlugin => ({
   id: 'demo',
   name: 'Demo',
@@ -71,13 +76,19 @@ const manifest = {
   ],
 };
 
-function stubApi(role: 'manager' | 'member', manifestStatus = 200, extra: string[] = []) {
+function stubApi(
+  role: 'manager' | 'member',
+  manifestStatus = 200,
+  extra: string[] = [],
+  manifestBody: unknown = manifest,
+) {
   vi.stubGlobal(
     'fetch',
     vi.fn((url: string) => {
       if (url === '/auth/me') return Promise.resolve(json(user(role, extra)));
       if (url === '/api/teams') return Promise.resolve(json([{ id: 't1', name: 'Infra', role }]));
-      if (url === '/api/plugins/manifest') return Promise.resolve(json(manifest, manifestStatus));
+      if (url === '/api/plugins/manifest')
+        return Promise.resolve(json(manifestBody, manifestStatus));
       return Promise.resolve(json({}));
     }),
   );
@@ -112,6 +123,44 @@ describe('kernel de plugins no front', () => {
     const link = screen.getByRole('link', { name: /Contatos/ });
     expect(link.getAttribute('href')).toBe('/ext/demo');
     expect(link.querySelector('svg path')?.getAttribute('d')).toBe('M3 12h18');
+  });
+
+  it('cria a seção Integrações declarada no manifesto e põe o item do plugin nela', async () => {
+    plugins = [
+      loaded({ id: 'splunk-on-call', name: 'Splunk On-Call', module: integrationsPlugin }),
+    ];
+    stubApi('member', 200, [], {
+      plugins: [
+        {
+          id: 'splunk-on-call',
+          name: 'Splunk On-Call',
+          version: '1.0.0',
+          navGroups: [{ id: 'integrations', label: 'Integrações' }],
+          web: {
+            entry: '/plugins-assets/splunk-on-call/1.0.0/web/remoteEntry.js',
+            remote: 'plugin_splunk_on_call',
+          },
+        },
+      ],
+    });
+    renderApp('/home');
+    const toggle = await screen.findByRole('button', { name: 'Integrações' });
+    const section = toggle.closest('.nav-group') as HTMLElement;
+    expect(
+      within(section)
+        .getByRole('link', { name: /Splunk/ })
+        .getAttribute('href'),
+    ).toBe('/ext/splunk-on-call');
+  });
+
+  it('sem declaração no manifesto, o item da seção desconhecida aparece em Gestão', async () => {
+    plugins = [
+      loaded({ id: 'splunk-on-call', name: 'Splunk On-Call', module: integrationsPlugin }),
+    ];
+    stubApi('member');
+    renderApp('/home');
+    await screen.findByRole('link', { name: /Splunk/ });
+    expect(screen.queryByRole('button', { name: 'Integrações' })).toBeNull();
   });
 
   it('mostra na home o conteúdo do plugin, junto da marca do app', async () => {

@@ -1,9 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { api } from '../api/client';
+import { mergeNavGroups, type NavGroupDeclaration } from '../layout/nav';
 import type { LoadedPlugin, PluginLoader, PluginManifestEntry } from './types';
 
 interface PluginState {
   plugins: LoadedPlugin[];
+  /** Seções de menu declaradas pelos plugins ativos (sem repetir o id). */
+  navGroups: NavGroupDeclaration[];
   loading: boolean;
 }
 
@@ -14,6 +17,7 @@ interface PluginContextValue extends PluginState {
 
 const PluginCtx = createContext<PluginContextValue>({
   plugins: [],
+  navGroups: [],
   loading: false,
   reload: () => undefined,
 });
@@ -31,7 +35,7 @@ export function PluginProvider({
   loader?: PluginLoader;
   children: ReactNode;
 }) {
-  const [state, setState] = useState<PluginState>({ plugins: [], loading: true });
+  const [state, setState] = useState<PluginState>({ plugins: [], navGroups: [], loading: true });
   const [revision, setRevision] = useState(0);
   const reload = useCallback(() => setRevision((r) => r + 1), []);
 
@@ -40,17 +44,24 @@ export function PluginProvider({
     api
       .get<{ plugins: PluginManifestEntry[] }>('/api/plugins/manifest')
       .then(async ({ plugins }) => {
+        const navGroups = mergeNavGroups(plugins.flatMap((p) => p.navGroups ?? []));
         const web = plugins.filter((p) => p.web);
-        if (web.length === 0) return [];
+        if (web.length === 0) return { loaded: [], navGroups };
         const load = loader ?? (await import('./loader')).loadFederatedPlugins;
-        return load(web);
+        return { loaded: await load(web), navGroups };
       })
       .catch((err: unknown) => {
         console.error('Falha ao carregar o manifesto de plugins', err);
         return null;
       })
-      .then((plugins) => {
-        if (alive) setState((s) => ({ plugins: plugins ?? s.plugins, loading: false }));
+      .then((result) => {
+        if (alive) {
+          setState((s) => ({
+            plugins: result?.loaded ?? s.plugins,
+            navGroups: result?.navGroups ?? s.navGroups,
+            loading: false,
+          }));
+        }
       });
     return () => {
       alive = false;
