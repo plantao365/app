@@ -1,3 +1,4 @@
+import { CORE_SCOPES, checkAppRange, type CoreScope } from '@plantao365/plugin-sdk';
 import { z } from 'zod';
 import { settingsSchemaSchema, type SettingsSchema } from './settings-schema.js';
 
@@ -34,13 +35,30 @@ export const pluginPermissionKey = (
   p: Pick<PluginPermissionDeclaration, 'resource' | 'action'>,
 ) => `${pluginId}.${p.resource}:${p.action}`;
 
+/** Acesso ao core pedido pelo plugin; só vale depois de autorizado na instalação. */
+export const pluginCoreAccessSchema = z.object({
+  scope: z.enum(CORE_SCOPES),
+  reason: z.string().trim().min(1).max(300),
+});
+export type PluginCoreAccessDeclaration = z.infer<typeof pluginCoreAccessSchema>;
+
 export const pluginManifestSchema = z.object({
   id: z
     .string()
     .regex(/^[a-z][a-z0-9-]{1,39}$/)
     // Colidiriam com rotas de /api/plugins e do front.
     .refine(
-      (id) => !['catalog', 'core', 'keys', 'manifest', 'store', 'upload'].includes(id),
+      (id) =>
+        ![
+          'catalog',
+          'core',
+          'core-access',
+          'inspect',
+          'keys',
+          'manifest',
+          'store',
+          'upload',
+        ].includes(id),
       'reservado',
     ),
   name: z.string().trim().min(1).max(100),
@@ -48,6 +66,28 @@ export const pluginManifestSchema = z.object({
   description: z.string().trim().max(500).optional(),
   /** Faixa do contrato do kernel, no formato `^MAJOR.MINOR.PATCH`. */
   kernelApi: z.string().regex(/^\^\d+\.\d+\.\d+$/),
+  /**
+   * Faixa de versões do app (build) com a qual o plugin funciona, ex.: `>=1.33.0 <2.0.0`.
+   * Sem ela o install não checa a versão do app (só `kernelApi`).
+   */
+  plantao365: z
+    .string()
+    .refine((r) => checkAppRange(r) === null, 'faixa inválida')
+    .optional(),
+  /** Acessos ao core que o plugin precisa; o administrador revisa e autoriza cada um. */
+  requires: z
+    .array(pluginCoreAccessSchema)
+    .max(CORE_SCOPES.length)
+    .superRefine((list, ctx) => {
+      const seen = new Set<string>();
+      list.forEach((r, index) => {
+        if (seen.has(r.scope)) {
+          ctx.addIssue({ code: 'custom', path: [index], message: `acesso duplicado: ${r.scope}` });
+        }
+        seen.add(r.scope);
+      });
+    })
+    .optional(),
   server: z.object({ entry: packagePath }).optional(),
   /**
    * Rotas do plugin (relativas a /api/extensions/<id>) que o convidado pode ler (GET/HEAD).
@@ -83,6 +123,15 @@ export const pluginManifestSchema = z.object({
 });
 export type PluginManifest = z.infer<typeof pluginManifestSchema>;
 
+/** Acesso ao core pedido pelo plugin e a decisão do administrador. */
+export interface PluginCoreAccessSummary {
+  scope: CoreScope;
+  label: string;
+  description: string;
+  reason: string;
+  granted: boolean;
+}
+
 export interface PluginSummary {
   id: string;
   name: string;
@@ -92,6 +141,9 @@ export interface PluginSummary {
   error: string | null;
   settings: Record<string, unknown>;
   settingsSchema: SettingsSchema | null;
+  /** Faixa de versões do app declarada no manifesto. */
+  plantao365: string | null;
+  requires: PluginCoreAccessSummary[];
   /** Carregado nesta instância da API. */
   active: boolean;
   installedAt: string;
@@ -101,6 +153,8 @@ export interface PluginSummary {
 export type PluginErrorCode =
   | 'invalid_package'
   | 'incompatible_kernel'
+  | 'incompatible_app'
+  | 'invalid_grants'
   | 'version_conflict'
   | 'plugin_not_found'
   | 'activation_failed'
@@ -112,6 +166,8 @@ const STATUS: Record<PluginErrorCode, 400 | 404 | 409 | 422 | 502 | 503> = {
   invalid_settings: 422,
   invalid_package: 400,
   incompatible_kernel: 422,
+  incompatible_app: 422,
+  invalid_grants: 400,
   version_conflict: 409,
   plugin_not_found: 404,
   activation_failed: 422,

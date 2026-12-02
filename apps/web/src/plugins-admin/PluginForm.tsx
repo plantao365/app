@@ -218,6 +218,29 @@ export function PluginForm() {
               </span>
             </label>
           </FormSection>
+          <FormSection
+            title="Acesso ao core"
+            description="Recursos do Plantão365 que o plugin pediu e se você os autorizou na instalação."
+          >
+            {plugin.requires.length === 0 ? (
+              <p className="muted">Este plugin não pede acesso a recursos do core.</p>
+            ) : (
+              <ul className="plugins-review-list ui-field--wide" aria-label="Acesso ao core">
+                {plugin.requires.map((r) => (
+                  <li key={r.scope}>
+                    <strong>{r.label}</strong> <span className="muted">({r.scope})</span> —{' '}
+                    {r.granted ? 'Autorizado' : 'Não autorizado'}
+                    <span className="muted block">{r.reason}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {plugin.plantao365 && (
+              <p className="muted ui-field--wide">
+                Compatível com o Plantão365 {plugin.plantao365}.
+              </p>
+            )}
+          </FormSection>
           <FormSection title="Configuração" description="Campos declarados pelo próprio plugin.">
             {schema && Object.keys(schema.properties).length > 0 ? (
               <div className="ui-fields">

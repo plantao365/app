@@ -106,6 +106,7 @@ export function PluginsList() {
                     <th scope="col">Nome</th>
                     <th scope="col">Versão</th>
                     <th scope="col">Situação</th>
+                    <th scope="col">Acesso ao core</th>
                     <th scope="col">
                       <span className="sr-only">Ações</span>
                     </th>
@@ -126,6 +127,21 @@ export function PluginsList() {
                       <td>
                         {STATUS_LABELS[p.status]}
                         {p.error && <span className="muted block">{p.error}</span>}
+                      </td>
+                      <td>
+                        {p.requires.length === 0 ? (
+                          <span className="muted">—</span>
+                        ) : (
+                          p.requires.map((r) => (
+                            <span key={r.scope} className="block">
+                              {r.label}
+                              <span className="muted">
+                                {' '}
+                                · {r.granted ? 'autorizado' : 'negado'}
+                              </span>
+                            </span>
+                          ))
+                        )}
                       </td>
                       <td className="ui-col-actions">
                         <Link

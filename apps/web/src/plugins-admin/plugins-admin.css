@@ -1,3 +1,13 @@
+.plugins-review-list {
+  margin: 0;
+  padding-left: 1.2em;
+  text-align: left;
+}
+
+.plugins-review-list li + li {
+  margin-top: 8px;
+}
+
 /* oklab: em oklch o matiz entre o âmbar e a borda azulada passa pelo verde. */
 .plugins-warning {
   padding: 10px 12px;

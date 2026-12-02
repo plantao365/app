@@ -427,6 +427,44 @@ describe('consulta de permissões', () => {
     expect(screen.queryByRole('link', { name: /Editar/ })).toBeNull();
   });
 
+  it('lista os plugins que usam cada acesso ao core', async () => {
+    mockApi((url) => {
+      if (url === '/api/roles') return json(ROLES);
+      if (url === '/api/plugins/core-access') {
+        return json({
+          access: [
+            {
+              scope: 'schedule:read',
+              label: 'Consultar a escala',
+              description: 'Ler os plantões publicados.',
+              plugins: [
+                { id: 'contacts', name: 'Contatos', granted: true, status: 'enabled' },
+                { id: 'extra', name: 'Extra', granted: false, status: 'installed' },
+              ],
+            },
+            { scope: 'members:read', label: 'Consultar membros', description: 'Ler.', plugins: [] },
+          ],
+        });
+      }
+      return undefined;
+    });
+    renderApp('/permissions');
+    const table = await screen.findByRole('table', { name: 'Acesso de plugins ao core' });
+    const rows = within(table).getAllByRole('row').slice(1);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]!.textContent).toContain('Consultar a escala');
+    expect(rows[0]!.textContent).toContain('Contatos · autorizado');
+    expect(rows[0]!.textContent).toContain('Extra · negado');
+    expect(rows[1]!.textContent).toContain('—');
+  });
+
+  it('sem a lista de acessos ao core, o catálogo de permissões continua', async () => {
+    mockApi((url) => (url === '/api/roles' ? json(ROLES) : undefined));
+    renderApp('/permissions');
+    await screen.findByRole('table', { name: 'Permissões' });
+    expect(screen.queryByRole('table', { name: 'Acesso de plugins ao core' })).toBeNull();
+  });
+
   it('filtra por recurso, origem e busca', async () => {
     mockApi((url) => (url === '/api/roles' ? json(ROLES) : undefined));
     const user = userEvent.setup();

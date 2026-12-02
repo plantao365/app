@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   buildEnv,
   checkPermissions,
+  checkRequires,
   create,
   lintStyles,
   main,
@@ -42,6 +43,18 @@ describe('CLI plantao-plugin', () => {
       'permissions[0].label: obrigatório.',
     ]);
     expect(checkPermissions({})).toEqual(['deve ser uma lista.']);
+  });
+
+  it('checkRequires aponta escopo desconhecido, motivo vazio e duplicidade', () => {
+    const ok = { scope: 'schedule:read', reason: 'Mostrar a escala.' };
+    expect(checkRequires(undefined)).toEqual([]);
+    expect(checkRequires([ok])).toEqual([]);
+    expect(checkRequires([ok, ok])).toEqual(['requires[1]: acesso duplicado schedule:read.']);
+    expect(checkRequires([{ scope: 'users:delete', reason: '' }])).toEqual([
+      'requires[0].scope: use um de schedule:read, members:read.',
+      'requires[0].reason: explique por que o plugin precisa do acesso.',
+    ]);
+    expect(checkRequires({})).toEqual(['deve ser uma lista.']);
   });
 
   it('create gera o projeto com manifesto, server, web e CSS dentro do escopo', async () => {
