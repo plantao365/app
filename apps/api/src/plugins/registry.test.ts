@@ -435,10 +435,17 @@ describe.skipIf(!TEST_DATABASE_URL)('kernel de plugins', () => {
     expect(same.status).toBe(409);
     expect(await same.json()).toMatchObject({ error: 'not_newer' });
     expect((await update('demo', manager, demoPackage('1.0.5', 'v0'))).status).toBe(409);
-    const other = await update('demo', manager, upload(manifest('outro-id', '9.0.0'), {}));
+    const other = await update(
+      'demo',
+      manager,
+      upload(manifest('outro-id', '9.0.0'), { 'server/index.js': '' }),
+    );
     expect(other.status).toBe(400);
     expect(await other.json()).toMatchObject({ error: 'invalid_package' });
-    expect((await update('nope', manager, upload(manifest('nope', '1.0.0'), {}))).status).toBe(404);
+    expect(
+      (await update('nope', manager, upload(manifest('nope', '1.0.0'), { 'server/index.js': '' })))
+        .status,
+    ).toBe(404);
     expect((await update('demo', manager, { archive: 'x' })).status).toBe(400);
 
     const res = await update('demo', manager, demoPackage('1.2.0', 'v3'));
