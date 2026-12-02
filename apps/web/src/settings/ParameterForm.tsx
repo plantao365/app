@@ -4,7 +4,22 @@ import { api } from '../api/client';
 import { describe } from '../schedule-admin/types';
 import { FormActions, FormPage, FormSection } from '@plantao365/web-sdk';
 import { SETTINGS_PATH } from './paths';
-import { CONSECUTIVE_SHIFTS_KEY, PARAMETER_DEFS, type TeamParameters } from './types';
+import {
+  AUDIT_RETENTION_KEY,
+  AUDIT_RETENTION_MAX_DAYS,
+  AUDIT_RETENTION_MIN_DAYS,
+  CONSECUTIVE_SHIFTS_KEY,
+  fetchParameterValues,
+  PARAMETER_DEFS,
+  type ParameterValues,
+} from './types';
+
+/** Valor digitado válido: inteiro entre o mínimo e o máximo de dias. */
+const parseDays = (text: string): number | null => {
+  if (!/^\d+$/.test(text.trim())) return null;
+  const n = Number(text);
+  return n >= AUDIT_RETENTION_MIN_DAYS && n <= AUDIT_RETENTION_MAX_DAYS ? n : null;
+};
 
 /** Edição de um parâmetro da equipe; salvar e cancelar voltam à listagem. */
 export function ParameterForm() {
@@ -12,15 +27,18 @@ export function ParameterForm() {
   const def = PARAMETER_DEFS.find((d) => d.key === key);
   const navigate = useNavigate();
   const [allow, setAllow] = useState<boolean | null>(null);
+  const [days, setDays] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (!def) return;
     const controller = new AbortController();
-    api
-      .get<TeamParameters>('/api/parameters', controller.signal)
-      .then((p) => setAllow(p.allowConsecutiveShifts))
+    fetchParameterValues((url, signal) => api.get(url, signal), controller.signal)
+      .then((p: ParameterValues) => {
+        setAllow(p.allowConsecutiveShifts);
+        setDays(String(p.auditRetentionDays));
+      })
       .catch((err: unknown) => {
         if (!controller.signal.aborted) {
           setLoadError(describe(err, 'Não foi possível carregar o parâmetro.'));
@@ -49,7 +67,7 @@ export function ParameterForm() {
       </FormPage>
     );
   }
-  if (allow === null) {
+  if (allow === null || days === null) {
     return (
       <p className="status" role="status">
         Carregando…
@@ -57,14 +75,33 @@ export function ParameterForm() {
     );
   }
 
+  const isRetention = def!.key === AUDIT_RETENTION_KEY;
+  const parsedDays = parseDays(days);
+  const daysError =
+    isRetention && parsedDays === null
+      ? `Informe um número inteiro de dias entre ${AUDIT_RETENTION_MIN_DAYS} e ${AUDIT_RETENTION_MAX_DAYS}.`
+      : null;
+
   const save = async () => {
+    if (daysError) return;
     setBusy(true);
     try {
-      await api.put<TeamParameters>(
-        '/api/parameters',
-        { allowConsecutiveShifts: allow },
-        { successMessage: 'Parâmetro atualizado. Vale para os próximos rascunhos gerados.' },
-      );
+      if (isRetention) {
+        await api.put(
+          '/api/parameters/audit-retention',
+          { days: parsedDays },
+          {
+            successMessage:
+              'Parâmetro atualizado. Registros mais antigos são excluídos no próximo login.',
+          },
+        );
+      } else {
+        await api.put(
+          '/api/parameters',
+          { allowConsecutiveShifts: allow },
+          { successMessage: 'Parâmetro atualizado. Vale para os próximos rascunhos gerados.' },
+        );
+      }
       back();
     } catch {
       // O interceptor já exibe o toast de erro.
@@ -77,7 +114,11 @@ export function ParameterForm() {
     <FormPage
       crumbs={crumbs}
       title={`Editar parâmetro: ${def!.name.toLowerCase()}`}
-      description="Vale para os próximos rascunhos gerados; escalas já geradas não mudam."
+      description={
+        isRetention
+          ? 'Vale para todas as equipes; a limpeza roda a cada login.'
+          : 'Vale para os próximos rascunhos gerados; escalas já geradas não mudam.'
+      }
       onSubmit={() => void save()}
     >
       {def!.key === CONSECUTIVE_SHIFTS_KEY && (
@@ -110,7 +151,32 @@ export function ParameterForm() {
           </fieldset>
         </FormSection>
       )}
-      <FormActions busy={busy} onCancel={back} />
+      {isRetention && (
+        <FormSection
+          title="Retenção do histórico"
+          description="Registros de auditoria com idade superior a esse número de dias são excluídos de forma definitiva, de forma assíncrona, sempre que alguém faz login. Padrão: 90 dias."
+        >
+          <label className="ui-field">
+            Dias de retenção ({AUDIT_RETENTION_MIN_DAYS} a {AUDIT_RETENTION_MAX_DAYS})
+            <input
+              type="number"
+              inputMode="numeric"
+              min={AUDIT_RETENTION_MIN_DAYS}
+              max={AUDIT_RETENTION_MAX_DAYS}
+              step={1}
+              value={days}
+              onChange={(e) => setDays(e.target.value)}
+              aria-invalid={daysError !== null}
+            />
+          </label>
+          {daysError && (
+            <p className="alert" role="alert">
+              {daysError}
+            </p>
+          )}
+        </FormSection>
+      )}
+      <FormActions busy={busy} onCancel={back} saveDisabled={daysError !== null} />
     </FormPage>
   );
 }

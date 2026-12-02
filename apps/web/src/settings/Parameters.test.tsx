@@ -11,11 +11,17 @@ import { ParameterForm } from './ParameterForm';
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
-function mockApi(allowConsecutiveShifts: boolean) {
+function mockApi(allowConsecutiveShifts: boolean, auditDays = 90) {
   const fetchMock = vi.fn((url: string, init: RequestInit = {}) => {
     const method = init.method ?? 'GET';
     if (url === '/api/parameters' && method === 'GET') {
       return Promise.resolve(json({ allowConsecutiveShifts }));
+    }
+    if (url === '/api/parameters/audit-retention' && method === 'GET') {
+      return Promise.resolve(json({ days: auditDays }));
+    }
+    if (url === '/api/parameters/audit-retention' && method === 'PUT') {
+      return Promise.resolve(new Response(init.body as string, { status: 200 }));
     }
     if (url === '/api/parameters' && method === 'PUT') {
       return Promise.resolve(new Response(init.body as string, { status: 200 }));
@@ -60,6 +66,15 @@ describe('configurações > parâmetros: listagem', () => {
     await user.click(screen.getByRole('button', { name: 'Limpar filtros' }));
     expect(screen.getByText('Não permitido')).toBeTruthy();
   });
+
+  it('lista a retenção da auditoria com o valor atual', async () => {
+    mockApi(true, 30);
+    renderApp('/settings');
+    expect(await screen.findByText('30 dias')).toBeTruthy();
+    expect(
+      screen.getByRole('link', { name: 'Editar Retenção do histórico de auditoria' }),
+    ).toBeTruthy();
+  });
 });
 
 describe('configurações > parâmetros: formulário', () => {
@@ -97,6 +112,41 @@ describe('configurações > parâmetros: formulário', () => {
     await waitFor(() =>
       expect(screen.getByRole('heading', { name: 'Configurações' })).toBeTruthy(),
     );
+    expect(putCall(fetchMock)).toBeUndefined();
+  });
+
+  it('retenção da auditoria: salva os dias informados', async () => {
+    const fetchMock = mockApi(true, 90);
+    const user = userEvent.setup();
+    renderApp('/settings/parameters/audit-retention');
+    const input = (await screen.findByLabelText(/Dias de retenção/)) as HTMLInputElement;
+    expect(input.value).toBe('90');
+
+    await user.clear(input);
+    await user.type(input, '30');
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Configurações' })).toBeTruthy(),
+    );
+    const call = putCall(fetchMock)!;
+    expect(call[0]).toBe('/api/parameters/audit-retention');
+    expect(JSON.parse((call[1] as RequestInit).body as string)).toEqual({ days: 30 });
+  });
+
+  it('retenção da auditoria: valor fora de 1 a 365 bloqueia o salvar', async () => {
+    const fetchMock = mockApi(true, 90);
+    const user = userEvent.setup();
+    renderApp('/settings/parameters/audit-retention');
+    const input = await screen.findByLabelText(/Dias de retenção/);
+    for (const bad of ['0', '366']) {
+      await user.clear(input);
+      await user.type(input, bad);
+      expect(screen.getByRole('alert').textContent).toContain('entre 1 e 365');
+      expect((screen.getByRole('button', { name: 'Salvar' }) as HTMLButtonElement).disabled).toBe(
+        true,
+      );
+    }
     expect(putCall(fetchMock)).toBeUndefined();
   });
 });

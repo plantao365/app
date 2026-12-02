@@ -3,7 +3,14 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Sql } from '../db.js';
 import { createTestDb, type TestDb } from '../test-utils.js';
 import { createAuditRouter } from './router.js';
-import { AUDIT_MAX_LIMIT, listAudit, recordAudit } from './service.js';
+import {
+  AUDIT_MAX_LIMIT,
+  getAuditRetentionDays,
+  listAudit,
+  purgeExpiredAudit,
+  recordAudit,
+  saveAuditRetentionDays,
+} from './service.js';
 
 const ACTOR_A = '11111111-1111-4111-8111-111111111111';
 const ACTOR_B = '22222222-2222-4222-8222-222222222222';
@@ -203,5 +210,56 @@ describe('createAuditRouter', () => {
     const db = {} as Sql;
     expect(() => createAuditRouter({ db } as never)).toThrow(/guard/);
     expect(() => createAuditRouter({ db, guard: undefined as never })).toThrow(/guard/);
+  });
+});
+
+describe.skipIf(!process.env['TEST_DATABASE_URL'])('retenção da auditoria (PostgreSQL)', () => {
+  let t: TestDb;
+
+  beforeAll(async () => {
+    t = await createTestDb();
+  });
+  afterAll(async () => {
+    await t.drop();
+  });
+  beforeEach(async () => {
+    await t.sql`select set_config('plantao365.audit_purge', 'on', false)`;
+    await t.sql`delete from audit_log`;
+    await t.sql`select set_config('plantao365.audit_purge', 'off', false)`;
+  });
+
+  const seedAged = async (days: number, action: string) => {
+    await t.sql`insert into audit_log (occurred_at, action, entity_type)
+      values (now() - ${days}::int * interval '1 day' - interval '1 hour', ${action}, 'x')`;
+  };
+
+  it('padrão de 90 dias: remove só o que passou do limite', async () => {
+    expect(await getAuditRetentionDays(t.sql)).toBe(90);
+    await seedAged(91, 'velho');
+    await seedAged(89, 'recente');
+    expect(await purgeExpiredAudit(t.sql)).toBe(1);
+    const rows = await t.sql<{ action: string }[]>`select action from audit_log`;
+    expect(rows.map((r) => r.action)).toEqual(['recente']);
+  });
+
+  it('respeita o valor configurado', async () => {
+    await saveAuditRetentionDays(t.sql, 7);
+    await seedAged(8, 'velho');
+    await seedAged(6, 'recente');
+    expect(await purgeExpiredAudit(t.sql)).toBe(1);
+    const rows = await t.sql<{ action: string }[]>`select action from audit_log`;
+    expect(rows.map((r) => r.action)).toEqual(['recente']);
+    await saveAuditRetentionDays(t.sql, 90);
+  });
+
+  it('fora da rotina de limpeza, o audit_log continua append-only', async () => {
+    await seedAged(500, 'velho');
+    await expect(t.sql`delete from audit_log`).rejects.toThrow(/append-only/);
+    await expect(t.sql`update audit_log set action = 'x'`).rejects.toThrow(/append-only/);
+  });
+
+  it('o banco recusa retenção fora de 1..365', async () => {
+    await expect(saveAuditRetentionDays(t.sql, 0)).rejects.toThrow();
+    await expect(saveAuditRetentionDays(t.sql, 366)).rejects.toThrow();
   });
 });

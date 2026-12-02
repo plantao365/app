@@ -10,18 +10,17 @@ import {
   usePagination,
 } from '@plantao365/web-sdk';
 import { parameterPath } from './paths';
-import { PARAMETER_DEFS, type TeamParameters } from './types';
+import { fetchParameterValues, PARAMETER_DEFS, type ParameterValues } from './types';
 
 /** Parâmetros da equipe: um registro por linha; a edição abre em rota própria. */
 export function ParametersList() {
-  const [params, setParams] = useState<TeamParameters | null>(null);
+  const [params, setParams] = useState<ParameterValues | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
 
   useEffect(() => {
     const controller = new AbortController();
-    api
-      .get<TeamParameters>('/api/parameters', controller.signal)
+    fetchParameterValues((url, signal) => api.get(url, signal), controller.signal)
       .then(setParams)
       .catch((err: unknown) => {
         if (!controller.signal.aborted) {
