@@ -39,14 +39,14 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('parameters (PostgreSQL)', ()
     await t.drop();
   });
 
-  it('começa permitindo dias seguidos (padrão)', async () => {
+  it('começa permitindo dias seguidos (padrão); só quem tem parameter:view lê', async () => {
     expect((await call('GET', '/parameters', member)).status).toBe(403);
     const res = await call('GET', '/parameters', manager);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ allowConsecutiveShifts: true });
   });
 
-  it('só quem tem parameter:edit altera; valida e audita', async () => {
+  it('só gestor altera, valida e audita', async () => {
     const off = { allowConsecutiveShifts: false };
     expect((await call('PUT', '/parameters', member, off)).status).toBe(403);
     expect(
@@ -66,6 +66,36 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('parameters (PostgreSQL)', ()
     ]);
   });
 
+  it('retenção da auditoria: padrão 90, exige as permissões de parâmetros, 1 a 365, audita', async () => {
+    const res = await call('GET', '/parameters/audit-retention', manager);
+    expect(await res.json()).toEqual({ days: 90 });
+    expect((await call('GET', '/parameters/audit-retention', member)).status).toBe(403);
+    expect((await call('PUT', '/parameters/audit-retention', member, { days: 30 })).status).toBe(
+      403,
+    );
+    for (const days of [0, 366, 1.5, '30', null]) {
+      expect((await call('PUT', '/parameters/audit-retention', manager, { days })).status).toBe(
+        400,
+      );
+    }
+    expect((await call('PUT', '/parameters/audit-retention', manager, { days: 1 })).status).toBe(
+      200,
+    );
+    expect((await call('PUT', '/parameters/audit-retention', manager, { days: 365 })).status).toBe(
+      200,
+    );
+    expect((await call('PUT', '/parameters/audit-retention', manager, { days: 30 })).status).toBe(
+      200,
+    );
+    expect(await (await call('GET', '/parameters/audit-retention', manager)).json()).toEqual({
+      days: 30,
+    });
+    const [last] = await sql<{ before: unknown; after: unknown }[]>`
+      select before, after from audit_log
+      where action = 'parameters.audit_retention.update' order by id desc limit 1`;
+    expect(last).toEqual({ before: { days: 365 }, after: { days: 30 } });
+  });
+
   it('a geração respeita o parâmetro: sem repetir a mesma pessoa em dias seguidos', async () => {
     await call('PUT', '/parameters', manager, { allowConsecutiveShifts: false });
     const res = await call('POST', '/schedules/generate', manager, {
@@ -80,6 +110,62 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('parameters (PostgreSQL)', ()
     expect(preferenceViolations).toEqual([]);
     for (let i = 1; i < shifts.length; i++) {
       expect(shifts[i]!.userId).not.toBe(shifts[i - 1]!.userId);
+    }
+  });
+});
+
+describe.skipIf(!process.env['TEST_DATABASE_URL'])('parameters na geração, único elegível', () => {
+  let t: TestDb;
+  let sql: Sql;
+  let app: ReturnType<typeof buildTestApp>;
+  let manager: TestUser;
+  let solo: TestUser;
+
+  const call = (method: string, path: string, body: unknown) =>
+    app.request(path, {
+      method,
+      headers: { cookie: manager.cookie, ...csrfHeaders, 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+
+  const generate = async (from: string, to: string) => {
+    const res = await call('POST', '/schedules/generate', { from, to });
+    expect(res.status).toBe(201);
+    return (await res.json()) as {
+      shifts: Array<{ userId: string | null }>;
+      preferenceViolations: Array<{ userId: string; kind: string }>;
+    };
+  };
+
+  beforeAll(async () => {
+    t = await createTestDb();
+    sql = t.sql;
+    app = buildTestApp(sql, (a) => {
+      a.route('/', createParametersRouter({ db: sql }));
+      a.route('/', createSchedulesRouter({ db: sql, now: () => new Date('2027-06-01T12:00:00Z') }));
+    });
+    manager = await loginAs(sql, { email: 'g@x.com', role: 'manager' });
+    solo = await loginAs(sql, { email: 'solo@x.com' });
+    await sql`update team_members set participates_in_rotation = false where user_id = ${manager.id}`;
+  });
+
+  afterAll(async () => {
+    await t.drop();
+  });
+
+  it('permitido (padrão): o único elegível assume dias seguidos sem violação', async () => {
+    const { shifts, preferenceViolations } = await generate('2027-07-05', '2027-07-07');
+    expect(shifts.map((s) => s.userId)).toEqual([solo.id, solo.id, solo.id]);
+    expect(preferenceViolations).toEqual([]);
+  });
+
+  it('não permitido: sem alternativa atribui mesmo assim e reporta consecutive_day', async () => {
+    await call('PUT', '/parameters', { allowConsecutiveShifts: false });
+    const { shifts, preferenceViolations } = await generate('2027-08-02', '2027-08-04');
+    expect(shifts.map((s) => s.userId)).toEqual([solo.id, solo.id, solo.id]);
+    expect(preferenceViolations).toHaveLength(2);
+    for (const v of preferenceViolations) {
+      expect(v).toMatchObject({ userId: solo.id, kind: 'consecutive_day' });
     }
   });
 });

@@ -94,7 +94,7 @@ describe('pacote de plugin', () => {
   });
 
   it('o kernel atual exige o contrato 2.x (plugin 1.x é recusado)', () => {
-    expect(KERNEL_API_VERSION).toBe('2.0.0');
+    expect(KERNEL_API_VERSION).toBe('2.1.0');
     expect(isKernelCompatible('^2.0.0')).toBe(true);
     expect(isKernelCompatible('^1.2.0')).toBe(false);
   });

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { Hono } from 'hono';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createLogger } from '../logger.js';
 import { createTestIdp } from '../test-app.js';
 import { createTestDb, TEST_DATABASE_URL, type TestDb } from '../test-utils.js';
@@ -91,6 +91,19 @@ describe.skipIf(!TEST_DATABASE_URL)('auth', () => {
     );
     return res;
   }
+
+  it('login exclui da auditoria os registros acima da retenção', async () => {
+    await addUser('ret@example.com');
+    await t.sql`insert into audit_log (occurred_at, action, entity_type)
+      values (now() - interval '91 days', 'ret-velho', 'x'), (now() - interval '1 day', 'ret-novo', 'x')`;
+    const res = await mockLogin(buildApp(), 'ret@example.com');
+    expect(res.status).toBe(302);
+    await vi.waitFor(async () => {
+      const rows = await t.sql<{ action: string }[]>`
+        select action from audit_log where action like 'ret-%'`;
+      expect(rows.map((r) => r.action)).toEqual(['ret-novo']);
+    });
+  });
 
   it('login creates a session for a registered active user', async () => {
     await addUser('ana@example.com');

@@ -199,6 +199,7 @@ export function App() {
           </Route>
           <Route element={<RequirePermission permission={ACCESS.pluginInstall} />}>
             <Route path="plugins/upload" element={<PluginUploadForm />} />
+            <Route path="plugins/:id/update" element={<PluginUploadForm />} />
             {PLUGIN_STORE_ENABLED && (
               <Route path="plugins/store/:id" element={<StorePluginForm />} />
             )}

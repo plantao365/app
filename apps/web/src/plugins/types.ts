@@ -5,6 +5,8 @@ export interface PluginManifestEntry {
   id: string;
   name: string;
   version: string;
+  /** Seções de menu declaradas no manifesto (kernel 2.1.0). */
+  navGroups?: { id: string; label: string }[];
   /** URL do remoteEntry (mesma origem) e nome do container Module Federation. */
   web: { entry: string; remote: string } | null;
 }

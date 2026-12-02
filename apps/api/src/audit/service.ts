@@ -119,3 +119,35 @@ export async function listAudit(sqlOrTx: SqlOrTx, filters: AuditFilters = {}): P
 
   return { items: rows.map(toRecord), total: Number(counted[0]?.total ?? 0), limit, offset };
 }
+
+export const AUDIT_RETENTION_MIN_DAYS = 1;
+export const AUDIT_RETENTION_MAX_DAYS = 365;
+export const AUDIT_RETENTION_DEFAULT_DAYS = 90;
+
+/** Dias de retenção da auditoria (parâmetro global); sem linha, o padrão. */
+export async function getAuditRetentionDays(sqlOrTx: SqlOrTx): Promise<number> {
+  const sql = sqlOrTx as Sql;
+  const [row] = await sql<{ days: number }[]>`
+    select audit_retention_days as days from system_parameters where id`;
+  return row?.days ?? AUDIT_RETENTION_DEFAULT_DAYS;
+}
+
+export async function saveAuditRetentionDays(sqlOrTx: SqlOrTx, days: number): Promise<void> {
+  const sql = sqlOrTx as Sql;
+  await sql`
+    insert into system_parameters (id, audit_retention_days) values (true, ${days})
+    on conflict (id) do update set audit_retention_days = excluded.audit_retention_days,
+      updated_at = now()`;
+}
+
+/** Exclui registros mais antigos que a retenção configurada; devolve quantos saíram. */
+export async function purgeExpiredAudit(db: Sql): Promise<number> {
+  return db.begin(async (txRaw) => {
+    const tx = txRaw as unknown as Sql;
+    await tx`select set_config('plantao365.audit_purge', 'on', true)`;
+    const days = await getAuditRetentionDays(tx);
+    const deleted = await tx`
+      delete from audit_log where occurred_at < now() - ${days}::int * interval '1 day'`;
+    return deleted.count;
+  });
+}

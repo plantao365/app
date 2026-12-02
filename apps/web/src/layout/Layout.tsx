@@ -9,10 +9,8 @@ import { effectiveTheme, setTheme, type Theme } from '../theme';
 import { Avatar } from './Avatar';
 import { ConfigWarningsBanner } from './ConfigWarningsBanner';
 import { BrandMark, Icon } from './icons';
-import { NAV_GROUP_LABELS, PROFILE_PATH, navItemsFor, pluginNavItems, type NavGroup } from './nav';
+import { PROFILE_PATH, navGroupsFor, navItemsFor, pluginNavItems, type NavGroup } from './nav';
 import { PluginProvider, usePlugins } from '../plugins/PluginContext';
-
-const GROUP_ORDER: NavGroup[] = ['schedule', 'admin', 'settings'];
 
 const COLLAPSED_KEY = 'plantao365-nav-collapsed';
 
@@ -109,7 +107,7 @@ function LayoutShell() {
   const { user, logout } = useAuth();
   const { activeTeam, loading } = useTeam();
   const { can, activeRole } = usePermissions();
-  const { plugins } = usePlugins();
+  const { plugins, navGroups } = usePlugins();
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
   const [collapsed, toggleGroup] = useCollapsedGroups();
@@ -125,7 +123,7 @@ function LayoutShell() {
   if (!user) return null;
   // Sem as permissões da equipe ativa (carga inicial ou troca de equipe) não há menu: nenhum item
   // proibido pisca na tela.
-  const items = loading ? [] : navItemsFor(can, pluginNavItems(plugins));
+  const items = loading ? [] : navItemsFor(can, pluginNavItems(plugins, navGroups));
   const roleLabel = loading ? '' : user.isMaster ? 'Master' : (activeRole?.name ?? 'Convidado');
   const hasProfile = can(ACCESS.profile);
   const current = pathname.startsWith(PROFILE_PATH)
@@ -163,7 +161,7 @@ function LayoutShell() {
               // Só navegar fecha o drawer no mobile; recolher seção mantém aberto.
               onClick={(e) => (e.target as Element).closest('a') && setOpen(false)}
             >
-              {GROUP_ORDER.map((group) => {
+              {navGroupsFor(navGroups).map(({ id: group, label: groupLabel }) => {
                 const groupItems = items.filter((item) => item.group === group);
                 if (groupItems.length === 0) return null;
                 const expanded = !collapsed.includes(group);
@@ -176,7 +174,7 @@ function LayoutShell() {
                       aria-controls={`nav-${group}`}
                       onClick={() => toggleGroup(group)}
                     >
-                      {NAV_GROUP_LABELS[group]}
+                      {groupLabel}
                       <Icon name="chevron" size={14} />
                     </button>
                     <ul id={`nav-${group}`} hidden={!expanded}>
