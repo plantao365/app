@@ -22,6 +22,7 @@ const role = (over: Partial<Role> = {}): Role => ({
   name: 'Coordenação',
   description: 'Acompanha as escalas.',
   systemKey: null,
+  isDefault: false,
   permissions: ['schedule:view'],
   usageCount: 0,
   ...over,
@@ -39,6 +40,7 @@ const GUEST: Role = role({
   id: '10000000-0000-4000-8000-000000000002',
   name: 'Convidado',
   systemKey: 'guest',
+  isDefault: true,
   permissions: ['schedule:view'],
   usageCount: 3,
 });
@@ -391,6 +393,35 @@ describe('formulário de papel', () => {
     mockApi((url) => (url === `/api/roles/${GUEST.id}` ? json(GUEST) : undefined));
     renderApp(`/roles/${GUEST.id}`);
     expect(await screen.findByRole('button', { name: 'Salvar' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Excluir' })).toBeNull();
+  });
+
+  it('marcar "Papel padrão" envia isDefault; o papel padrão atual já vem marcado e fixo', async () => {
+    const fetchMock = mockApi((url, init) => {
+      if (url === `/api/roles/${COORD.id}` && init?.method === 'PUT') return json(COORD);
+      if (url === `/api/roles/${COORD.id}`) return json(COORD);
+      if (url === `/api/roles/${GUEST.id}`) return json(GUEST);
+      if (url === '/api/roles') return json([COORD]);
+      return undefined;
+    });
+    const user = userEvent.setup();
+    const first = renderApp(`/roles/${COORD.id}`);
+    const box = (await screen.findByRole('checkbox', {
+      name: /Papel padrão/,
+    })) as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    await user.click(box);
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(writes(fetchMock)).toHaveLength(1));
+    expect(JSON.parse(writes(fetchMock)[0]![2] as string)).toMatchObject({ isDefault: true });
+    first.unmount();
+
+    renderApp(`/roles/${GUEST.id}`);
+    const current = (await screen.findByRole('checkbox', {
+      name: /Papel padrão/,
+    })) as HTMLInputElement;
+    expect(current.checked).toBe(true);
+    expect(current.disabled).toBe(true);
     expect(screen.queryByRole('button', { name: 'Excluir' })).toBeNull();
   });
 

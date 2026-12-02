@@ -47,6 +47,7 @@ export function RoleForm() {
             name: found.name,
             description: found.description,
             permissions: found.permissions,
+            isDefault: found.isDefault,
           });
         }
         setLoaded(true);
@@ -89,7 +90,8 @@ export function RoleForm() {
   const readOnly = role?.systemKey === 'admin' || (!isNew && !can('role:edit'));
   const selected: ReadonlySet<string> = new Set(values.permissions);
   const inUse = (role?.usageCount ?? 0) > 0;
-  const canDelete = !isNew && role !== null && role.systemKey === null && can('role:delete');
+  const canDelete =
+    !isNew && role !== null && role.systemKey === null && !role.isDefault && can('role:delete');
 
   const patch = (p: Partial<RoleFormValues>) => {
     setErrors({});
@@ -109,6 +111,8 @@ export function RoleForm() {
       name: values.name.trim(),
       description: values.description.trim(),
       permissions: values.permissions,
+      // Só envia ao marcar: desmarcar o padrão atual é recusado, e o padrão muda ao marcar outro.
+      ...(values.isDefault && !role?.isDefault ? { isDefault: true } : {}),
     };
     setBusy(true);
     try {
@@ -182,10 +186,28 @@ export function RoleForm() {
                 )}
               </label>
             </div>
+            {role?.systemKey !== 'admin' && (
+              <label className="ui-choice" htmlFor={`${fieldId}-default`}>
+                <input
+                  id={`${fieldId}-default`}
+                  type="checkbox"
+                  checked={values.isDefault}
+                  disabled={role?.isDefault === true}
+                  onChange={(e) => patch({ isDefault: e.target.checked })}
+                />
+                Papel padrão
+                <span className="muted">
+                  {' '}
+                  Vale para quem não tem papel na equipe selecionada. Só um papel é o padrão; para
+                  trocá-lo, marque outro.
+                </span>
+              </label>
+            )}
             {role && (
               <p className="muted">
                 Em uso: {usageLabel(role.usageCount)}.
                 {role.systemKey === 'guest' && ' Papel de sistema: não pode ser excluído.'}
+                {role.isDefault && ' Papel padrão: não pode ser excluído.'}
               </p>
             )}
           </FormSection>

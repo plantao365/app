@@ -320,6 +320,95 @@ describe.skipIf(!TEST_DATABASE_URL)('cadastro de papéis e permissões', () => {
     });
   });
 
+  describe('papel padrão', () => {
+    const roleOf = async (id: string) =>
+      (await (await call(admin, 'GET', `/api/roles/${id}`)).json()) as {
+        isDefault: boolean;
+        permissions: string[];
+      };
+
+    it('o Convidado nasce como padrão e só há um padrão', async () => {
+      const roles = (await (await call(admin, 'GET', '/api/roles')).json()) as {
+        id: string;
+        isDefault: boolean;
+      }[];
+      expect(roles.filter((r) => r.isDefault).map((r) => r.id)).toEqual([GUEST_ROLE_ID]);
+    });
+
+    it('marcar outro papel troca o padrão e audita; o padrão não é excluído nem desmarcado', async () => {
+      const body = { name: 'Básico', permissions: ['schedule:view'] };
+      const set = await call(admin, 'PUT', `/api/roles/${basicRoleId}`, {
+        ...body,
+        isDefault: true,
+      });
+      expect(set.status).toBe(200);
+      expect(await set.json()).toMatchObject({ isDefault: true });
+      expect((await roleOf(GUEST_ROLE_ID)).isDefault).toBe(false);
+      const trail = await auditOf(basicRoleId);
+      expect(trail.find((a) => a.action === 'set_default')).toMatchObject({
+        before: { defaultRoleId: GUEST_ROLE_ID },
+        after: { defaultRoleId: basicRoleId },
+      });
+
+      const off = await call(admin, 'PUT', `/api/roles/${basicRoleId}`, {
+        ...body,
+        isDefault: false,
+      });
+      expect(off.status).toBe(409);
+      expect(await off.json()).toMatchObject({ error: 'default_required' });
+      const del = await call(admin, 'DELETE', `/api/roles/${basicRoleId}`);
+      expect(del.status).toBe(409);
+      expect(await del.json()).toMatchObject({ error: 'role_default' });
+
+      // Devolve o padrão ao Convidado para não afetar os demais testes.
+      const guest = await roleOf(GUEST_ROLE_ID);
+      const back = await call(admin, 'PUT', `/api/roles/${GUEST_ROLE_ID}`, {
+        name: 'Convidado',
+        permissions: guest.permissions,
+        isDefault: true,
+      });
+      expect(back.status).toBe(200);
+      expect((await roleOf(basicRoleId)).isDefault).toBe(false);
+    });
+
+    it('quem não tem as permissões do papel não o define como padrão', async () => {
+      const res = await call(rh, 'PUT', `/api/roles/${auditorRoleId}`, {
+        name: 'Auditor',
+        permissions: ['audit:view'],
+        isDefault: true,
+      });
+      expect(res.status).toBe(403);
+      expect(await res.json()).toMatchObject({ error: 'privilege_escalation' });
+      expect((await roleOf(auditorRoleId)).isDefault).toBe(false);
+    });
+
+    it('o Admin não pode ser o padrão', async () => {
+      const res = await call(admin, 'PUT', `/api/roles/${ADMIN_ROLE_ID}`, {
+        name: 'Admin',
+        permissions: [],
+        isDefault: true,
+      });
+      expect(res.status).toBe(409);
+      expect(await res.json()).toMatchObject({ error: 'role_immutable' });
+    });
+
+    it('cria um papel já como padrão', async () => {
+      const res = await call(admin, 'POST', '/api/roles', {
+        name: 'Padrão novo',
+        permissions: ['schedule:view'],
+        isDefault: true,
+      });
+      expect(res.status).toBe(201);
+      const created = (await res.json()) as { id: string; isDefault: boolean };
+      expect(created.isDefault).toBe(true);
+      expect((await roleOf(GUEST_ROLE_ID)).isDefault).toBe(false);
+      await t.sql`update roles set is_default = false where is_default`;
+      await t.sql`update roles set is_default = true where id = ${GUEST_ROLE_ID}`;
+      const del = await call(admin, 'DELETE', `/api/roles/${created.id}`);
+      expect(del.status).toBe(204);
+    });
+  });
+
   describe('exclusão', () => {
     it('exige role:delete', async () => {
       expect((await call(plain, 'DELETE', `/api/roles/${basicRoleId}`)).status).toBe(403);

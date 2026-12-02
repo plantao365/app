@@ -194,7 +194,6 @@ describe.skipIf(!TEST_DATABASE_URL)('paridade da matriz com as rotas', () => {
       // Testes próprios abaixo.
       'swap:view-team',
       'swap:approve',
-      'team:view-all',
       'unavailability:create-team',
       'unavailability:delete-team',
       'collective-vacation:create',
@@ -210,12 +209,12 @@ describe.skipIf(!TEST_DATABASE_URL)('paridade da matriz com as rotas', () => {
     );
   });
 
-  it('só o convidado enxerga todas as equipes (team:view-all)', async () => {
+  it('o seletor de equipe é livre: todos os papéis enxergam todas as equipes', async () => {
     const count = async (role: DefaultRole) =>
       ((await (await request(role, 'GET', '/api/teams')).json()) as unknown[]).length;
     expect(await count('guest')).toBe(2);
-    expect(await count('member')).toBe(1);
-    expect(await count('manager')).toBe(1);
+    expect(await count('member')).toBe(2);
+    expect(await count('manager')).toBe(2);
   });
 
   it('só o gestor cadastra exceção para outros e férias coletivas', async () => {

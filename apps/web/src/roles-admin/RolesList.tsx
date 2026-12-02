@@ -108,6 +108,7 @@ export function RolesList() {
                       <td>
                         {r.name}
                         {r.systemKey && <span className="roles-badge">Sistema</span>}
+                        {r.isDefault && <span className="roles-badge">Padrão</span>}
                       </td>
                       <td>{r.description || <span className="muted">—</span>}</td>
                       <td>{r.permissions.length}</td>

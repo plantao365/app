@@ -27,6 +27,7 @@ export const roleInputSchema = z
       .array(z.string().regex(PERMISSION_KEY, 'Permissão inválida'))
       .max(1000)
       .transform((keys) => [...new Set(keys)].sort()),
+    isDefault: z.boolean().optional(),
   })
   .strict();
 
@@ -35,11 +36,13 @@ interface RoleRow {
   name: string;
   description: string;
   systemKey: 'admin' | 'guest' | null;
+  isDefault: boolean;
   usageCount: number;
 }
 
 const ROLE_COLUMNS = (sql: Sql) => sql`
   r.id, r.name, r.description, r.system_key as "systemKey",
+  r.is_default as "isDefault",
   ((select count(*) from users u where u.role_id = r.id)
     + (select count(*) from team_members m where m.role_id = r.id))::int as "usageCount"`;
 
@@ -148,6 +151,42 @@ async function assertNameFree(tx: Sql, name: string, exceptId?: string): Promise
   if (dup) throw NAME_IN_USE();
 }
 
+/**
+ * Assume (`true`) ou recusa abandonar (`false` no atual) o papel padrão. Omitido ou igual ao
+ * estado atual não muda nada. Quem define o padrão concede as permissões dele a todos que não têm
+ * papel, então vale a regra de escalada: só com as permissões do papel.
+ */
+async function applyDefault(
+  tx: Sql,
+  actor: AuthUser,
+  roleId: string,
+  wasDefault: boolean,
+  requested: boolean | undefined,
+  permissions: readonly string[],
+): Promise<void> {
+  if (requested === undefined || requested === wasDefault) return;
+  if (!requested) {
+    throw new RolesError(
+      409,
+      'default_required',
+      'Defina outro papel como padrão para que este deixe de ser o padrão',
+    );
+  }
+  const missing = notHeldBy(actor, permissions);
+  if (missing.length > 0) throw escalation(missing);
+  const [previous] = await tx<{ id: string }[]>`select id from roles where is_default`;
+  await tx`update roles set is_default = false where is_default`;
+  await tx`update roles set is_default = true, updated_at = now() where id = ${roleId}`;
+  await recordAudit(tx, {
+    actorId: actor.id,
+    action: 'set_default',
+    entityType: 'role',
+    entityId: roleId,
+    before: { defaultRoleId: previous?.id ?? null },
+    after: { defaultRoleId: roleId },
+  });
+}
+
 const snapshot = (name: string, description: string, permissions: string[]) => ({
   name,
   description,
@@ -177,6 +216,7 @@ export async function createRole(db: Sql, actor: AuthUser, input: RoleInput): Pr
         entityId: role!.id,
         after: snapshot(input.name, input.description, input.permissions),
       });
+      await applyDefault(tx, actor, role!.id, false, input.isDefault, input.permissions);
       return role!.id;
     });
     return await getRole(db, id);
@@ -188,9 +228,16 @@ export async function createRole(db: Sql, actor: AuthUser, input: RoleInput): Pr
 /** Lê e trava o papel; Admin não se altera nem se exclui. */
 async function lockRole(tx: Sql, id: string) {
   const [role] = await tx<
-    { id: string; name: string; description: string; systemKey: 'admin' | 'guest' | null }[]
+    {
+      id: string;
+      name: string;
+      description: string;
+      systemKey: 'admin' | 'guest' | null;
+      isDefault: boolean;
+    }[]
   >`
-    select id, name, description, system_key as "systemKey" from roles where id = ${id} for update`;
+    select id, name, description, system_key as "systemKey", is_default as "isDefault"
+    from roles where id = ${id} for update`;
   if (!role) throw new RolesError(404, 'role_not_found', 'Papel não encontrado');
   if (role.systemKey === 'admin') {
     throw new RolesError(409, 'role_immutable', 'O papel Admin não pode ser alterado nem excluído');
@@ -256,6 +303,7 @@ export async function updateRole(
           after: { permissions: input.permissions, added, removed },
         });
       }
+      await applyDefault(tx, actor, id, before.isDefault, input.isDefault, input.permissions);
     });
   } catch (err) {
     throw isUniqueViolation(err) ? NAME_IN_USE() : err;
@@ -269,6 +317,13 @@ export async function deleteRole(db: Sql, actor: AuthUser, id: string): Promise<
     const role = await lockRole(tx, id);
     if (role.systemKey === 'guest') {
       throw new RolesError(409, 'role_protected', 'O papel Convidado não pode ser excluído');
+    }
+    if (role.isDefault) {
+      throw new RolesError(
+        409,
+        'role_default',
+        'O papel padrão não pode ser excluído; defina outro papel como padrão antes',
+      );
     }
     const [usage] = await tx<{ users: number; teamMembers: number }[]>`
       select (select count(*) from users where role_id = ${id})::int as users,

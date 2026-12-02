@@ -7,8 +7,8 @@ export const TEAM_HEADER = 'X-Team-Id';
 
 /**
  * Resolve a equipe ativa da requisição em `c.var.teamId`. O front envia `X-Team-Id`; sem o
- * header usa a primeira equipe acessível (ordem alfabética). Equipe fora do acesso do usuário
- * responde 403. Também aplica ao `user` as permissões efetivas e o rodízio dele na equipe ativa.
+ * header usa a primeira equipe em que o usuário tem vínculo (ordem alfabética). Todas as equipes
+ * são acessíveis; equipe inexistente responde 403. Também aplica ao `user` as permissões efetivas e o rodízio dele na equipe ativa.
  * Montar depois do sessionMiddleware.
  */
 export function teamMiddleware({ db }: { db: Sql }) {

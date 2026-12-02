@@ -54,7 +54,6 @@ código fica inativa. Permissão de plugin não tem concessão padrão: só o Ad
 | `balance-adjustment:create`     | Lançar ajuste no saldo de um membro.                     |   ✔   |   ✔    |   —    |     —     |
 | `balance-adjustment:delete`     | Excluir um ajuste de saldo.                              |   ✔   |   ✔    |   —    |     —     |
 | `team:view`                     | Ver as equipes a que tem acesso.                         |   ✔   |   ✔    |   ✔    |     ✔     |
-| `team:view-all`                 | Acessar qualquer equipe, mesmo sem vínculo.              |   ✔   |   —    |   —    |     ✔     |
 | `team:create`                   | Criar uma equipe.                                        |   ✔   |   ✔    |   —    |     —     |
 | `team:edit`                     | Alterar os dados de uma equipe.                          |   ✔   |   ✔    |   —    |     —     |
 | `team:delete`                   | Excluir uma equipe sem escalas.                          |   ✔   |   ✔    |   —    |     —     |
@@ -112,8 +111,9 @@ papel global; sem nenhum dos dois, as do Convidado. São lidas do banco a cada r
 papel vale na requisição seguinte, sem novo login. `GET /auth/me` devolve `activeRole` e
 `permissions` da equipe ativa.
 
-- `team:view-all` só vale vindo do papel global ou do Convidado; num papel de vínculo não abre
-  outras equipes.
+- O seletor de equipe é livre: toda pessoa vê todas as equipes. O que muda por equipe é o papel:
+  o do vínculo (somado ao global) e, sem vínculo nem papel global, o **papel padrão**. Se nenhum
+  papel carregar, vale o padrão. O Admin global tem todas as permissões em qualquer equipe.
 - Operações sobre uma equipe (`/api/teams/:id/...`) exigem a permissão na equipe ativa e também
   na equipe alvo; sem ela na alvo, a resposta é `404`.
 - Regras por registro continuam valendo além da permissão: só o destinatário responde uma troca,
@@ -168,9 +168,16 @@ Em **Configuração** (só quem tem `role:view`; o Admin):
 - **Atribuir um papel**: em **Gestão > Equipes > Membros**, escolha o papel de cada vínculo (vale só para aquela equipe). O mesmo usuário pode ser Gestor numa equipe e Membro em outra. Papel global (Admin, ou quem não tem equipe) vem do cadastro do usuário.
 - A mudança vale na requisição seguinte; o front relê as permissões ao recarregar a página.
 
+### Papel padrão
+
+Quem não tem papel na equipe selecionada (nem papel global) assume o **papel padrão**. Por padrão é
+o Convidado, mas o Admin pode marcar outro papel em **Papéis > Papel padrão**; só um por vez, e ele
+não pode ser excluído nem ser o Admin. Se nenhum papel carregar, vale o padrão (na falta dele, o
+Convidado). Quem define o padrão precisa ter as permissões do papel (sem escalada de privilégio).
+
 ### Convidado
 
-Quem entra pelo SSO sem convite e sem vínculo não tem papel: vale o Convidado. Hoje ele lê só o calendário da escala publicada, os feriados, os horários dos turnos e as equipes. O Admin pode ampliar ou reduzir o Convidado como qualquer outro papel; o que ele recebe vale para todos os usuários sem papel.
+Papel de sistema que nasce como padrão. Quem entra pelo SSO sem convite e sem vínculo não tem papel: vale o padrão, inicialmente o Convidado. Hoje ele lê só o calendário da escala publicada, os feriados, os horários dos turnos e as equipes. O Admin pode ampliar ou reduzir o Convidado como qualquer outro papel; o que ele recebe vale para todos os usuários sem papel.
 
 ### Convenção para quem desenvolve
 

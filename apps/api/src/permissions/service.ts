@@ -90,11 +90,24 @@ export async function permissionsOfUser(db: Sql, userId: string): Promise<string
 }
 
 /**
- * Permissões ativas concedidas pelo conjunto de papéis (união). Sem papel nenhum vale o
- * Convidado. O Admin tem todas, inclusive as de plugins, sem linhas em `role_permissions`.
+ * Papel padrão (`roles.is_default`), aplicado a quem não tem papel. Se nenhum estiver marcado ou
+ * a leitura falhar, vale o Convidado: ninguém fica sem papel.
+ */
+export async function defaultRoleId(db: Sql): Promise<string> {
+  try {
+    const [row] = await db<{ id: string }[]>`select id from roles where is_default limit 1`;
+    return row?.id ?? GUEST_ROLE_ID;
+  } catch {
+    return GUEST_ROLE_ID;
+  }
+}
+
+/**
+ * Permissões ativas concedidas pelo conjunto de papéis (união). Sem papel nenhum vale o papel
+ * padrão. O Admin tem todas, inclusive as de plugins, sem linhas em `role_permissions`.
  */
 export async function permissionsOfRoles(db: Sql, roleIds: readonly string[]): Promise<string[]> {
-  const ids = roleIds.length > 0 ? [...roleIds] : [GUEST_ROLE_ID];
+  const ids = roleIds.length > 0 ? [...roleIds] : [await defaultRoleId(db)];
   const rows = await db<{ key: string }[]>`
     select p.key from permissions p
     where p.active and (
