@@ -31,7 +31,6 @@ describe('catálogo de permissões do core', () => {
       'holiday:view',
       'schedule:view',
       'team:view',
-      'team:view-all',
       'work-hours:view',
     ]);
   });

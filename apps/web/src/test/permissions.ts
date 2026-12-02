@@ -3,13 +3,7 @@ import { CORE_PERMISSIONS } from '../auth/permissions';
 
 export type TestRole = 'admin' | 'manager' | 'member' | 'guest';
 
-const GUEST = [
-  'schedule:view',
-  'work-hours:view',
-  'team:view',
-  'team:view-all',
-  'holiday:view',
-] as const;
+const GUEST = ['schedule:view', 'work-hours:view', 'team:view', 'holiday:view'] as const;
 
 const MEMBER = [
   'schedule:view',

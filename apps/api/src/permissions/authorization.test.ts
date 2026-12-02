@@ -137,17 +137,38 @@ describe.skipIf(!TEST_DATABASE_URL)('autorização por permissão', () => {
     expect((await call(user, 'GET', '/api/me/balance')).status).toBe(200);
   });
 
-  it('team:view-all só abre outras equipes quando vem do papel global', async () => {
-    const user = await loginAs(t.sql, { email: 'a@x.com' });
-    const wide = await createRole('Amplo', 'team:view', 'team:view-all');
-    await createTeam('Outra');
-    const count = async () =>
-      ((await (await call(user, 'GET', '/api/teams')).json()) as unknown[]).length;
+  it('o seletor é livre: o papel muda por equipe e, sem vínculo, vale o padrão', async () => {
+    const user = await loginAs(t.sql, { email: 'a@x.com', role: 'manager' });
+    const other = await createTeam('Zulu');
+    const teams = (await (await call(user, 'GET', '/api/teams')).json()) as unknown[];
+    expect(teams).toHaveLength(2);
 
-    await setLinkRole(user.id, wide);
-    expect(await count()).toBe(1);
-    await t.sql`update users set role_id = ${wide} where id = ${user.id}`;
-    expect(await count()).toBe(2);
+    expect((await me(user)).activeRole.name).toBe('Gestor');
+    const outside = await me(user, other);
+    expect(outside.activeRole).toEqual({ id: GUEST_ROLE_ID, name: 'Convidado' });
+    expect(outside.permissions).not.toContain('schedule:publish');
+
+    // Trocar o padrão vale na equipe sem vínculo, mas não onde a pessoa já tem papel.
+    const viewer = await createRole('Leitor', 'team:view', 'schedule:view', 'audit:view');
+    await t.sql`update roles set is_default = false where is_default`;
+    await t.sql`update roles set is_default = true where id = ${viewer}`;
+    expect((await me(user, other)).activeRole.name).toBe('Leitor');
+    expect((await call(user, 'GET', '/api/audit', undefined, other)).status).toBe(200);
+    expect((await me(user)).activeRole.name).toBe('Gestor');
+  });
+
+  it('sem nenhum papel padrão marcado, vale o Convidado', async () => {
+    await t.sql`update roles set is_default = false`;
+    const visitor = await loginWithoutTeam('sem-padrao@x.com');
+    expect((await me(visitor)).activeRole).toEqual({ id: GUEST_ROLE_ID, name: 'Convidado' });
+  });
+
+  it('o Admin global altera qualquer coisa em qualquer equipe, sem vínculo', async () => {
+    const admin = await loginWithoutTeam('admin2@x.com', ADMIN_ROLE_ID);
+    const other = await createTeam('Zulu');
+    expect((await me(admin, other)).activeRole.name).toBe('Admin');
+    const res = await call(admin, 'PATCH', `/api/teams/${other}`, { name: 'Zulu 2' }, other);
+    expect(res.status).toBe(200);
   });
 
   it('Admin global administra qualquer equipe sem vínculo', async () => {

@@ -101,12 +101,6 @@ export const CORE_PERMISSIONS = [
   ),
 
   permission('team:view', EVERYONE, 'Ver equipes', 'Ver as equipes a que tem acesso.'),
-  permission(
-    'team:view-all',
-    ['guest'],
-    'Ver todas as equipes',
-    'Acessar qualquer equipe, mesmo sem vínculo.',
-  ),
   permission('team:create', MANAGERS, 'Criar equipe', 'Criar uma equipe.'),
   permission('team:edit', MANAGERS, 'Editar equipe', 'Alterar os dados de uma equipe.'),
   permission('team:delete', MANAGERS, 'Excluir equipe', 'Excluir uma equipe sem escalas.'),

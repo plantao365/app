@@ -5,6 +5,7 @@ import type { Sql } from '../db.js';
 import { localIsoDate } from '../email/format.js';
 import {
   compatRole,
+  defaultRoleId,
   GUEST_ROLE_ID,
   MANAGER_ROLE_ID,
   MEMBER_ROLE_ID,
@@ -39,7 +40,7 @@ export type InvitationStatus = 'pending' | 'accepted' | 'declined';
 
 /** Equipe acessível e o acesso do usuário nela. */
 export interface TeamAccess extends TeamDto {
-  /** Papel do vínculo; sem vínculo, o global; sem nenhum, Convidado. */
+  /** Papel do vínculo; sem vínculo, o global; sem nenhum, o papel padrão. */
   roleId: string;
   /** Permissões efetivas na equipe: papel do vínculo somado ao global. */
   permissions: string[];
@@ -67,9 +68,10 @@ export class TeamsError extends Error {
 
 /**
  * Equipes acessíveis e permissões efetivas, lidas do banco a cada chamada (mudança de papel vale
- * na requisição seguinte). A equipe ativa é a pedida ou, sem ela entre as acessíveis, a primeira
- * em ordem alfabética. `team:view-all` abre todas as equipes e só vale vindo do papel global ou do
- * Convidado: um papel de vínculo não alcança outras equipes.
+ * na requisição seguinte). A equipe ativa é a pedida ou, sem ela, a primeira em que a pessoa tem
+ * vínculo (ordem alfabética) e, sem nenhum vínculo, a primeira da lista. Todas as equipes são acessíveis (o seletor é livre); o que muda por equipe
+ * é o papel: o do vínculo somado ao global e, sem nenhum, o papel padrão. O Admin global tem todas
+ * as permissões em qualquer equipe.
  */
 export async function resolveTeamAccess(
   db: Sql,
@@ -102,26 +104,30 @@ export async function resolveTeamAccess(
     if (!cache.has(key)) cache.set(key, permissionsOfRoles(db, ids));
     return cache.get(key)!;
   };
-  const linked = rows.some((r) => r.linkRoleId);
-  // Sem vínculo e sem papel global, `permissionsOfRoles` responde com o Convidado.
+  // Sem vínculo e sem papel global, `permissionsOfRoles` responde com o papel padrão.
+  const fallbackRoleId = user.globalRoleId ?? (await defaultRoleId(db));
   const unlinked = await permissionsOf([user.globalRoleId]);
-  const seesAll = (user.globalRoleId !== null || !linked) && unlinked.includes('team:view-all');
 
   const teams: TeamAccess[] = [];
+  const linkedIds = new Set<string>();
   for (const { linkRoleId, participates, ...team } of rows) {
-    if (!linkRoleId && !seesAll) continue;
+    if (linkRoleId) linkedIds.add(team.id);
     teams.push({
       ...team,
-      roleId: linkRoleId ?? user.globalRoleId ?? GUEST_ROLE_ID,
+      roleId: linkRoleId ?? fallbackRoleId,
       permissions: await permissionsOf([linkRoleId, user.globalRoleId]),
       participatesInRotation: participates ?? user.participatesInRotation,
     });
   }
-  const activeTeam = teams.find((t) => t.id === requestedTeamId) ?? teams[0];
+  // Sem pedido válido, a equipe ativa é a primeira em que a pessoa tem vínculo (senão, a primeira).
+  const activeTeam =
+    teams.find((t) => t.id === requestedTeamId) ??
+    teams.find((t) => linkedIds.has(t.id)) ??
+    teams[0];
   return {
     teams,
     activeTeam,
-    activeRoleId: activeTeam?.roleId ?? user.globalRoleId ?? GUEST_ROLE_ID,
+    activeRoleId: activeTeam?.roleId ?? fallbackRoleId,
     permissions: activeTeam?.permissions ?? unlinked,
   };
 }
@@ -229,8 +235,8 @@ export async function createTeam(db: Sql, actor: AuthUser, input: TeamInput): Pr
 const DEFAULT_TEAM_ID = '00000000-0000-0000-0000-000000000001';
 
 /**
- * Exige a permissão na equipe alvo (que pode não ser a ativa): vínculo, ou `team:view-all` no
- * papel global. Sem ela, responde como equipe inexistente.
+ * Exige a permissão na equipe alvo (que pode não ser a ativa): papel do vínculo somado ao global
+ * ou, sem nenhum, o papel padrão. Sem ela, responde como equipe inexistente.
  */
 async function assertCanManage(
   tx: Sql,

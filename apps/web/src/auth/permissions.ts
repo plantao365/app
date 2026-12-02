@@ -28,7 +28,6 @@ export const CORE_PERMISSIONS = [
   'balance-adjustment:create',
   'balance-adjustment:delete',
   'team:view',
-  'team:view-all',
   'team:create',
   'team:edit',
   'team:delete',

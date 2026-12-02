@@ -44,7 +44,7 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('equipes (PostgreSQL)', () =>
     await t.drop();
   });
 
-  it('lista só as equipes do usuário e recusa equipe alheia', async () => {
+  it('lista todas as equipes (seletor livre); sem vínculo vale o papel padrão', async () => {
     const gestor = await loginAs(sql, { email: 'g@x.com', role: 'manager' });
     const created = await call('POST', '/teams', gestor.cookie, undefined, { name: 'Infra' });
     expect(created.status).toBe(201);
@@ -52,11 +52,14 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('equipes (PostgreSQL)', () =>
 
     const outro = await loginAs(sql, { email: 'o@x.com', role: 'manager' });
     const list = (await (await call('GET', '/teams', outro.cookie)).json()) as { id: string }[];
-    expect(list.map((x) => x.id)).toEqual([DEFAULT_TEAM_ID]);
-
+    expect(list.map((x) => x.id).sort()).toEqual([DEFAULT_TEAM_ID, infra.id].sort());
+    // Na equipe sem vínculo, o outro gestor vale como Convidado: lê, mas não administra.
     expect(
       (await call('GET', '/shifts?from=2026-01-01&to=2026-01-02', outro.cookie, infra.id)).status,
-    ).toBe(403);
+    ).toBe(200);
+    expect((await call('GET', `/teams/${infra.id}/members`, outro.cookie, infra.id)).status).toBe(
+      403,
+    );
     expect(
       (await call('GET', '/shifts?from=2026-01-01&to=2026-01-02', gestor.cookie, infra.id)).status,
     ).toBe(200);

@@ -8,6 +8,7 @@ export {
   type PluginPermissionEntry,
 } from './plugin-catalog.js';
 export {
+  defaultRoleId,
   permissionsOfRoles,
   permissionsOfUser,
   rolesGrant,

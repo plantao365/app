@@ -4,6 +4,8 @@ export interface Role {
   description: string;
   /** 'admin' e 'guest' são papéis de sistema; os demais são `null`. */
   systemKey: 'admin' | 'guest' | null;
+  /** Papel padrão: vale para quem não tem papel na equipe. */
+  isDefault: boolean;
   permissions: string[];
   /** Vínculos que usam o papel (usuários com papel global + membros de equipe). */
   usageCount: number;
@@ -26,6 +28,7 @@ export interface RoleFormValues {
   name: string;
   description: string;
   permissions: string[];
+  isDefault: boolean;
 }
 
 export interface RoleFormErrors {
@@ -33,7 +36,12 @@ export interface RoleFormErrors {
   description?: string;
 }
 
-export const EMPTY_ROLE: RoleFormValues = { name: '', description: '', permissions: [] };
+export const EMPTY_ROLE: RoleFormValues = {
+  name: '',
+  description: '',
+  permissions: [],
+  isDefault: false,
+};
 
 export const sourceLabel = (source: string): string =>
   source === 'core' ? 'Core' : `Plugin ${source}`;
