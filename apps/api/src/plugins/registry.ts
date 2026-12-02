@@ -265,6 +265,7 @@ export class PluginRegistry implements DeliveryTarget {
       id: manifest.id,
       name: manifest.name,
       version: manifest.version,
+      navGroups: manifest.navGroups ?? [],
       web: manifest.web
         ? {
             // `?v=<sha>`: o remoteEntry não tem hash no nome e é servido como immutable; reinstalar

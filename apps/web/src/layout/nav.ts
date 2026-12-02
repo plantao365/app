@@ -18,7 +18,18 @@ export type NavIcon =
   | 'puzzle'
   | 'user';
 
-export type NavGroup = 'schedule' | 'admin' | 'settings';
+/** Seções do app, em ordem; as dos plugins entram antes de `settings` (Configuração fica por último). */
+export const CORE_NAV_GROUPS = ['schedule', 'admin', 'settings'] as const;
+export type CoreNavGroup = (typeof CORE_NAV_GROUPS)[number];
+
+/** Id de seção: as do app ou a que um plugin declarou no manifesto. */
+export type NavGroup = string;
+
+/** Seção de menu declarada por plugin (`navGroups` do manifesto, kernel 2.1.0). */
+export interface NavGroupDeclaration {
+  id: string;
+  label: string;
+}
 
 export interface NavItem {
   to: string;
@@ -31,7 +42,7 @@ export interface NavItem {
   permission: PermissionRequirement;
 }
 
-export const NAV_GROUP_LABELS: Record<NavGroup, string> = {
+export const NAV_GROUP_LABELS: Record<CoreNavGroup, string> = {
   schedule: 'Plantão',
   admin: 'Gestão',
   settings: 'Configuração',
@@ -117,14 +128,39 @@ export const firstAllowedPath = (can: Can): string => navItemsFor(can)[0]?.to ??
 /** Itens de menu declarados pelos plugins, em `/ext/<id>/<path>`. */
 export const pluginNavItems = (
   plugins: { id: string; module: { nav?: PluginNavItem[] } | null }[],
-): NavItem[] =>
-  plugins.flatMap((p) =>
+  declared: NavGroupDeclaration[] = [],
+): NavItem[] => {
+  const known = new Set<string>([...CORE_NAV_GROUPS, ...declared.map((g) => g.id)]);
+  return plugins.flatMap((p) =>
     (p.module?.nav ?? []).map((item) => ({
       to: `/ext/${p.id}${item.path ? `/${item.path}` : ''}`,
       label: item.label,
       icon: 'layers' as const,
       ...(item.icon && { iconPaths: item.icon }),
-      group: item.group,
+      // Seção que ninguém declarou cai em Gestão, para o item não sumir do menu.
+      group: known.has(item.group) ? item.group : 'admin',
       permission: (item.permission ?? 'plugin:use') as PermissionRequirement,
     })),
   );
+};
+
+const isCoreGroup = (id: string): id is CoreNavGroup =>
+  (CORE_NAV_GROUPS as readonly string[]).includes(id);
+
+/** Junta as declarações dos plugins: sem repetir o id (vale o rótulo da primeira) e sem seção do app. */
+export function mergeNavGroups(declared: NavGroupDeclaration[]): NavGroupDeclaration[] {
+  const seen = new Set<string>();
+  const merged: NavGroupDeclaration[] = [];
+  for (const group of declared) {
+    if (isCoreGroup(group.id) || seen.has(group.id)) continue;
+    seen.add(group.id);
+    merged.push({ id: group.id, label: group.label });
+  }
+  return merged;
+}
+
+/** Seções do menu em ordem: Plantão, Gestão, as dos plugins (na ordem declarada) e Configuração. */
+export const navGroupsFor = (declared: NavGroupDeclaration[]): NavGroupDeclaration[] => {
+  const label = (id: CoreNavGroup) => ({ id, label: NAV_GROUP_LABELS[id] });
+  return [label('schedule'), label('admin'), ...mergeNavGroups(declared), label('settings')];
+};

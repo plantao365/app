@@ -40,7 +40,11 @@ export interface PluginRoute {
   permission?: PermissionRequirement;
 }
 
-export type PluginNavGroup = 'schedule' | 'admin';
+/**
+ * Seção do menu: `schedule` ou `admin` (do app) ou o `id` de uma seção declarada em `navGroups`
+ * no manifesto (kernel 2.1.0). Id que ninguém declarou cai em `admin`.
+ */
+export type PluginNavGroup = string;
 
 export interface PluginNavItem {
   label: string;
