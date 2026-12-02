@@ -82,3 +82,59 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('parameters (PostgreSQL)', ()
     }
   });
 });
+
+describe.skipIf(!process.env['TEST_DATABASE_URL'])('parameters na geração, único elegível', () => {
+  let t: TestDb;
+  let sql: Sql;
+  let app: ReturnType<typeof buildTestApp>;
+  let manager: TestUser;
+  let solo: TestUser;
+
+  const call = (method: string, path: string, body: unknown) =>
+    app.request(path, {
+      method,
+      headers: { cookie: manager.cookie, ...csrfHeaders, 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+
+  const generate = async (from: string, to: string) => {
+    const res = await call('POST', '/schedules/generate', { from, to });
+    expect(res.status).toBe(201);
+    return (await res.json()) as {
+      shifts: Array<{ userId: string | null }>;
+      preferenceViolations: Array<{ userId: string; kind: string }>;
+    };
+  };
+
+  beforeAll(async () => {
+    t = await createTestDb();
+    sql = t.sql;
+    app = buildTestApp(sql, (a) => {
+      a.route('/', createParametersRouter({ db: sql }));
+      a.route('/', createSchedulesRouter({ db: sql, now: () => new Date('2027-06-01T12:00:00Z') }));
+    });
+    manager = await loginAs(sql, { email: 'g@x.com', role: 'manager' });
+    solo = await loginAs(sql, { email: 'solo@x.com' });
+    await sql`update team_members set participates_in_rotation = false where user_id = ${manager.id}`;
+  });
+
+  afterAll(async () => {
+    await t.drop();
+  });
+
+  it('permitido (padrão): o único elegível assume dias seguidos sem violação', async () => {
+    const { shifts, preferenceViolations } = await generate('2027-07-05', '2027-07-07');
+    expect(shifts.map((s) => s.userId)).toEqual([solo.id, solo.id, solo.id]);
+    expect(preferenceViolations).toEqual([]);
+  });
+
+  it('não permitido: sem alternativa atribui mesmo assim e reporta consecutive_day', async () => {
+    await call('PUT', '/parameters', { allowConsecutiveShifts: false });
+    const { shifts, preferenceViolations } = await generate('2027-08-02', '2027-08-04');
+    expect(shifts.map((s) => s.userId)).toEqual([solo.id, solo.id, solo.id]);
+    expect(preferenceViolations).toHaveLength(2);
+    for (const v of preferenceViolations) {
+      expect(v).toMatchObject({ userId: solo.id, kind: 'consecutive_day' });
+    }
+  });
+});
