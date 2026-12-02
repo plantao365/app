@@ -188,6 +188,7 @@ export type PluginErrorCode =
   | 'incompatible_app'
   | 'invalid_grants'
   | 'version_conflict'
+  | 'not_newer'
   | 'plugin_not_found'
   | 'activation_failed'
   | 'invalid_settings'
@@ -201,6 +202,7 @@ const STATUS: Record<PluginErrorCode, 400 | 404 | 409 | 422 | 502 | 503> = {
   incompatible_app: 422,
   invalid_grants: 400,
   version_conflict: 409,
+  not_newer: 409,
   plugin_not_found: 404,
   activation_failed: 422,
   store_disabled: 503,

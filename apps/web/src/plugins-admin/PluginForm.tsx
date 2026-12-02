@@ -1,9 +1,10 @@
 import { useEffect, useId, useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import { ConfirmDialog, FormActions, FormPage, FormSection } from '@plantao365/web-sdk';
 import { api } from '../api/client';
+import { usePermissions } from '../auth/usePermissions';
 import { usePlugins } from '../plugins/PluginContext';
-import { PLUGINS_PATH } from './paths';
+import { PLUGINS_PATH, pluginUpdatePath } from './paths';
 import {
   STATUS_LABELS,
   toFormValues,
@@ -22,6 +23,7 @@ export function PluginForm() {
   const navigate = useNavigate();
   const fieldId = useId();
   const { reload } = usePlugins();
+  const { can } = usePermissions();
   const [plugin, setPlugin] = useState<PluginSummary | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [enabled, setEnabled] = useState(false);
@@ -205,6 +207,16 @@ export function PluginForm() {
             {plugin.error && (
               <p className="alert" role="alert">
                 {plugin.error}
+              </p>
+            )}
+            {can('plugin:install') && (
+              <p className="ui-field--wide">
+                <Link to={pluginUpdatePath(plugin.id)} className="btn sm">
+                  Atualizar
+                </Link>
+                <span className="muted block">
+                  Instala um pacote de versão mais nova; status e configuração são mantidos.
+                </span>
               </p>
             )}
             <label className="ui-field ui-field--wide">

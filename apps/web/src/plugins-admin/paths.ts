@@ -10,4 +10,5 @@ export type PluginsTab = 'installed' | 'store';
 export const pluginsTabPath = (tab: PluginsTab) =>
   tab === 'installed' ? PLUGINS_PATH : `${PLUGINS_PATH}?tab=${tab}`;
 export const PLUGIN_UPLOAD_PATH = `${PLUGINS_PATH}/upload`;
+export const pluginUpdatePath = (id: string) => `${PLUGINS_PATH}/${id}/update`;
 export const storePluginPath = (id: string) => `${PLUGINS_PATH}/store/${id}`;

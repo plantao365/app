@@ -171,6 +171,13 @@ describe('formulário de plugin', () => {
     ]);
   });
 
+  it('Atualizar leva à tela de atualização do plugin', async () => {
+    mockApi(() => json({ plugin: plugin() }));
+    renderApp('/plugins/contacts');
+    const link = await screen.findByRole('link', { name: 'Atualizar' });
+    expect(link.getAttribute('href')).toBe('/plugins/contacts/update');
+  });
+
   it('mostra os acessos ao core pedidos e a decisão tomada na instalação', async () => {
     mockApi((url) => (url === '/api/plugins/contacts' ? json({ plugin: plugin() }) : undefined));
     renderApp('/plugins/contacts');
