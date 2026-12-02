@@ -40,12 +40,13 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('parameters (PostgreSQL)', ()
   });
 
   it('começa permitindo dias seguidos (padrão)', async () => {
-    const res = await call('GET', '/parameters', member);
+    expect((await call('GET', '/parameters', member)).status).toBe(403);
+    const res = await call('GET', '/parameters', manager);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ allowConsecutiveShifts: true });
   });
 
-  it('só gestor altera, valida e audita', async () => {
+  it('só quem tem parameter:edit altera; valida e audita', async () => {
     const off = { allowConsecutiveShifts: false };
     expect((await call('PUT', '/parameters', member, off)).status).toBe(403);
     expect(
@@ -53,7 +54,7 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('parameters (PostgreSQL)', ()
     ).toBe(400);
     expect((await call('PUT', '/parameters', manager, { ...off, extra: 1 })).status).toBe(400);
     expect((await call('PUT', '/parameters', manager, off)).status).toBe(200);
-    expect(await (await call('GET', '/parameters', member)).json()).toEqual(off);
+    expect(await (await call('GET', '/parameters', manager)).json()).toEqual(off);
     const audits = await sql<{ action: string; before: unknown; after: unknown }[]>`
       select action, before, after from audit_log where entity_type = 'parameters'`;
     expect(audits).toEqual([
