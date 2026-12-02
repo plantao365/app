@@ -10,7 +10,7 @@ import {
 } from '@plantao365/web-sdk';
 import { api } from '../api/client';
 import { usePermissions } from '../auth/usePermissions';
-import { PLUGIN_UPLOAD_PATH, pluginAdminPath } from './paths';
+import { PLUGIN_UPLOAD_PATH, pluginAdminPath, pluginUpdatePath } from './paths';
 import { STATUS_LABELS, type PluginStatus, type PluginSummary } from './types';
 
 /** Plugins instalados: versão e situação. A gestão fica no formulário. */
@@ -144,6 +144,16 @@ export function PluginsList() {
                         )}
                       </td>
                       <td className="ui-col-actions">
+                        {can('plugin:install') && (
+                          <Link
+                            to={pluginUpdatePath(p.id)}
+                            className="btn sm"
+                            aria-label={`Atualizar ${p.name}`}
+                            onClick={(ev) => ev.stopPropagation()}
+                          >
+                            Atualizar
+                          </Link>
+                        )}{' '}
                         <Link
                           to={pluginAdminPath(p.id)}
                           className="btn sm"

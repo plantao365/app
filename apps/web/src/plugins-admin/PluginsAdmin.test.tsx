@@ -135,6 +135,13 @@ describe('listagem de plugins', () => {
     expect(screen.getByText('Nenhum registro encontrado para os filtros aplicados.')).toBeTruthy();
   });
 
+  it('Atualizar em cada linha leva à tela de atualização do plugin', async () => {
+    mockApi(() => json({ plugins: [plugin()] }));
+    renderApp('/plugins');
+    const link = await screen.findByRole('link', { name: 'Atualizar Contatos de emergência' });
+    expect(link.getAttribute('href')).toBe('/plugins/contacts/update');
+  });
+
   it('sem plugins mostra o estado vazio, sem barra de filtro', async () => {
     mockApi(() => json({ plugins: [] }));
     renderApp('/plugins');
