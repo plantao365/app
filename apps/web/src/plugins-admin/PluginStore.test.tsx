@@ -9,7 +9,7 @@ import { toast } from '../toast/toast-store';
 import { PLUGIN_STORE_ENABLED } from './paths';
 import { PluginUploadForm } from './PluginUploadForm';
 import { StorePluginForm } from './StorePluginForm';
-import type { StoreItem } from './types';
+import type { PluginReview, StoreItem } from './types';
 
 vi.mock('../auth/AuthContext', () =>
   import('../test/mock-auth').then((m) => m.authModule('manager')),
@@ -119,26 +119,115 @@ describe.skipIf(!PLUGIN_STORE_ENABLED)('loja de plugins', () => {
   });
 });
 
+const review = (over: Partial<PluginReview> = {}): PluginReview => ({
+  plugin: { id: 'contacts', name: 'Contatos', version: '1.1.0', description: null },
+  installedVersion: null,
+  kernel: { required: '^2.0.0', current: '2.0.0', compatible: true },
+  app: { required: '>=1.33.0 <2.0.0', current: '1.33.0', compatible: true },
+  compatible: true,
+  requires: [
+    {
+      scope: 'schedule:read',
+      label: 'Consultar a escala',
+      description: 'Ler os plantões publicados.',
+      reason: 'Mostrar quem está de plantão.',
+      granted: false,
+    },
+    {
+      scope: 'members:read',
+      label: 'Consultar membros',
+      description: 'Ler os membros.',
+      reason: 'Listar a equipe.',
+      granted: false,
+    },
+  ],
+  permissions: [
+    { key: 'contacts.contact:view', label: 'Ver contatos', description: 'Ver os contatos.' },
+  ],
+  ...over,
+});
+
+const reviewApi = (r: PluginReview = review()) =>
+  mockApi((url) => (url === '/api/plugins/inspect' ? json({ review: r }) : undefined));
+
+const pick = async (user: ReturnType<typeof userEvent.setup>) => {
+  await user.upload(screen.getByLabelText('Pacote (.p365)'), new File(['abc'], 'a.p365'));
+  await user.click(screen.getByRole('button', { name: 'Revisar' }));
+  await screen.findByRole('heading', { name: 'Revisar “Contatos”' });
+};
+
 describe('instalar de arquivo', () => {
-  it('exige o pacote, avisa do risco e só envia em base64 após confirmar', async () => {
+  it('exige o pacote e avisa do risco antes de revisar', async () => {
     const fetchMock = mockApi(() => undefined);
     const user = userEvent.setup();
     renderApp('/plugins/upload');
-    await user.click(screen.getByRole('button', { name: 'Instalar' }));
+    await user.click(screen.getByRole('button', { name: 'Revisar' }));
     expect(screen.getByRole('alert').textContent).toBe('Escolha o pacote.');
-    await user.upload(screen.getByLabelText('Pacote (.p365)'), new File(['abc'], 'a.p365'));
     expect(screen.getByText(/instalar um plugin executa código no servidor/)).toBeTruthy();
+    expect(writes(fetchMock)).toEqual([]);
+  });
+
+  it('revisa antes de instalar: compatibilidade, acessos e permissões; nada é gravado ainda', async () => {
+    const fetchMock = reviewApi();
+    const user = userEvent.setup();
+    renderApp('/plugins/upload');
+    await pick(user);
+
+    expect(screen.getByText(/exige >=1.33.0 <2.0.0; esta instalação é a 1.33.0/)).toBeTruthy();
+    expect(screen.getByText(/Mostrar quem está de plantão/)).toBeTruthy();
+    expect(screen.getByText(/contacts.contact:view/)).toBeTruthy();
+    // Autorização é explícita: nada vem marcado.
+    expect(
+      (screen.getByRole('checkbox', { name: /Consultar a escala/ }) as HTMLInputElement).checked,
+    ).toBe(false);
+    expect(writes(fetchMock)).toEqual([['/api/plugins/inspect', 'POST', '{"archive":"YWJj"}']]);
+  });
+
+  it('instala só com os acessos autorizados, após aceitar o risco', async () => {
+    const fetchMock = reviewApi();
+    const user = userEvent.setup();
+    renderApp('/plugins/upload');
+    await pick(user);
+
+    await user.click(screen.getByRole('checkbox', { name: /Consultar a escala/ }));
     await user.click(screen.getByRole('button', { name: 'Instalar' }));
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancelar' }));
-    expect(screen.queryByRole('dialog')).toBeNull();
-    expect(writes(fetchMock)).toEqual([]);
+    expect(writes(fetchMock)).toHaveLength(1);
+
     await user.click(screen.getByRole('button', { name: 'Instalar' }));
     await user.click(screen.getByRole('button', { name: 'Aceito o risco, instalar' }));
     await waitFor(() =>
-      expect(writes(fetchMock)).toEqual([
-        ['/api/plugins', 'POST', JSON.stringify({ archive: 'YWJj', acceptRisk: true })],
+      expect(writes(fetchMock).at(-1)).toEqual([
+        '/api/plugins',
+        'POST',
+        JSON.stringify({ archive: 'YWJj', acceptRisk: true, grants: ['schedule:read'] }),
       ]),
     );
+  });
+
+  it('pacote incompatível mostra o motivo e bloqueia a instalação', async () => {
+    reviewApi(
+      review({
+        compatible: false,
+        app: { required: '>=2.0.0', current: '1.33.0', compatible: false },
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/plugins/upload');
+    await pick(user);
+    expect(screen.getByRole('alert').textContent).toMatch(/não é compatível/);
+    expect((screen.getByRole('button', { name: 'Instalar' }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+  });
+
+  it('cancelar a revisão volta à escolha do pacote', async () => {
+    reviewApi();
+    const user = userEvent.setup();
+    renderApp('/plugins/upload');
+    await pick(user);
+    await user.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(screen.getByLabelText('Pacote (.p365)')).toBeTruthy();
   });
 
   it.each([
@@ -146,20 +235,20 @@ describe('instalar de arquivo', () => {
     ['falha ao habilitar', json({ message: 'O plugin não subiu.' }, 422), 'O plugin não subiu.'],
   ])('com a opção marcada, instala e %s, voltando à lista', async (_, response, message) => {
     const fetchMock = mockApi((url) => {
+      if (url === '/api/plugins/inspect') return json({ review: review() });
       if (url === '/api/plugins/contacts/enable') return response.clone();
       return undefined;
     });
-    // O GET da lista e o POST de instalação usam a mesma URL.
-    fetchMock.mockImplementationOnce(() => Promise.resolve(json({ plugin: { id: 'contacts' } })));
     const user = userEvent.setup();
     renderApp('/plugins/upload');
-    await user.upload(screen.getByLabelText('Pacote (.p365)'), new File(['abc'], 'a.p365'));
+    await pick(user);
     await user.click(screen.getByRole('checkbox', { name: /Habilitar após instalar/ }));
     await user.click(screen.getByRole('button', { name: 'Instalar' }));
     await user.click(screen.getByRole('button', { name: 'Aceito o risco, instalar' }));
     expect(await screen.findByText(/^Nenhum plugin instalado\./)).toBeTruthy();
     expect(screen.getByText(message)).toBeTruthy();
     expect(writes(fetchMock).map(([url]) => url)).toEqual([
+      '/api/plugins/inspect',
       '/api/plugins',
       '/api/plugins/contacts/enable',
     ]);

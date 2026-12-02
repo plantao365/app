@@ -7,6 +7,7 @@ import {
   usePagination,
 } from '@plantao365/web-sdk';
 import { useLoad } from '../plugins-admin/useLoad';
+import type { CoreAccessUsage } from '../plugins-admin/types';
 import { flattenCatalog, sourceLabel, type PermissionGroup, type Role } from './types';
 import './roles-admin.css';
 
@@ -14,6 +15,8 @@ import './roles-admin.css';
 export function PermissionsList() {
   const catalog = useLoad<PermissionGroup[]>('/api/permissions');
   const roles = useLoad<Role[]>('/api/roles');
+  // Complementar: se falhar, o catálogo de permissões continua aparecendo sem esta seção.
+  const coreAccess = useLoad<{ access: CoreAccessUsage[] }>('/api/plugins/core-access');
   const [search, setSearch] = useState('');
   const [resource, setResource] = useState('');
   const [source, setSource] = useState('');
@@ -137,8 +140,58 @@ export function PermissionsList() {
             onPage={pager.setPage}
             onPageSize={pager.setPageSize}
           />
+          {Array.isArray(coreAccess.data?.access) && (
+            <CoreAccessTable access={coreAccess.data.access} />
+          )}
         </>
       )}
+    </section>
+  );
+}
+
+/** Acessos que os plugins pedem ao core (ex.: consultar a escala) e quais plugins os usam. */
+function CoreAccessTable({ access }: { access: CoreAccessUsage[] }) {
+  return (
+    <section aria-labelledby="core-access-title" className="roles-core-access">
+      <h2 id="core-access-title">Acesso de plugins ao core</h2>
+      <p className="muted">
+        Recursos do sistema que os plugins pedem para consultar. Cada acesso é autorizado na
+        instalação do plugin.
+      </p>
+      <div className="ui-table-wrap">
+        <table className="ui-table" aria-label="Acesso de plugins ao core">
+          <thead>
+            <tr>
+              <th scope="col">Acesso</th>
+              <th scope="col">Descrição</th>
+              <th scope="col">Plugins</th>
+            </tr>
+          </thead>
+          <tbody>
+            {access.map((a) => (
+              <tr key={a.scope}>
+                <td>
+                  {a.label}
+                  <span className="muted block">{a.scope}</span>
+                </td>
+                <td>{a.description}</td>
+                <td>
+                  {a.plugins.length === 0 ? (
+                    <span className="muted">—</span>
+                  ) : (
+                    a.plugins.map((p) => (
+                      <span key={p.id} className="block">
+                        {p.name}
+                        <span className="muted"> · {p.granted ? 'autorizado' : 'negado'}</span>
+                      </span>
+                    ))
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }

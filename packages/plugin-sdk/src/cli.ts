@@ -5,9 +5,15 @@ import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { gunzipSync } from 'node:zlib';
+import { checkAppRange } from './app-range.js';
 import { encodePackage } from './package.js';
 import { checkPluginStyles } from './style-check.js';
-import type { PluginPermissionDeclaration } from './index.js';
+import {
+  CORE_SCOPES,
+  type CoreScope,
+  type PluginCoreAccessDeclaration,
+  type PluginPermissionDeclaration,
+} from './index.js';
 import { scaffold } from './templates.js';
 
 /*
@@ -24,6 +30,8 @@ interface Manifest {
   name: string;
   version: string;
   permissions?: PluginPermissionDeclaration[];
+  plantao365?: string;
+  requires?: PluginCoreAccessDeclaration[];
   server?: { entry: string };
   web?: { entry: string };
   styleCheck?: 'passed';
@@ -38,8 +46,34 @@ const readManifest = async (dir: string): Promise<Manifest> => {
   const manifest = JSON.parse(await readFile(file, 'utf8')) as Manifest;
   const errors = checkPermissions(manifest.permissions);
   if (errors.length > 0) throw new CliError(`permissions inválido: ${errors.join(' ')}`);
+  const rangeError = manifest.plantao365 === undefined ? null : checkAppRange(manifest.plantao365);
+  if (rangeError) throw new CliError(`plantao365 inválido: ${rangeError}`);
+  const requiresErrors = checkRequires(manifest.requires);
+  if (requiresErrors.length > 0)
+    throw new CliError(`requires inválido: ${requiresErrors.join(' ')}`);
   return manifest;
 };
+
+/** Mesmas regras do kernel para `requires`: escopo conhecido, motivo preenchido, sem repetição. */
+export function checkRequires(list: unknown): string[] {
+  if (list === undefined) return [];
+  if (!Array.isArray(list)) return ['deve ser uma lista.'];
+  const errors: string[] = [];
+  const seen = new Set<string>();
+  list.forEach((r: Partial<PluginCoreAccessDeclaration> | null, i) => {
+    const at = `requires[${i}]`;
+    if (!r || typeof r !== 'object') return void errors.push(`${at}: objeto esperado.`);
+    if (!CORE_SCOPES.includes(r.scope as CoreScope)) {
+      errors.push(`${at}.scope: use um de ${CORE_SCOPES.join(', ')}.`);
+    }
+    if (typeof r.reason !== 'string' || r.reason.trim() === '') {
+      errors.push(`${at}.reason: explique por que o plugin precisa do acesso.`);
+    }
+    if (seen.has(String(r.scope))) errors.push(`${at}: acesso duplicado ${String(r.scope)}.`);
+    seen.add(String(r.scope));
+  });
+  return errors;
+}
 
 const PERMISSION_PART = /^[a-z][a-z0-9-]{0,39}$/;
 
@@ -263,10 +297,21 @@ export async function addToCatalog(
   return index;
 }
 
-async function install(file: string, url: string, token: string): Promise<string> {
+/** `grantAll` autoriza todos os acessos ao core que o pacote pede (`requires`); sem ele, nenhum. */
+async function install(
+  file: string,
+  url: string,
+  token: string,
+  grantAll = false,
+): Promise<string> {
+  const archive = await readFile(file);
+  const { manifest } = JSON.parse(gunzipSync(archive).toString('utf8')) as {
+    manifest: { requires?: { scope: string }[] };
+  };
   const body = JSON.stringify({
-    archive: (await readFile(file)).toString('base64'),
+    archive: archive.toString('base64'),
     acceptRisk: true,
+    grants: grantAll ? (manifest.requires ?? []).map((r) => r.scope) : [],
   });
   const res = await fetch(new URL('/api/plugins', url), {
     method: 'POST',
@@ -294,7 +339,8 @@ const USAGE = `Uso: plantao-plugin <comando>
   sign <arquivo> --key <pem>            grava <arquivo>.sig
   catalog <arquivo> --dir <pasta> [--repository <url>]
                                         adiciona o pacote assinado ao catálogo da loja
-  install <arquivo> --url <base> --accept-risk [--token <t>]
+  install <arquivo> --url <base> --accept-risk [--grant-all] [--token <t>]
+                                        --grant-all autoriza os acessos ao core pedidos em "requires";
                                         envia para a API (token ou env PLANTAO365_PLUGIN_TOKEN);
                                         o plugin executa código no servidor, sem isolamento`;
 
@@ -310,6 +356,7 @@ export async function main(argv: string[]): Promise<number> {
       token: { type: 'string' },
       repository: { type: 'string' },
       'accept-risk': { type: 'boolean' },
+      'grant-all': { type: 'boolean' },
     },
   });
   const [command, arg] = positionals;
@@ -348,7 +395,7 @@ export async function main(argv: string[]): Promise<number> {
             'Instalar um plugin executa código no servidor, sem isolamento. Para aceitar o risco, repita com --accept-risk.',
           );
         }
-        console.log(await install(arg, values.url, token));
+        console.log(await install(arg, values.url, token, values['grant-all'] === true));
         return 0;
       }
       default:

@@ -46,10 +46,14 @@ export function decodePackage(archive: Buffer): PluginPackage {
     const perm = parsed.error.issues.find(
       (i) => i.path[0] === 'manifest' && i.path[1] === 'permissions',
     );
+    const field = parsed.error.issues.find(
+      (i) => i.path[0] === 'manifest' && (i.path[1] === 'requires' || i.path[1] === 'plantao365'),
+    );
+    const detail = perm ?? field;
     throw new PluginError(
       'invalid_package',
-      perm
-        ? `Pacote de plugin inválido: ${perm.path.slice(1).join('.')}: ${perm.message}.`
+      detail
+        ? `Pacote de plugin inválido: ${detail.path.slice(1).join('.')}: ${detail.message}.`
         : 'Pacote de plugin inválido: manifesto ou arquivos.',
     );
   }

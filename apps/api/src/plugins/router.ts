@@ -33,7 +33,13 @@ const base64 = z
   .min(1)
   .regex(/^[A-Za-z0-9+/]+={0,2}$/);
 // Sem assinatura do pacote (v1): o aceite do risco é obrigatório na própria API.
-const installSchema = z.object({ archive: base64, acceptRisk: z.literal(true) });
+const installSchema = z.object({
+  archive: base64,
+  acceptRisk: z.literal(true),
+  /** Acessos ao core autorizados na revisão; sem a lista, só se mantém o já autorizado. */
+  grants: z.array(z.string().max(60)).max(20).optional(),
+});
+const inspectSchema = z.object({ archive: base64 });
 const settingsSchema = z.object({ settings: z.record(z.string(), z.unknown()) });
 const versionSchema = z.object({ version: z.string().min(1).max(50) });
 
@@ -95,6 +101,30 @@ export function createPluginsRouter({
   );
 
   router.get('/plugins', view, async (c) => c.json({ plugins: await registry.list() }));
+
+  // Plugins por acesso ao core: alimenta a tela de permissões (quem vê papéis) e a de plugins.
+  router.get('/plugins/core-access', requirePermission('plugin:view', 'role:view'), async (c) =>
+    c.json({ access: await registry.coreAccessUsage() }),
+  );
+
+  /** Revisão antes de instalar: compatibilidade e acessos pedidos, sem gravar nada. */
+  router.post(
+    '/plugins/inspect',
+    install,
+    bodyLimit({
+      maxSize: 15 * 1024 * 1024,
+      onError: (c) => c.json({ error: 'payload_too_large', message: 'Pacote grande demais.' }, 413),
+    }),
+    async (c) => {
+      const body = inspectSchema.safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return invalidBody(c, 'Envie archive em base64.');
+      try {
+        return c.json({ review: await registry.inspect(Buffer.from(body.data.archive, 'base64')) });
+      } catch (err) {
+        return fail(c, err);
+      }
+    },
+  );
 
   // Rotas fixas antes de `/plugins/:id`.
   router.get('/plugins/catalog', view, async (c) => {
@@ -163,6 +193,8 @@ export function createPluginsRouter({
           Buffer.from(body.data.archive, 'base64'),
           // Via token da CLI não há usuário: a auditoria fica sem ator (sistema).
           c.get('user')?.id ?? null,
+          undefined,
+          body.data.grants,
         );
         return c.json(
           { plugin: manifest, message: `Plugin ${manifest.name} ${manifest.version} instalado.` },

@@ -31,6 +31,23 @@ const plugin = (over: Partial<PluginSummary> = {}): PluginSummary => ({
     },
     required: ['phone'],
   },
+  plantao365: '>=1.33.0 <2.0.0',
+  requires: [
+    {
+      scope: 'schedule:read',
+      label: 'Consultar a escala',
+      description: 'Ler os plantões publicados.',
+      reason: 'Mostrar quem está de plantão.',
+      granted: true,
+    },
+    {
+      scope: 'members:read',
+      label: 'Consultar membros',
+      description: 'Ler os membros.',
+      reason: 'Listar a equipe.',
+      granted: false,
+    },
+  ],
   active: true,
   installedAt: '2026-11-01T10:00:00.000Z',
   updatedAt: '2026-11-01T10:00:00.000Z',
@@ -44,6 +61,8 @@ const BROKEN = plugin({
   error: 'quebrado',
   settingsSchema: null,
   settings: {},
+  plantao365: null,
+  requires: [],
 });
 
 type Handler = (url: string, init?: RequestInit) => Response | undefined;
@@ -103,6 +122,8 @@ describe('listagem de plugins', () => {
     expect(rows[0]!.textContent).toContain('Contatos de emergência');
     expect(rows[0]!.textContent).toContain('1.2.0');
     expect(rows[0]!.textContent).toContain('Habilitado');
+    expect(rows[0]!.textContent).toContain('Consultar a escala · autorizado');
+    expect(rows[0]!.textContent).toContain('Consultar membros · negado');
     expect(rows[1]!.textContent).toContain('Com falha');
     expect(rows[1]!.textContent).toContain('quebrado');
 
@@ -148,6 +169,18 @@ describe('formulário de plugin', () => {
       ],
       ['/api/plugins/contacts/disable', 'POST', undefined],
     ]);
+  });
+
+  it('mostra os acessos ao core pedidos e a decisão tomada na instalação', async () => {
+    mockApi((url) => (url === '/api/plugins/contacts' ? json({ plugin: plugin() }) : undefined));
+    renderApp('/plugins/contacts');
+    const list = await screen.findByRole('list', { name: 'Acesso ao core' });
+    const items = within(list).getAllByRole('listitem');
+    expect(items[0]!.textContent).toContain('Consultar a escala');
+    expect(items[0]!.textContent).toContain('Autorizado');
+    expect(items[0]!.textContent).toContain('Mostrar quem está de plantão.');
+    expect(items[1]!.textContent).toContain('Não autorizado');
+    expect(screen.getByText(/Compatível com o Plantão365 >=1.33.0 <2.0.0/)).toBeTruthy();
   });
 
   it('valida no formulário antes de enviar', async () => {

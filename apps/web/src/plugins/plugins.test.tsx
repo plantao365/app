@@ -205,6 +205,8 @@ describe('recarga sem atualizar a página', () => {
                 error: null,
                 settings: {},
                 settingsSchema: null,
+                plantao365: null,
+                requires: [],
               },
             }),
           );

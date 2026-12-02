@@ -15,6 +15,8 @@ npx plantao-plugin pack                               # meu-plugin-<versão>.p36
 npx plantao-plugin install meu-plugin-0.1.0.p365 --url https://plantao.exemplo --token "$PLANTAO365_PLUGIN_TOKEN" --accept-risk
 ```
 
+O `install` mostra a revisão só na tela; pela CLI, `--grant-all` autoriza todos os acessos ao core que o pacote pede em `requires` (sem ele, nenhum é autorizado).
+
 Depois do install, um gestor habilita e configura em **Configuração › Plugins** (`/plugins`). Detalhes da CLI, do projeto e das variáveis do servidor no [README do plugin-sdk](../packages/plugin-sdk/README.md).
 
 Plugins não moram neste repositório: cada um tem o seu e é instalado como pacote. No core, `apps/api/src/plugins/scaffold-plugin.test.ts` testa o caminho do autor sobre o projeto que a CLI gera (create → build → pack → install por token → enable → rota, migração e front) contra o Postgres do CI. O navegador fica com o job `e2e`, a regressão visual do plugin de referência (ver [CONTRIBUTING](../CONTRIBUTING.md#e2e-de-navegador-playwright)).
@@ -23,7 +25,7 @@ O `plugin-sdk` e o `web-sdk` são publicados no GitHub Packages a cada release (
 
 ## Instalação
 
-Nesta versão a instalação é só manual: pela CLI ou em **Instalar de arquivo**, com o pacote `.p365`. **Não há assinatura nem chave de publicador**: a única barreira é o aceite do risco, exigido na tela (diálogo de confirmação), na CLI (`--accept-risk`) e na API (`acceptRisk: true`). A tela tem a opção **Habilitar após instalar** (sem ela, um plugin novo fica só instalado até ser habilitado). Qualquer gestor instala, habilita, configura e remove; todo gestor, portanto, consegue executar código no servidor. Assinatura, chaves confiáveis e restrição de papel serão tratadas no milestone "Marketplace de plugins" ([#88](https://github.com/plantao365/app/issues/88)).
+Nesta versão a instalação é só manual: pela CLI ou em **Instalar de arquivo**, com o pacote `.p365`. Na tela, o arquivo passa antes por uma **revisão** (`POST /api/plugins/inspect`, que não grava nada): compatibilidade com a versão do app e do kernel, os acessos ao core que o plugin pede (cada um é marcado ou não pelo administrador) e as permissões que ele oferece aos papéis. Pacote incompatível não instala (422 `incompatible_app` / `incompatible_kernel`). **Não há assinatura nem chave de publicador**: a única barreira é o aceite do risco, exigido na tela (diálogo de confirmação), na CLI (`--accept-risk`) e na API (`acceptRisk: true`). A tela tem a opção **Habilitar após instalar** (sem ela, um plugin novo fica só instalado até ser habilitado). Qualquer gestor instala, habilita, configura e remove; todo gestor, portanto, consegue executar código no servidor. Assinatura, chaves confiáveis e restrição de papel serão tratadas no milestone "Marketplace de plugins" ([#88](https://github.com/plantao365/app/issues/88)).
 
 ## Loja (desligada até a v3)
 
@@ -59,7 +61,7 @@ A loja é um `catalog.json` estático com os pacotes ao lado, servido por CDN so
 
 ### Manifesto (`plantao365.plugin.json`)
 
-`id`, `name`, `version` (semver), `description`, `kernelApi`, `guestReadPaths`, `settingsSchema`, `permissions`. A CLI acrescenta `server`, `web` e `styleCheck` no build.
+`id`, `name`, `version` (semver), `description`, `kernelApi`, `plantao365`, `requires`, `guestReadPaths`, `settingsSchema`, `permissions`. A CLI acrescenta `server`, `web` e `styleCheck` no build.
 
 ## Permissões
 
@@ -76,6 +78,40 @@ O plugin declara o que oferece ao cadastro de papéis no manifesto:
 - Servidor: `ctx.auth.requirePermission('<id>.contact:view')` protege a rota (lista = basta uma). Só vale permissão declarada pelo próprio plugin: outra chave lança no `setup` e o plugin fica `failed`. `c.get('user').permissions` traz as permissões efetivas na equipe ativa (para decisões dentro do handler).
 - Front: `permission` em `PluginRoute`/`PluginNavItem`, `can(...)` de `usePermissions()` e `<Can permission="...">` para botões.
 - Ciclo de vida: instalar/atualizar sincroniza o catálogo (o que a versão tirou sai dos papéis); desabilitar inativa; desinstalar mantém os vínculos para a reinstalação e `?purge=true` os apaga. Detalhes em [permissions.md](permissions.md#permissões-de-plugins).
+
+## Compatibilidade com a versão do app
+
+`plantao365` (opcional) é a faixa de versões do build do Plantão365 com a qual o plugin funciona, comparada no install com a versão de `apps/api/package.json` (a do release):
+
+```json
+"plantao365": ">=1.33.0 <2.0.0"
+```
+
+- Comparadores `>=`, `>`, `<=`, `<`, `=` e `^`, separados por espaço (todos valem). Sufixo de pré-lançamento (`-rc.1`) é ignorado: `1.33.0-rc.2` vale como `1.33.0`.
+- Fora da faixa, o install responde 422 `incompatible_app`. Sem o campo, só `kernelApi` é checado.
+- É independente de `kernelApi` (contrato do kernel): os dois precisam passar.
+
+## Acesso a recursos do core
+
+Plugin que precisa consultar dados do core declara em `requires` o que quer; o administrador revisa e autoriza cada acesso na instalação.
+
+```json
+"requires": [
+  { "scope": "schedule:read", "reason": "Mostrar quem está de plantão." }
+]
+```
+
+| `scope`         | Libera em `ctx.core`                                                                 |
+| --------------- | ------------------------------------------------------------------------------------ |
+| `schedule:read` | `schedule.listShifts({ teamId, from, to, userId? })`: plantões publicados (366 dias) |
+| `members:read`  | `members.list(teamId)`: id, nome, ativo, participa da escala e convite (sem e-mail)  |
+
+- `reason` é obrigatório e aparece na revisão. Escopo desconhecido ou repetido reprova o pacote.
+- **Sem autorização o recurso não existe no `ctx.core`** (`ctx.core.schedule` é `undefined`); `ctx.core.granted` lista o que foi concedido. Trate a ausência no `setup`.
+- Autorizações ficam em `plugin_core_grants`. Atualizar sem lista mantém o já autorizado que a nova versão ainda pede e revoga o que ela deixou de pedir; reinstalar pela tela (com nova revisão) troca as escolhas. Desinstalar apaga.
+- A tela **Plugins** mostra, por plugin, os acessos pedidos e a decisão; **Permissões** lista cada acesso com os plugins que o usam (`GET /api/plugins/core-access`).
+- Acesso novo = novo escopo em `CORE_SCOPES` (plugin-sdk) e em `CORE_ACCESS` (`apps/api/src/plugins/core-access.ts`), com o recurso em `createCoreContext`. Adicionar escopo é mudança de minor no contrato.
+- Isto limita o que o `ctx.core` entrega; o plugin ainda roda no processo da API e enxerga `ctx.db`. O isolamento real fica no milestone do marketplace.
 
 ## Migração do SDK (1.x para 2.0)
 

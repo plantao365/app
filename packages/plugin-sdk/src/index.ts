@@ -4,12 +4,51 @@ import type postgres from 'postgres';
 /*
  * Contrato v2.0.0 do kernel (KERNEL_API_VERSION em apps/api/src/plugins/types.ts). O manifesto
  * declara `kernelApi: "^MAJOR.MINOR.PATCH"`; o kernel recusa outro major ou minor/patch mais novo.
+ * `plantao365` (opcional) limita a versão do app (ex.: `">=1.33.0 <2.0.0"`) e `requires` lista os
+ * acessos ao core que o administrador autoriza na instalação.
  * Quase só tipos; em runtime a API usa o lint de estilo e o formato do pacote. A CLI
  * (`plantao-plugin`, em cli.ts) não é exportada aqui.
  */
 
 export { encodePackage, PACKAGE_FORMAT } from './package.js';
+export { checkAppRange, parseAppVersion, satisfiesAppRange } from './app-range.js';
 export { checkPluginStyles, type StyleViolation } from './style-check.js';
+
+/**
+ * Acessos do core que o plugin pode pedir em `requires` no manifesto. O administrador revisa e
+ * autoriza cada um na instalação; sem autorização, `ctx.core` não expõe o recurso.
+ */
+export const CORE_SCOPES = ['schedule:read', 'members:read'] as const;
+export type CoreScope = (typeof CORE_SCOPES)[number];
+
+/** Item de `requires` no `plantao365.plugin.json`. */
+export interface PluginCoreAccessDeclaration {
+  scope: CoreScope;
+  /** Por que o plugin precisa deste acesso; mostrado ao administrador na revisão. */
+  reason: string;
+}
+
+export interface CoreShift {
+  id: string;
+  scheduleId: string;
+  /** AAAA-MM-DD. */
+  date: string;
+  dayType: string;
+  hours: number;
+  startsAt: string | null;
+  endsAt: string | null;
+  userId: string | null;
+  userName: string | null;
+}
+
+export interface CoreMember {
+  id: string;
+  name: string;
+  active: boolean;
+  participatesInRotation: boolean;
+  /** Convite: `pending`, `accepted` ou `declined`. */
+  status: string;
+}
 
 export type PluginSql = postgres.Sql;
 export type PluginTx = postgres.Sql | postgres.TransactionSql;
@@ -199,6 +238,24 @@ export interface PluginContext {
       trigger: PluginImpactTrigger,
       opts?: { confirmed?: boolean },
     ): Promise<PluginScheduleImpact | null>;
+  };
+  /**
+   * Recursos do core autorizados pelo administrador (`requires` no manifesto). Cada recurso só
+   * existe quando o acesso foi concedido na instalação; confira `granted` antes de usar.
+   */
+  core: {
+    readonly granted: readonly CoreScope[];
+    /** `schedule:read`: plantões publicados de uma equipe (intervalo máximo de 366 dias). */
+    schedule?: {
+      listShifts(q: {
+        teamId: string;
+        from: string;
+        to: string;
+        userId?: string;
+      }): Promise<CoreShift[]>;
+    };
+    /** `members:read`: membros da equipe (sem e-mail ou telefone). */
+    members?: { list(teamId: string): Promise<CoreMember[]> };
   };
   auth: {
     requireAuth(): MiddlewareHandler<PluginEnv>;

@@ -36,16 +36,48 @@ import { loadMigrations, migrateUp, type MigrationScope } from '../migrator.js';
 import type { DeliveryTarget } from './deliveries.js';
 import { startLoop, type Loop } from './loop.js';
 import { validateSettings } from './settings-schema.js';
+import {
+  CORE_ACCESS,
+  createCoreContext,
+  describeRequires,
+  isAppCompatible,
+  isCoreScope,
+  readAppVersion,
+  type CoreScope,
+} from './core-access.js';
 import { assertStyleCheck, decodePackage, isKernelCompatible, sha256 } from './package.js';
 import {
   KERNEL_API_VERSION,
   packagePath,
   PluginError,
   pluginPermissionKey,
+  type PluginCoreAccessSummary,
   type PluginManifest,
   type PluginStatus,
   type PluginSummary,
 } from './types.js';
+
+/** Resultado da inspeção de um pacote, mostrado na revisão antes de instalar. */
+export interface PluginReview {
+  plugin: { id: string; name: string; version: string; description: string | null };
+  /** Versão atual do mesmo plugin, se já estiver instalado. */
+  installedVersion: string | null;
+  kernel: { required: string; current: string; compatible: boolean };
+  app: { required: string | null; current: string; compatible: boolean };
+  compatible: boolean;
+  /** Acessos ao core pedidos; `granted` = já autorizado numa instalação anterior. */
+  requires: PluginCoreAccessSummary[];
+  /** Permissões que o plugin oferece ao cadastro de papéis. */
+  permissions: { key: string; label: string; description: string }[];
+}
+
+/** Plugins que pedem cada acesso ao core, para a tela de permissões. */
+export interface CoreAccessUsage {
+  scope: CoreScope;
+  label: string;
+  description: string;
+  plugins: { id: string; name: string; granted: boolean; status: PluginStatus }[];
+}
 
 export interface PluginRegistryDeps {
   sql: Sql;
@@ -58,6 +90,8 @@ export interface PluginRegistryDeps {
   hookTimeoutMs?: number;
   /** Regra core do impacto em escala publicada (para `ctx.scheduleImpact.run`). */
   scheduleImpactNotifier?: ScheduleImpactNotifier;
+  /** Versão do build do app para a checagem de `plantao365`; padrão: a de `apps/api/package.json`. */
+  appVersion?: string;
 }
 
 interface ActivePlugin {
@@ -88,6 +122,7 @@ interface PackageRow {
   manifest: PluginManifest;
   archive: Buffer;
   settings: Record<string, unknown>;
+  grants: CoreScope[];
 }
 
 const majorOf = (version: string) => Number(version.split('.')[0]);
@@ -272,6 +307,10 @@ export class PluginRegistry implements DeliveryTarget {
       from plugins p
       join plugin_packages k on k.plugin_id = p.id and k.version = p.version
       order by p.id`;
+    const grantRows = await this.deps.sql<{ plugin_id: string; scope: string }[]>`
+      select plugin_id, scope from plugin_core_grants`;
+    const grantsOf = (id: string) =>
+      new Set(grantRows.filter((g) => g.plugin_id === id).map((g) => g.scope));
     return rows.map((r) => ({
       id: r.id,
       name: r.manifest.name,
@@ -281,6 +320,8 @@ export class PluginRegistry implements DeliveryTarget {
       error: r.error,
       settings: r.settings,
       settingsSchema: r.manifest.settingsSchema ?? null,
+      plantao365: r.manifest.plantao365 ?? null,
+      requires: describeRequires(r.manifest, grantsOf(r.id)),
       active: this.active.has(r.id),
       installedAt: r.installed_at.toISOString(),
       updatedAt: r.updated_at.toISOString(),
@@ -337,6 +378,63 @@ export class PluginRegistry implements DeliveryTarget {
 
   // ---- ciclo de vida ----
 
+  get appVersion(): string {
+    return (this.deps.appVersion ??= readAppVersion());
+  }
+
+  /**
+   * Lê o pacote sem instalar: compatibilidade (kernel e versão do app), acessos ao core pedidos e
+   * permissões oferecidas. Alimenta a tela de revisão; só erro de formato lança.
+   */
+  async inspect(archive: Buffer): Promise<PluginReview> {
+    const pkg = decodePackage(archive);
+    const { manifest } = pkg;
+    assertStyleCheck(pkg);
+    const [installed] = await this.deps.sql<{ version: string }[]>`
+      select version from plugins where id = ${manifest.id}`;
+    const granted = new Set(
+      (
+        await this.deps.sql<{ scope: string }[]>`
+          select scope from plugin_core_grants where plugin_id = ${manifest.id}`
+      ).map((g) => g.scope),
+    );
+    const kernelOk = isKernelCompatible(manifest.kernelApi);
+    const appOk = isAppCompatible(manifest, this.appVersion);
+    return {
+      plugin: {
+        id: manifest.id,
+        name: manifest.name,
+        version: manifest.version,
+        description: manifest.description ?? null,
+      },
+      installedVersion: installed?.version ?? null,
+      kernel: { required: manifest.kernelApi, current: KERNEL_API_VERSION, compatible: kernelOk },
+      app: { required: manifest.plantao365 ?? null, current: this.appVersion, compatible: appOk },
+      compatible: kernelOk && appOk,
+      requires: describeRequires(manifest, granted),
+      permissions: (manifest.permissions ?? []).map((p) => ({
+        key: pluginPermissionKey(manifest.id, p),
+        label: p.label,
+        description: p.description,
+      })),
+    };
+  }
+
+  /** Quais plugins pedem cada acesso ao core e se o administrador o autorizou. */
+  async coreAccessUsage(): Promise<CoreAccessUsage[]> {
+    const plugins = await this.list();
+    return (Object.keys(CORE_ACCESS) as CoreScope[]).map((scope) => ({
+      scope,
+      ...CORE_ACCESS[scope],
+      plugins: plugins.flatMap((p) => {
+        const access = p.requires.find((r) => r.scope === scope);
+        return access
+          ? [{ id: p.id, name: p.name, granted: access.granted, status: p.status }]
+          : [];
+      }),
+    }));
+  }
+
   /**
    * Valida formato e compatibilidade e grava o pacote. Reinstalar a mesma versão só é
    * aceito com o mesmo conteúdo. Se o plugin estiver habilitado, a nova versão é ativada na hora.
@@ -346,6 +444,11 @@ export class PluginRegistry implements DeliveryTarget {
     actorId: string | null,
     /** Install pela loja: o pacote tem de ser o plugin e a versão escolhidos. */
     expected?: { id: string; version: string },
+    /**
+     * Acessos ao core autorizados pelo administrador na revisão (o que ele desmarcou fica de fora).
+     * Sem a lista (loja, CLI sem `--grant-all`): mantém só o já autorizado que o plugin ainda pede.
+     */
+    grants?: readonly string[],
   ): Promise<PluginManifest> {
     return this.exclusive(async () => {
       const pkg = decodePackage(archive);
@@ -367,7 +470,22 @@ export class PluginRegistry implements DeliveryTarget {
               : ''),
         );
       }
+      if (!isAppCompatible(manifest, this.appVersion)) {
+        throw new PluginError(
+          'incompatible_app',
+          `O plugin exige o Plantão365 ${manifest.plantao365}; esta versão é ${this.appVersion}.`,
+        );
+      }
+      const requested = new Set((manifest.requires ?? []).map((r) => r.scope as string));
+      const unknown = (grants ?? []).filter((g) => !isCoreScope(g) || !requested.has(g));
+      if (unknown.length > 0) {
+        throw new PluginError(
+          'invalid_grants',
+          `Acesso autorizado que o plugin não pede: ${unknown.join(', ')}.`,
+        );
+      }
       const hash = sha256(archive);
+      let grantsChanged = false;
       const status = await this.deps.sql.begin(async (txRaw) => {
         const tx = txRaw as unknown as Sql;
         const [existing] = await tx<{ sha256: string }[]>`
@@ -400,16 +518,37 @@ export class PluginRegistry implements DeliveryTarget {
           })),
           row!.status !== 'disabled',
         );
+        const before = new Set(
+          (
+            await tx<{ scope: string }[]>`
+              select scope from plugin_core_grants where plugin_id = ${manifest.id}`
+          ).map((g) => g.scope),
+        );
+        const next = [...new Set(grants ?? [...before].filter((scope) => requested.has(scope)))];
+        await tx`
+          delete from plugin_core_grants
+          where plugin_id = ${manifest.id} and scope <> all(${next}::text[])`;
+        if (next.length > 0) {
+          await tx`
+            insert into plugin_core_grants ${tx(
+              next.map((scope) => ({ plugin_id: manifest.id, scope, granted_by: actorId })),
+            )}
+            on conflict (plugin_id, scope) do nothing`;
+        }
+        grantsChanged = next.length !== before.size || next.some((scope) => !before.has(scope));
         await recordAudit(tx, {
           actorId,
           action: 'plugin.install',
           entityType: 'plugin',
           entityId: manifest.id,
-          after: { version: manifest.version, sha256: hash },
+          after: { version: manifest.version, sha256: hash, grants: next },
         });
         return row!.status;
       });
-      if (status === 'enabled' && this.active.get(manifest.id)?.sha256 !== hash) {
+      if (
+        status === 'enabled' &&
+        (grantsChanged || this.active.get(manifest.id)?.sha256 !== hash)
+      ) {
         await this.deactivate(manifest.id);
         await this.activateOrFail(manifest.id);
       }
@@ -564,6 +703,11 @@ export class PluginRegistry implements DeliveryTarget {
       where p.id = ${id}`;
     if (!row) throw new PluginError('plugin_not_found', 'Plugin não encontrado.');
     const { manifest } = row;
+    row.grants = (
+      await sql<{ scope: string }[]>`select scope from plugin_core_grants where plugin_id = ${id}`
+    )
+      .map((g) => g.scope)
+      .filter(isCoreScope);
     const dir = await this.extract(id, row);
     const logger = rootLogger.child({ pluginId: id, pluginVersion: manifest.version });
 
@@ -685,6 +829,10 @@ export class PluginRegistry implements DeliveryTarget {
           return fn(tx);
         }) as never,
       logger,
+      core: createCoreContext(
+        sql,
+        row.grants.filter((g) => (row.manifest.requires ?? []).some((r) => r.scope === g)),
+      ),
       audit: (tx, entry) =>
         recordAudit(tx, {
           actorId: entry.actorId,

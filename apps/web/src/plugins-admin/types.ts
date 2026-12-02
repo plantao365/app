@@ -18,6 +18,34 @@ export interface SettingsSchema {
   required?: string[];
 }
 
+/** Acesso ao core pedido pelo plugin e a decisão do administrador. */
+export interface PluginCoreAccess {
+  scope: string;
+  label: string;
+  description: string;
+  reason: string;
+  granted: boolean;
+}
+
+/** Resultado da inspeção do pacote, antes de instalar. */
+export interface PluginReview {
+  plugin: { id: string; name: string; version: string; description: string | null };
+  installedVersion: string | null;
+  kernel: { required: string; current: string; compatible: boolean };
+  app: { required: string | null; current: string; compatible: boolean };
+  compatible: boolean;
+  requires: PluginCoreAccess[];
+  permissions: { key: string; label: string; description: string }[];
+}
+
+/** Plugins que pedem um acesso ao core (tela de permissões). */
+export interface CoreAccessUsage {
+  scope: string;
+  label: string;
+  description: string;
+  plugins: { id: string; name: string; granted: boolean; status: PluginStatus }[];
+}
+
 export interface PluginSummary {
   id: string;
   name: string;
@@ -27,6 +55,9 @@ export interface PluginSummary {
   error: string | null;
   settings: Record<string, unknown>;
   settingsSchema: SettingsSchema | null;
+  /** Faixa de versões do Plantão365 declarada pelo plugin. */
+  plantao365: string | null;
+  requires: PluginCoreAccess[];
   active: boolean;
   installedAt: string;
   updatedAt: string;
