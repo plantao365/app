@@ -438,7 +438,7 @@ describe.skipIf(!TEST_DATABASE_URL)('kernel de plugins', () => {
     const other = await update('demo', manager, upload(manifest('outro-id', '9.0.0'), {}));
     expect(other.status).toBe(400);
     expect(await other.json()).toMatchObject({ error: 'invalid_package' });
-    expect((await update('nope', manager, demoPackage('1.2.0'))).status).toBe(404);
+    expect((await update('nope', manager, upload(manifest('nope', '1.0.0'), {}))).status).toBe(404);
     expect((await update('demo', manager, { archive: 'x' })).status).toBe(400);
 
     const res = await update('demo', manager, demoPackage('1.2.0', 'v3'));
