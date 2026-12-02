@@ -71,7 +71,7 @@ test.describe('papéis e permissões', () => {
   }) => {
     await page.goto('/roles/new');
     await page.getByLabel('Nome', { exact: true }).fill(ROLE_NAME);
-    await page.getByLabel('Descrição').fill('Só consulta calendário e feriados.');
+    await page.getByLabel('Descrição', { exact: true }).fill('Só consulta calendário e feriados.');
     await permission(page, 'schedule:view').check();
     await permission(page, 'holiday:view').check();
     await permission(page, 'plugin:use').check();
