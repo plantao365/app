@@ -101,3 +101,10 @@ export function isKernelCompatible(range: string, kernel = KERNEL_API_VERSION): 
 }
 
 export const sha256 = (data: Buffer) => createHash('sha256').update(data).digest('hex');
+
+/** Compara `x.y.z` (o sufixo de pré-release é ignorado): positivo se `a` é mais nova que `b`. */
+export const compareVersions = (a: string, b: string) => {
+  const x = a.split('-')[0]!.split('.').map(Number);
+  const y = b.split('-')[0]!.split('.').map(Number);
+  return x[0]! - y[0]! || x[1]! - y[1]! || x[2]! - y[2]!;
+};

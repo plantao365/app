@@ -1,13 +1,20 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate, useParams } from 'react-router';
 import { ConfirmDialog, FormActions, FormPage, FormSection } from '@plantao365/web-sdk';
 import { api } from '../api/client';
 import { usePlugins } from '../plugins/PluginContext';
-import { PLUGINS_PATH } from './paths';
+import { PLUGINS_PATH, pluginAdminPath } from './paths';
 import type { PluginReview } from './types';
 import './plugins-admin.css';
 
 const MAX_BYTES = 10 * 1024 * 1024;
+
+/** `x.y.z` maior que `y` (sufixo de pré-release ignorado), como a API confere. */
+const isNewer = (x: string, y: string) => {
+  const a = x.split('-')[0]!.split('.').map(Number);
+  const b = y.split('-')[0]!.split('.').map(Number);
+  return (a[0]! - b[0]! || a[1]! - b[1]! || a[2]! - b[2]!) > 0;
+};
 
 const toBase64 = (file: File) =>
   new Promise<string>((resolve, reject) => {
@@ -20,8 +27,11 @@ const toBase64 = (file: File) =>
 /**
  * Install manual de um pacote local (.p365) em duas etapas: escolher o arquivo e revisar
  * (compatibilidade, acessos ao core que o plugin pede e permissões que oferece) antes de instalar.
+ * Na rota `/plugins/:id/update` atualiza o plugin já instalado: o pacote tem de ser dele e mais novo.
  */
 export function PluginUploadForm() {
+  const { id: updateId } = useParams<{ id: string }>();
+  const verb = updateId ? 'Atualizar' : 'Instalar';
   const navigate = useNavigate();
   const [archive, setArchive] = useState<File | null>(null);
   const [encoded, setEncoded] = useState('');
@@ -32,7 +42,8 @@ export function PluginUploadForm() {
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const { reload } = usePlugins();
-  const back = () => void navigate(PLUGINS_PATH);
+  const listPath = updateId ? pluginAdminPath(updateId) : PLUGINS_PATH;
+  const back = () => void navigate(listPath);
 
   const inspect = async () => {
     if (!archive) return setError('Escolha o pacote.');
@@ -43,6 +54,15 @@ export function PluginUploadForm() {
       const result = await api.post<{ review: PluginReview }>('/api/plugins/inspect', {
         archive: base64,
       });
+      const { plugin, installedVersion } = result.review;
+      if (updateId && plugin.id !== updateId) {
+        return setError(`Este pacote é do plugin ${plugin.id}, não de ${updateId}.`);
+      }
+      if (updateId && installedVersion && !isNewer(plugin.version, installedVersion)) {
+        return setError(
+          `A versão ${plugin.version} não é mais nova que a instalada (${installedVersion}).`,
+        );
+      }
       setEncoded(base64);
       setReview(result.review);
       // Autorização é explícita: começa só com o que já havia sido concedido a este plugin.
@@ -58,13 +78,13 @@ export function PluginUploadForm() {
     if (!review) return;
     setBusy(true);
     try {
-      await api.post('/api/plugins', {
+      await api.post(updateId ? `/api/plugins/${updateId}/update` : '/api/plugins', {
         archive: encoded,
         acceptRisk: true,
         grants: review.requires.filter((r) => granted.has(r.scope)).map((r) => r.scope),
       });
       // Se só a habilitação falhar, o plugin já está instalado: volta à lista, que mostra a situação.
-      if (enable) {
+      if (enable && !updateId) {
         await api.post(`/api/plugins/${review.plugin.id}/enable`).catch(() => undefined);
       }
       back();
@@ -92,7 +112,7 @@ export function PluginUploadForm() {
         <FormPage
           crumbs={[
             { label: 'Plugins', to: PLUGINS_PATH },
-            { label: 'Instalar de arquivo' },
+            { label: updateId ? `Atualizar ${review.plugin.name}` : 'Instalar de arquivo' },
             { label: 'Revisão' },
           ]}
           title={`Revisar “${review.plugin.name}”`}
@@ -178,36 +198,39 @@ export function PluginUploadForm() {
               </ul>
             )}
           </FormSection>
-          <FormSection title="Depois de instalar">
-            <label className="ui-field ui-field--wide">
-              <span>
-                <input
-                  type="checkbox"
-                  checked={enable}
-                  onChange={(e) => setEnable(e.target.checked)}
-                />{' '}
-                Habilitar após instalar
-              </span>
-              <span className="muted block">
-                Desmarcado, um plugin novo fica só instalado; um já habilitado continua habilitado.
-              </span>
-            </label>
-          </FormSection>
+          {!updateId && (
+            <FormSection title="Depois de instalar">
+              <label className="ui-field ui-field--wide">
+                <span>
+                  <input
+                    type="checkbox"
+                    checked={enable}
+                    onChange={(e) => setEnable(e.target.checked)}
+                  />{' '}
+                  Habilitar após instalar
+                </span>
+                <span className="muted block">
+                  Desmarcado, um plugin novo fica só instalado; um já habilitado continua
+                  habilitado.
+                </span>
+              </label>
+            </FormSection>
+          )}
           <FormActions
             busy={busy}
             onCancel={() => {
               setReview(null);
               setConfirming(false);
             }}
-            saveLabel="Instalar"
+            saveLabel={verb}
             saveDisabled={incompatible}
           />
         </FormPage>
         {confirming && (
           <ConfirmDialog
-            title={`Instalar “${review.plugin.name}” ${review.plugin.version}?`}
+            title={`${verb} “${review.plugin.name}” ${review.plugin.version}?`}
             message="O código deste pacote vai rodar no servidor, com acesso aos dados de todas as equipes. Confirme apenas se você confia em quem o publicou e aceita o risco."
-            confirmLabel="Aceito o risco, instalar"
+            confirmLabel={`Aceito o risco, ${verb.toLowerCase()}`}
             busy={busy}
             onConfirm={() => void install()}
             onCancel={() => setConfirming(false)}
@@ -219,8 +242,12 @@ export function PluginUploadForm() {
 
   return (
     <FormPage
-      crumbs={[{ label: 'Plugins', to: PLUGINS_PATH }, { label: 'Instalar de arquivo' }]}
-      title="Instalar de arquivo"
+      crumbs={[
+        { label: 'Plugins', to: PLUGINS_PATH },
+        ...(updateId ? [{ label: updateId, to: listPath }] : []),
+        { label: updateId ? 'Atualizar' : 'Instalar de arquivo' },
+      ]}
+      title={updateId ? `Atualizar ${updateId}` : 'Instalar de arquivo'}
       onSubmit={() => void inspect()}
     >
       <FormSection title="Pacote" description="Arquivo gerado por plantao-plugin pack.">

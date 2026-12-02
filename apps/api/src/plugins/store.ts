@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { MAX_ARCHIVE_BYTES, sha256 } from './package.js';
+import { compareVersions, MAX_ARCHIVE_BYTES, sha256 } from './package.js';
 import { packagePath, PluginError } from './types.js';
 
 /** Loja desligada até a v3 (#73): a 2.0.0 só instala plugin manualmente (tela ou CLI). */
@@ -119,12 +119,6 @@ export function createPluginStore({
     },
   };
 }
-
-const compareVersions = (a: string, b: string) => {
-  const x = a.split('-')[0]!.split('.').map(Number);
-  const y = b.split('-')[0]!.split('.').map(Number);
-  return x[0]! - y[0]! || x[1]! - y[1]! || x[2]! - y[2]!;
-};
 
 /** Item da loja como a tela precisa: compatibilidade, versão instalada e atualização. */
 export function describeCatalogPlugin(

@@ -206,6 +206,37 @@ export function createPluginsRouter({
     },
   );
 
+  /** Atualiza um plugin instalado com um pacote de versão maior; mantém status e configuração. */
+  router.post(
+    '/plugins/:id/update',
+    install,
+    bodyLimit({
+      maxSize: 15 * 1024 * 1024,
+      onError: (c) => c.json({ error: 'payload_too_large', message: 'Pacote grande demais.' }, 413),
+    }),
+    async (c) => {
+      const body = installSchema.safeParse(await c.req.json().catch(() => null));
+      if (!body.success) {
+        return invalidBody(c, 'Envie archive em base64 e acceptRisk: true (aceite do risco).');
+      }
+      const id = c.req.param('id');
+      try {
+        const manifest = await registry.install(
+          Buffer.from(body.data.archive, 'base64'),
+          c.get('user')!.id,
+          { id, upgrade: true },
+          body.data.grants,
+        );
+        return c.json({
+          plugin: manifest,
+          message: `Plugin ${manifest.name} atualizado para ${manifest.version}.`,
+        });
+      } catch (err) {
+        return fail(c, err);
+      }
+    },
+  );
+
   router.post('/plugins/:id/enable', enable, async (c) => {
     try {
       await registry.enable(c.req.param('id'), c.get('user')!.id);

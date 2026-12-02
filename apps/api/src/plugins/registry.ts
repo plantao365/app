@@ -45,7 +45,13 @@ import {
   readAppVersion,
   type CoreScope,
 } from './core-access.js';
-import { assertStyleCheck, decodePackage, isKernelCompatible, sha256 } from './package.js';
+import {
+  assertStyleCheck,
+  compareVersions,
+  decodePackage,
+  isKernelCompatible,
+  sha256,
+} from './package.js';
 import {
   KERNEL_API_VERSION,
   packagePath,
@@ -443,8 +449,11 @@ export class PluginRegistry implements DeliveryTarget {
   install(
     archive: Buffer,
     actorId: string | null,
-    /** Install pela loja: o pacote tem de ser o plugin e a versão escolhidos. */
-    expected?: { id: string; version: string },
+    /**
+     * Install pela loja: o pacote tem de ser o plugin e a versão escolhidos. Em `upgrade` (sem
+     * `version`) o plugin já precisa estar instalado e o pacote ter versão maior que a instalada.
+     */
+    expected?: { id: string; version?: string; upgrade?: boolean },
     /**
      * Acessos ao core autorizados pelo administrador na revisão (o que ele desmarcou fica de fora).
      * Sem a lista (loja, CLI sem `--grant-all`): mantém só o já autorizado que o plugin ainda pede.
@@ -454,11 +463,28 @@ export class PluginRegistry implements DeliveryTarget {
     return this.exclusive(async () => {
       const pkg = decodePackage(archive);
       const { manifest } = pkg;
-      if (expected && (manifest.id !== expected.id || manifest.version !== expected.version)) {
+      if (
+        expected &&
+        (manifest.id !== expected.id ||
+          (expected.version !== undefined && manifest.version !== expected.version))
+      ) {
         throw new PluginError(
           'invalid_package',
-          'O pacote não é o plugin e a versão escolhidos no catálogo.',
+          expected.version === undefined
+            ? `O pacote é do plugin ${manifest.id}, não de ${expected.id}.`
+            : 'O pacote não é o plugin e a versão escolhidos no catálogo.',
         );
+      }
+      if (expected?.upgrade) {
+        const [current] = await this.deps.sql<{ version: string }[]>`
+          select version from plugins where id = ${manifest.id}`;
+        if (!current) throw new PluginError('plugin_not_found', 'Plugin não encontrado.');
+        if (compareVersions(manifest.version, current.version) <= 0) {
+          throw new PluginError(
+            'not_newer',
+            `A versão ${manifest.version} não é mais nova que a instalada (${current.version}).`,
+          );
+        }
       }
       assertStyleCheck(pkg);
       if (!isKernelCompatible(manifest.kernelApi)) {

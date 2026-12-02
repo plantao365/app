@@ -53,6 +53,7 @@ const renderApp = (path: string) =>
       <Routes>
         <Route path="/plugins" element={<PluginsPage />} />
         <Route path="/plugins/upload" element={<PluginUploadForm />} />
+        <Route path="/plugins/:id/update" element={<PluginUploadForm />} />
         <Route path="/plugins/store/:id" element={<StorePluginForm />} />
         <Route path="/plugins/:id" element={<p>formulário do plugin</p>} />
       </Routes>
@@ -252,5 +253,57 @@ describe('instalar de arquivo', () => {
       '/api/plugins',
       '/api/plugins/contacts/enable',
     ]);
+  });
+});
+
+describe('atualizar plugin instalado', () => {
+  const reviewOf = (over: Partial<PluginReview> = {}) =>
+    review({ installedVersion: '1.0.0', requires: [], permissions: [], ...over });
+
+  it('revisa o pacote, atualiza pela rota do plugin e volta ao formulário dele', async () => {
+    const fetchMock = mockApi((url) =>
+      url === '/api/plugins/inspect' ? json({ review: reviewOf() }) : undefined,
+    );
+    const user = userEvent.setup();
+    renderApp('/plugins/contacts/update');
+    expect(screen.getByRole('heading', { name: 'Atualizar contacts' })).toBeTruthy();
+    await pick(user);
+    expect(screen.queryByText('Depois de instalar')).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Atualizar' }));
+    await user.click(screen.getByRole('button', { name: 'Aceito o risco, atualizar' }));
+    expect(await screen.findByText('formulário do plugin')).toBeTruthy();
+    expect(writes(fetchMock).map(([url, method]) => [url, method])).toEqual([
+      ['/api/plugins/inspect', 'POST'],
+      ['/api/plugins/contacts/update', 'POST'],
+    ]);
+  });
+
+  it.each([
+    [
+      'pacote de outro plugin',
+      { plugin: { id: 'outro', name: 'Outro', version: '2.0.0', description: null } },
+      /é do plugin outro, não de contacts/,
+    ],
+    [
+      'versão igual à instalada',
+      { plugin: { id: 'contacts', name: 'Contatos', version: '1.0.0', description: null } },
+      /não é mais nova que a instalada \(1.0.0\)/,
+    ],
+    [
+      'versão menor que a instalada',
+      { plugin: { id: 'contacts', name: 'Contatos', version: '0.9.0', description: null } },
+      /não é mais nova/,
+    ],
+  ] as const)('recusa %s sem passar para a revisão', async (_, over, message) => {
+    const fetchMock = mockApi((url) =>
+      url === '/api/plugins/inspect' ? json({ review: reviewOf(over) }) : undefined,
+    );
+    const user = userEvent.setup();
+    renderApp('/plugins/contacts/update');
+    await user.upload(screen.getByLabelText('Pacote (.p365)'), new File(['abc'], 'a.p365'));
+    await user.click(screen.getByRole('button', { name: 'Revisar' }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(message);
+    expect(writes(fetchMock).map(([url]) => url)).toEqual(['/api/plugins/inspect']);
   });
 });

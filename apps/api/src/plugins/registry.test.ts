@@ -425,6 +425,45 @@ describe.skipIf(!TEST_DATABASE_URL)('kernel de plugins', () => {
     );
   });
 
+  it('POST /plugins/:id/update só aceita o mesmo plugin em versão maior e mantém status e configuração', async () => {
+    const update = (id: string, user: TestUser, body: unknown) =>
+      call('POST', `/plugins/${id}/update`, user, body);
+    expect((await update('demo', member, demoPackage('1.2.0', 'v3'))).status).toBe(403);
+
+    // Mesma versão, versão menor e pacote de outro plugin são recusados sem gravar nada.
+    const same = await update('demo', manager, demoPackage('1.1.0', 'v2'));
+    expect(same.status).toBe(409);
+    expect(await same.json()).toMatchObject({ error: 'not_newer' });
+    expect((await update('demo', manager, demoPackage('1.0.5', 'v0'))).status).toBe(409);
+    const other = await update(
+      'demo',
+      manager,
+      upload(manifest('outro-id', '9.0.0'), { 'server/index.js': '' }),
+    );
+    expect(other.status).toBe(400);
+    expect(await other.json()).toMatchObject({ error: 'invalid_package' });
+    expect(
+      (await update('nope', manager, upload(manifest('nope', '1.0.0'), { 'server/index.js': '' })))
+        .status,
+    ).toBe(404);
+    expect((await update('demo', manager, { archive: 'x' })).status).toBe(400);
+
+    const res = await update('demo', manager, demoPackage('1.2.0', 'v3'));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      message: 'Plugin Plugin demo atualizado para 1.2.0.',
+    });
+    const one = await (await call('GET', '/plugins/demo', manager)).json();
+    expect(one.plugin).toMatchObject({
+      version: '1.2.0',
+      status: 'enabled',
+      settings: { color: 'azul' },
+    });
+    expect(await (await call('GET', '/extensions/demo/notes', member)).json()).toMatchObject({
+      label: 'v3',
+    });
+  });
+
   it('setup com erro deixa o plugin failed e o core segue', async () => {
     const broken = upload(manifest('broken'), {
       'server/index.js': `export default { setup() { throw new Error('quebrado'); } };`,
