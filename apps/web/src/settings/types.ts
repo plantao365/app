@@ -2,14 +2,36 @@ export interface TeamParameters {
   allowConsecutiveShifts: boolean;
 }
 
+export const AUDIT_RETENTION_MIN_DAYS = 1;
+export const AUDIT_RETENTION_MAX_DAYS = 365;
+export const AUDIT_RETENTION_DEFAULT_DAYS = 90;
+
+/** Valores exibidos na listagem: parâmetros da equipe + retenção global da auditoria. */
+export interface ParameterValues extends TeamParameters {
+  auditRetentionDays: number;
+}
+
 export const CONSECUTIVE_SHIFTS_KEY = 'consecutive-shifts';
+export const AUDIT_RETENTION_KEY = 'audit-retention';
+
+/** Carrega todos os valores de parâmetros (equipe + retenção da auditoria). */
+export async function fetchParameterValues(
+  get: <T>(url: string, signal?: AbortSignal) => Promise<T>,
+  signal?: AbortSignal,
+): Promise<ParameterValues> {
+  const [team, retention] = await Promise.all([
+    get<TeamParameters>('/api/parameters', signal),
+    get<{ days: number }>('/api/parameters/audit-retention', signal),
+  ]);
+  return { ...team, auditRetentionDays: retention.days };
+}
 
 export interface ParameterDef {
   key: string;
   name: string;
   description: string;
   /** Texto do valor atual exibido na listagem. */
-  valueLabel: (p: TeamParameters) => string;
+  valueLabel: (p: ParameterValues) => string;
 }
 
 export const PARAMETER_DEFS: ParameterDef[] = [
@@ -18,5 +40,12 @@ export const PARAMETER_DEFS: ParameterDef[] = [
     name: 'Mesma pessoa em dias seguidos',
     description: 'Define se a mesma pessoa pode ser escalada no sobreaviso em dois dias seguidos.',
     valueLabel: (p) => (p.allowConsecutiveShifts ? 'Permitido' : 'Não permitido'),
+  },
+  {
+    key: AUDIT_RETENTION_KEY,
+    name: 'Retenção do histórico de auditoria',
+    description:
+      'Dias em que o histórico de auditoria (Gestão > Auditoria) é mantido; registros mais antigos são excluídos. Vale para todas as equipes.',
+    valueLabel: (p) => `${p.auditRetentionDays} ${p.auditRetentionDays === 1 ? 'dia' : 'dias'}`,
   },
 ];

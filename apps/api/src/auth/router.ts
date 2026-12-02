@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import type { Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
-import { recordAudit } from '../audit/index.js';
+import { purgeExpiredAudit, recordAudit } from '../audit/index.js';
 import type { Sql } from '../db.js';
 import type { Logger } from '../logger.js';
 import { createLoginLimiter, syncMasterUser, verifyMasterCredentials } from './master.js';
@@ -85,6 +85,16 @@ export function createAuthRouter({ db, logger, options, provider }: AuthRouterDe
   const cookieOptions = { secure: cookieSecure };
   const router = new Hono<AuthEnv>();
   const limiter = createLoginLimiter();
+
+  /** Limpeza da auditoria vencida após o login, sem atrasar nem derrubar a resposta. */
+  const purgeAuditInBackground = (): void => {
+    purgeExpiredAudit(db).then(
+      (removed) => {
+        if (removed > 0) logger.info({ removed }, 'audit retention purge');
+      },
+      (err: unknown) => logger.error({ err }, 'audit retention purge failed'),
+    );
+  };
 
   const deny = (c: Context, reason: Denial, email?: string) => {
     deleteCookie(c, STATE_COOKIE, { path: '/', secure: cookieSecure });
@@ -233,6 +243,7 @@ export function createAuthRouter({ db, logger, options, provider }: AuthRouterDe
     deleteCookie(c, STATE_COOKIE, { path: '/', secure: cookieSecure });
     writeSessionCookie(c, token, sessionTtlSeconds, cookieOptions);
     logger.info({ userId: user.id }, 'login succeeded');
+    purgeAuditInBackground();
     return c.redirect(appBaseUrl, 302);
   });
 
@@ -278,6 +289,7 @@ export function createAuthRouter({ db, logger, options, provider }: AuthRouterDe
     const { token } = await createSession(db, userId, sessionTtlSeconds);
     writeSessionCookie(c, token, sessionTtlSeconds, cookieOptions);
     logger.info({ userId }, 'master login succeeded');
+    purgeAuditInBackground();
     return c.json({ ok: true });
   });
 
