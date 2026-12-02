@@ -65,6 +65,35 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('parameters (PostgreSQL)', ()
     ]);
   });
 
+  it('retenção da auditoria: padrão 90, só gestor altera, 1 a 365, audita', async () => {
+    const res = await call('GET', '/parameters/audit-retention', member);
+    expect(await res.json()).toEqual({ days: 90 });
+    expect((await call('PUT', '/parameters/audit-retention', member, { days: 30 })).status).toBe(
+      403,
+    );
+    for (const days of [0, 366, 1.5, '30', null]) {
+      expect((await call('PUT', '/parameters/audit-retention', manager, { days })).status).toBe(
+        400,
+      );
+    }
+    expect((await call('PUT', '/parameters/audit-retention', manager, { days: 1 })).status).toBe(
+      200,
+    );
+    expect((await call('PUT', '/parameters/audit-retention', manager, { days: 365 })).status).toBe(
+      200,
+    );
+    expect((await call('PUT', '/parameters/audit-retention', manager, { days: 30 })).status).toBe(
+      200,
+    );
+    expect(await (await call('GET', '/parameters/audit-retention', member)).json()).toEqual({
+      days: 30,
+    });
+    const [last] = await sql<{ before: unknown; after: unknown }[]>`
+      select before, after from audit_log
+      where action = 'parameters.audit_retention.update' order by id desc limit 1`;
+    expect(last).toEqual({ before: { days: 365 }, after: { days: 30 } });
+  });
+
   it('a geração respeita o parâmetro: sem repetir a mesma pessoa em dias seguidos', async () => {
     await call('PUT', '/parameters', manager, { allowConsecutiveShifts: false });
     const res = await call('POST', '/schedules/generate', manager, {

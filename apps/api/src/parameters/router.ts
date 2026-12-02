@@ -1,6 +1,12 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { recordAudit } from '../audit/index.js';
+import {
+  AUDIT_RETENTION_MAX_DAYS,
+  AUDIT_RETENTION_MIN_DAYS,
+  getAuditRetentionDays,
+  recordAudit,
+  saveAuditRetentionDays,
+} from '../audit/index.js';
 import { requireAuth, requireRole } from '../auth/authz.js';
 import type { AuthEnv } from '../auth/index.js';
 import type { Sql } from '../db.js';
@@ -14,6 +20,16 @@ export interface ParametersRouterDeps {
 const putBody = z
   .object({
     allowConsecutiveShifts: z.boolean({ error: 'Valor inválido' }),
+  })
+  .strict();
+
+const retentionBody = z
+  .object({
+    days: z
+      .number({ error: 'Informe um número de dias' })
+      .int('Informe um número inteiro de dias')
+      .min(AUDIT_RETENTION_MIN_DAYS, `O mínimo é ${AUDIT_RETENTION_MIN_DAYS} dia`)
+      .max(AUDIT_RETENTION_MAX_DAYS, `O máximo é ${AUDIT_RETENTION_MAX_DAYS} dias`),
   })
   .strict();
 
@@ -47,6 +63,38 @@ export function createParametersRouter({ db }: ParametersRouterDeps): Hono<AuthE
         entityId: null,
         before: { ...before },
         after: { ...parsed.data },
+      });
+    });
+    return c.json(parsed.data);
+  });
+
+  // Retenção da auditoria é global (audit_log não é separado por equipe); só gestor altera.
+  router.get('/parameters/audit-retention', async (c) =>
+    c.json({ days: await getAuditRetentionDays(db) }),
+  );
+
+  router.put('/parameters/audit-retention', requireRole('manager'), async (c) => {
+    const parsed = retentionBody.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      return c.json(
+        {
+          error: 'validation_error',
+          message: parsed.error.issues[0]?.message ?? 'Dados inválidos',
+        },
+        400,
+      );
+    }
+    await db.begin(async (txRaw) => {
+      const tx = txRaw as unknown as Sql;
+      const before = await getAuditRetentionDays(tx);
+      await saveAuditRetentionDays(tx, parsed.data.days);
+      await recordAudit(tx, {
+        actorId: c.get('user')!.id,
+        action: 'parameters.audit_retention.update',
+        entityType: 'parameters',
+        entityId: null,
+        before: { days: before },
+        after: { days: parsed.data.days },
       });
     });
     return c.json(parsed.data);
