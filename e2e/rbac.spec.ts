@@ -52,12 +52,15 @@ async function contextOf(browser: Browser, token: string): Promise<BrowserContex
 const menu = (page: Page) => page.getByRole('navigation', { name: 'Principal' });
 const menuLink = (page: Page, name: string) => menu(page).getByRole('link', { name, exact: true });
 
-/** Checkbox de uma permissão no formulário de papel, achada pela chave (`recurso:ação`). */
-const permission = (page: Page, key: string) =>
-  page
-    .locator('label.roles-perm')
-    .filter({ has: page.locator('code', { hasText: new RegExp(`^${key}$`) }) })
-    .getByRole('checkbox');
+/**
+ * Marca ou desmarca uma permissão na grade do formulário de papel. A grade é paginada: busca pela
+ * chave (`recurso:ação`) e acha o checkbox pelo rótulo acessível, que termina com `(chave)`.
+ */
+async function setPermission(page: Page, key: string, checked: boolean) {
+  await page.getByPlaceholder('Buscar por ação, recurso ou descrição').fill(key);
+  const box = page.getByRole('checkbox', { name: new RegExp(`[(]${key}[)]$`) });
+  await (checked ? box.check() : box.uncheck());
+}
 
 async function openApp(page: Page, path = '/') {
   await page.goto(path);
@@ -71,10 +74,10 @@ test.describe('papéis e permissões', () => {
   }) => {
     await page.goto('/roles/new');
     await page.getByLabel('Nome', { exact: true }).fill(ROLE_NAME);
-    await page.getByLabel('Descrição').fill('Só consulta calendário e feriados.');
-    await permission(page, 'schedule:view').check();
-    await permission(page, 'holiday:view').check();
-    await permission(page, 'plugin:use').check();
+    await page.getByLabel('Descrição', { exact: true }).fill('Só consulta calendário e feriados.');
+    await setPermission(page, 'schedule:view', true);
+    await setPermission(page, 'holiday:view', true);
+    await setPermission(page, 'plugin:use', true);
     await page.getByRole('button', { name: 'Salvar' }).click();
     await expect(page).toHaveURL(/\/roles$/);
     await expect(page.getByRole('table', { name: 'Papéis' }).getByText(ROLE_NAME)).toBeVisible();
@@ -164,7 +167,7 @@ test.describe('papéis e permissões', () => {
     expect((await member.request.get(CONTACTS_API)).status()).toBe(403);
 
     await page.goto(`/roles/${roleId}`);
-    await permission(page, PLUGIN_VIEW).check();
+    await setPermission(page, PLUGIN_VIEW, true);
     await page.getByRole('button', { name: 'Salvar' }).click();
     await expect(page).toHaveURL(/\/roles$/);
 
@@ -174,7 +177,7 @@ test.describe('papéis e permissões', () => {
     expect((await member.request.get(CONTACTS_API)).status()).toBe(200);
 
     await page.goto(`/roles/${roleId}`);
-    await permission(page, PLUGIN_VIEW).uncheck();
+    await setPermission(page, PLUGIN_VIEW, false);
     await page.getByRole('button', { name: 'Salvar' }).click();
     await expect(page).toHaveURL(/\/roles$/);
 
