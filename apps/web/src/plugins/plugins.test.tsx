@@ -6,7 +6,7 @@ import { MemoryRouter } from 'react-router';
 import { Can, PageHeader, definePluginWeb } from '@plantao365/web-sdk';
 import { App } from '../App';
 import { AuthProvider } from '../auth/AuthContext';
-import { PluginProvider } from './PluginContext';
+import { PluginProvider, usePlugins } from './PluginContext';
 import { Slot } from './Slot';
 import { registerPluginSdk } from './sdk-host';
 import type { LoadedPlugin, PluginLoader } from './types';
@@ -271,6 +271,35 @@ describe('recarga sem atualizar a página', () => {
   });
 });
 
+describe('reload de plugins', () => {
+  it('relê as permissões efetivas, que incluem as do plugin recém-habilitado', async () => {
+    stubApi('manager');
+    const Trigger = () => {
+      const { reload } = usePlugins();
+      return (
+        <button type="button" onClick={reload}>
+          recarregar
+        </button>
+      );
+    };
+    render(
+      <AuthProvider>
+        <PluginProvider loader={() => Promise.resolve([])}>
+          <Trigger />
+        </PluginProvider>
+      </AuthProvider>,
+    );
+    const meCalls = () =>
+      (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.filter(
+        ([url]) => url === '/auth/me',
+      ).length;
+    fireEvent.click(await screen.findByRole('button', { name: 'recarregar' }));
+    const before = meCalls();
+    fireEvent.click(screen.getByRole('button', { name: 'recarregar' }));
+    await waitFor(() => expect(meCalls()).toBeGreaterThan(before));
+  });
+});
+
 describe('Slot', () => {
   it('renderiza o conteúdo dos plugins e isola o que quebra', async () => {
     stubApi('member');
@@ -288,10 +317,12 @@ describe('Slot', () => {
       ]);
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     render(
-      <PluginProvider loader={loader}>
-        <Slot name="profile.sections" />
-        <Slot name="schedule.toolbar" />
-      </PluginProvider>,
+      <AuthProvider>
+        <PluginProvider loader={loader}>
+          <Slot name="profile.sections" />
+          <Slot name="schedule.toolbar" />
+        </PluginProvider>
+      </AuthProvider>,
     );
     expect((await screen.findByText('Seção do plugin')).closest('.plg-demo')).not.toBeNull();
     expect(screen.getByRole('alert').textContent).toContain(

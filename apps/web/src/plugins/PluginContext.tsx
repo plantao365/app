@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { api } from '../api/client';
+import { useAuth } from '../auth/AuthContext';
 import { mergeNavGroups, type NavGroupDeclaration } from '../layout/nav';
 import type { LoadedPlugin, PluginLoader, PluginManifestEntry } from './types';
 
@@ -37,7 +38,13 @@ export function PluginProvider({
 }) {
   const [state, setState] = useState<PluginState>({ plugins: [], navGroups: [], loading: true });
   const [revision, setRevision] = useState(0);
-  const reload = useCallback(() => setRevision((r) => r + 1), []);
+  const { refreshPermissions } = useAuth();
+  // As permissões efetivas incluem as dos plugins ativos: sem relê-las, o item de menu do plugin
+  // recém-habilitado fica oculto até o F5.
+  const reload = useCallback(() => {
+    void refreshPermissions({ force: true });
+    setRevision((r) => r + 1);
+  }, [refreshPermissions]);
 
   useEffect(() => {
     let alive = true;
