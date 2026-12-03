@@ -124,7 +124,7 @@ export function ParameterForm() {
       {def!.key === CONSECUTIVE_SHIFTS_KEY && (
         <FormSection
           title="Mesma pessoa em dias seguidos"
-          description="Não permitido: a escala evita a mesma pessoa no sobreaviso em dois dias seguidos, inclusive em relação ao último plantão publicado. Se não houver outro membro disponível no dia, o plantão é atribuído mesmo assim e o relatório de geração avisa."
+          description="Permitido: a mesma pessoa pode ficar no sobreaviso em dois dias seguidos. Não permitido: a escala evita essa repetição, inclusive em relação ao último plantão publicado; se não houver outro membro disponível no dia, o plantão é atribuído mesmo assim e o relatório de geração avisa."
         >
           <fieldset className="ui-choice-group">
             <legend>Valor</legend>
