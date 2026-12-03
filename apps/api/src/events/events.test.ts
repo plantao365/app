@@ -212,6 +212,7 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('eventos de domínio (Postgre
         'schedule.impact',
         'schedule.published',
         'shift.changed',
+        'shift_exception.changed',
         'shifts.recalculated',
         'swap.accepted',
         'swap.approved',
@@ -223,10 +224,12 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('eventos de domínio (Postgre
         'team.member_invited',
         'team.member_removed',
         'team.member_updated',
+        'unavailability.changed',
         'unavailability.conflict',
         'user.activated',
         'user.deactivated',
         'user.invited',
+        'work_hours.changed',
       ]);
     });
   });
