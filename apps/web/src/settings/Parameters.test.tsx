@@ -11,11 +11,11 @@ import { ParameterForm } from './ParameterForm';
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
-function mockApi(allowConsecutiveShifts: boolean, auditDays = 90) {
+function mockApi(allowConsecutiveShifts: boolean, auditDays = 90, includePendingMembers = false) {
   const fetchMock = vi.fn((url: string, init: RequestInit = {}) => {
     const method = init.method ?? 'GET';
     if (url === '/api/parameters' && method === 'GET') {
-      return Promise.resolve(json({ allowConsecutiveShifts }));
+      return Promise.resolve(json({ allowConsecutiveShifts, includePendingMembers }));
     }
     if (url === '/api/parameters/audit-retention' && method === 'GET') {
       return Promise.resolve(json({ days: auditDays }));
@@ -65,6 +65,15 @@ describe('configurações > parâmetros: listagem', () => {
     expect(screen.getByText('Nenhum registro encontrado para os filtros aplicados.')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Limpar filtros' }));
     expect(screen.getByText('Não permitido')).toBeTruthy();
+  });
+
+  it('lista o parâmetro de convites pendentes com o valor atual', async () => {
+    mockApi(true, 90, true);
+    renderApp('/settings');
+    expect(await screen.findByText('Sim')).toBeTruthy();
+    expect(
+      screen.getByRole('link', { name: 'Editar Considerar convites pendentes na escala' }),
+    ).toBeTruthy();
   });
 
   it('lista a retenção da auditoria com o valor atual', async () => {
@@ -132,6 +141,26 @@ describe('configurações > parâmetros: formulário', () => {
     const call = putCall(fetchMock)!;
     expect(call[0]).toBe('/api/parameters/audit-retention');
     expect(JSON.parse((call[1] as RequestInit).body as string)).toEqual({ days: 30 });
+  });
+
+  it('convites pendentes: carrega o valor e salva só o campo do parâmetro', async () => {
+    const fetchMock = mockApi(true, 90, false);
+    const user = userEvent.setup();
+    renderApp('/settings/parameters/pending-members');
+    const no = (await screen.findByRole('radio', { name: 'Não' })) as HTMLInputElement;
+    expect(no.checked).toBe(true);
+
+    await user.click(screen.getByRole('radio', { name: 'Sim' }));
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Configurações' })).toBeTruthy(),
+    );
+    const call = putCall(fetchMock)!;
+    expect(call[0]).toBe('/api/parameters');
+    expect(JSON.parse((call[1] as RequestInit).body as string)).toEqual({
+      includePendingMembers: true,
+    });
   });
 
   it('retenção da auditoria: valor fora de 1 a 365 bloqueia o salvar', async () => {

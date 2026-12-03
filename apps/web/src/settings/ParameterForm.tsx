@@ -11,6 +11,7 @@ import {
   CONSECUTIVE_SHIFTS_KEY,
   fetchParameterValues,
   PARAMETER_DEFS,
+  PENDING_MEMBERS_KEY,
   type ParameterValues,
 } from './types';
 
@@ -27,6 +28,7 @@ export function ParameterForm() {
   const def = PARAMETER_DEFS.find((d) => d.key === key);
   const navigate = useNavigate();
   const [allow, setAllow] = useState<boolean | null>(null);
+  const [includePending, setIncludePending] = useState<boolean | null>(null);
   const [days, setDays] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -37,6 +39,7 @@ export function ParameterForm() {
     fetchParameterValues((url, signal) => api.get(url, signal), controller.signal)
       .then((p: ParameterValues) => {
         setAllow(p.allowConsecutiveShifts);
+        setIncludePending(p.includePendingMembers);
         setDays(String(p.auditRetentionDays));
       })
       .catch((err: unknown) => {
@@ -67,7 +70,7 @@ export function ParameterForm() {
       </FormPage>
     );
   }
-  if (allow === null || days === null) {
+  if (allow === null || includePending === null || days === null) {
     return (
       <p className="status" role="status">
         Carregando…
@@ -94,6 +97,12 @@ export function ParameterForm() {
             successMessage:
               'Parâmetro atualizado. Registros mais antigos são excluídos no próximo login.',
           },
+        );
+      } else if (def!.key === PENDING_MEMBERS_KEY) {
+        await api.put(
+          '/api/parameters',
+          { includePendingMembers: includePending },
+          { successMessage: 'Parâmetro atualizado. Vale para os próximos rascunhos gerados.' },
         );
       } else {
         await api.put(
@@ -146,6 +155,36 @@ export function ParameterForm() {
                   onChange={() => setAllow(false)}
                 />
                 Não permitido
+              </label>
+            </div>
+          </fieldset>
+        </FormSection>
+      )}
+      {def!.key === PENDING_MEMBERS_KEY && (
+        <FormSection
+          title="Membros com convite pendente"
+          description="Sim: quem foi convidado e ainda não aceitou entra no rodízio, desde que ativo e participante da rotação. Não: só quem já aceitou o convite entra. Convites recusados nunca entram."
+        >
+          <fieldset className="ui-choice-group">
+            <legend>Valor</legend>
+            <div className="ui-choice-row">
+              <label className="ui-choice">
+                <input
+                  type="radio"
+                  name="include-pending"
+                  checked={includePending}
+                  onChange={() => setIncludePending(true)}
+                />
+                Sim
+              </label>
+              <label className="ui-choice">
+                <input
+                  type="radio"
+                  name="include-pending"
+                  checked={!includePending}
+                  onChange={() => setIncludePending(false)}
+                />
+                Não
               </label>
             </div>
           </fieldset>

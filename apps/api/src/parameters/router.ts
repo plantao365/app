@@ -12,6 +12,7 @@ import type { AuthEnv } from '../auth/index.js';
 import type { Sql } from '../db.js';
 import { requireTeam } from '../teams/middleware.js';
 import { getTeamParameters, saveTeamParameters } from './service.js';
+import type { TeamParameters } from './types.js';
 
 export interface ParametersRouterDeps {
   db: Sql;
@@ -19,9 +20,13 @@ export interface ParametersRouterDeps {
 
 const putBody = z
   .object({
-    allowConsecutiveShifts: z.boolean({ error: 'Valor inválido' }),
+    allowConsecutiveShifts: z.boolean({ error: 'Valor inválido' }).optional(),
+    includePendingMembers: z.boolean({ error: 'Valor inválido' }).optional(),
   })
-  .strict();
+  .strict()
+  .refine((b) => b.allowConsecutiveShifts !== undefined || b.includePendingMembers !== undefined, {
+    message: 'Informe ao menos um parâmetro',
+  });
 
 const retentionBody = z
   .object({
@@ -52,20 +57,26 @@ export function createParametersRouter({ db }: ParametersRouterDeps): Hono<AuthE
       );
     }
     const teamId = c.get('teamId')!;
-    await db.begin(async (txRaw) => {
+    // Atualização parcial: o que não veio mantém o valor atual.
+    const after = await db.begin(async (txRaw) => {
       const tx = txRaw as unknown as Sql;
       const before = await getTeamParameters(tx, teamId);
-      await saveTeamParameters(tx, teamId, parsed.data);
+      const next: TeamParameters = {
+        allowConsecutiveShifts: parsed.data.allowConsecutiveShifts ?? before.allowConsecutiveShifts,
+        includePendingMembers: parsed.data.includePendingMembers ?? before.includePendingMembers,
+      };
+      await saveTeamParameters(tx, teamId, next);
       await recordAudit(tx, {
         actorId: c.get('user')!.id,
         action: 'parameters.update',
         entityType: 'parameters',
         entityId: null,
         before: { ...before },
-        after: { ...parsed.data },
+        after: { ...next },
       });
+      return next;
     });
-    return c.json(parsed.data);
+    return c.json(after);
   });
 
   // Retenção da auditoria é global (audit_log não é separado por equipe); só gestor altera.
