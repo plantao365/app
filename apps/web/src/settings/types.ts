@@ -1,5 +1,6 @@
 export interface TeamParameters {
   allowConsecutiveShifts: boolean;
+  includePendingMembers: boolean;
 }
 
 export const AUDIT_RETENTION_MIN_DAYS = 1;
@@ -12,6 +13,7 @@ export interface ParameterValues extends TeamParameters {
 }
 
 export const CONSECUTIVE_SHIFTS_KEY = 'consecutive-shifts';
+export const PENDING_MEMBERS_KEY = 'pending-members';
 export const AUDIT_RETENTION_KEY = 'audit-retention';
 
 /** Carrega todos os valores de parâmetros (equipe + retenção da auditoria). */
@@ -40,6 +42,13 @@ export const PARAMETER_DEFS: ParameterDef[] = [
     name: 'Mesma pessoa em dias seguidos',
     description: 'Define se a mesma pessoa pode ser escalada no sobreaviso em dois dias seguidos.',
     valueLabel: (p) => (p.allowConsecutiveShifts ? 'Permitido' : 'Não permitido'),
+  },
+  {
+    key: PENDING_MEMBERS_KEY,
+    name: 'Considerar convites pendentes na escala',
+    description:
+      'Define se membros que ainda não aceitaram o convite para a equipe entram na geração da escala de plantão.',
+    valueLabel: (p) => (p.includePendingMembers ? 'Sim' : 'Não'),
   },
   {
     key: AUDIT_RETENTION_KEY,

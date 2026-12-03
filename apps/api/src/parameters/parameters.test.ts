@@ -42,7 +42,10 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('parameters (PostgreSQL)', ()
   it('começa permitindo dias seguidos (padrão)', async () => {
     const res = await call('GET', '/parameters', member);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ allowConsecutiveShifts: true });
+    expect(await res.json()).toEqual({
+      allowConsecutiveShifts: true,
+      includePendingMembers: false,
+    });
   });
 
   it('só gestor altera, valida e audita', async () => {
@@ -53,14 +56,18 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('parameters (PostgreSQL)', ()
     ).toBe(400);
     expect((await call('PUT', '/parameters', manager, { ...off, extra: 1 })).status).toBe(400);
     expect((await call('PUT', '/parameters', manager, off)).status).toBe(200);
-    expect(await (await call('GET', '/parameters', member)).json()).toEqual(off);
+    expect(await (await call('GET', '/parameters', member)).json()).toEqual({
+      ...off,
+      includePendingMembers: false,
+    });
+    expect((await call('PUT', '/parameters', manager, {})).status).toBe(400);
     const audits = await sql<{ action: string; before: unknown; after: unknown }[]>`
       select action, before, after from audit_log where entity_type = 'parameters'`;
     expect(audits).toEqual([
       {
         action: 'parameters.update',
-        before: { allowConsecutiveShifts: true },
-        after: off,
+        before: { allowConsecutiveShifts: true, includePendingMembers: false },
+        after: { ...off, includePendingMembers: false },
       },
     ]);
   });
@@ -167,3 +174,63 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('parameters na geração, ún
     }
   });
 });
+
+describe.skipIf(!process.env['TEST_DATABASE_URL'])(
+  'parameters: convites pendentes na geração',
+  () => {
+    let t: TestDb;
+    let sql: Sql;
+    let app: ReturnType<typeof buildTestApp>;
+    let manager: TestUser;
+    let accepted: TestUser;
+    let pending: TestUser;
+
+    const call = (method: string, path: string, body: unknown) =>
+      app.request(path, {
+        method,
+        headers: { cookie: manager.cookie, ...csrfHeaders, 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+
+    const generate = async (from: string, to: string) => {
+      const res = await call('POST', '/schedules/generate', { from, to });
+      expect(res.status).toBe(201);
+      const { shifts } = (await res.json()) as { shifts: Array<{ userId: string | null }> };
+      return new Set(shifts.map((s) => s.userId));
+    };
+
+    beforeAll(async () => {
+      t = await createTestDb();
+      sql = t.sql;
+      app = buildTestApp(sql, (a) => {
+        a.route('/', createParametersRouter({ db: sql }));
+        a.route(
+          '/',
+          createSchedulesRouter({ db: sql, now: () => new Date('2027-06-01T12:00:00Z') }),
+        );
+      });
+      manager = await loginAs(sql, { email: 'g@x.com', role: 'manager' });
+      accepted = await loginAs(sql, { email: 'a@x.com' });
+      pending = await loginAs(sql, { email: 'p@x.com' });
+      const declined = await loginAs(sql, { email: 'd@x.com' });
+      await sql`update team_members set participates_in_rotation = false where user_id = ${manager.id}`;
+      await sql`update team_members set status = 'pending' where user_id = ${pending.id}`;
+      await sql`update team_members set status = 'declined' where user_id = ${declined.id}`;
+    });
+
+    afterAll(async () => {
+      await t.drop();
+    });
+
+    it('não (padrão): só quem aceitou entra na escala', async () => {
+      expect(await generate('2027-07-05', '2027-07-18')).toEqual(new Set([accepted.id]));
+    });
+
+    it('sim: convites pendentes entram; recusados continuam fora', async () => {
+      expect((await call('PUT', '/parameters', { includePendingMembers: true })).status).toBe(200);
+      expect(await generate('2027-08-02', '2027-08-15')).toEqual(
+        new Set([accepted.id, pending.id]),
+      );
+    });
+  },
+);
