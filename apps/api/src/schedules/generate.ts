@@ -148,14 +148,18 @@ export async function generateDraft(
     limit 1`;
   if (overlap) throw new ScheduleOverlapError(overlap.id);
 
-  // Só quem aceitou o convite entra no rodízio, e só a partir da data de ingresso.
+  // Só quem aceitou o convite entra no rodízio (e só a partir da data de ingresso); com o
+  // parâmetro includePendingMembers, convites pendentes também entram. Recusados nunca.
+  const parameters = await getTeamParameters(tx, teamId);
+  const statuses = parameters.includePendingMembers ? ['accepted', 'pending'] : ['accepted'];
   const users = await tx<
     { id: string; name: string; active: boolean; participates: boolean; joinedAt: string | null }[]
   >`
     select u.id, u.name, u.active, m.participates_in_rotation as participates,
       m.joined_at::text as "joinedAt"
     from users u join team_members m on m.user_id = u.id and m.team_id = ${teamId}
-    where u.active and m.participates_in_rotation and m.status = 'accepted' order by u.id`;
+    where u.active and m.participates_in_rotation and m.status in ${tx(statuses)}
+    order by u.id`;
   if (users.length === 0) throw new NoEligibleMembersError();
 
   const holidays = await listHolidayDates(tx, from, to);
@@ -199,7 +203,6 @@ export async function generateDraft(
   const adjusters = input.rotationAdjusters
     ? await input.rotationAdjusters(tx, { teamId, from, to, memberIds: users.map((u) => u.id) })
     : [];
-  const parameters = await getTeamParameters(tx, teamId);
   const result = generateRotation({
     from,
     to,
