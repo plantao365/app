@@ -35,6 +35,7 @@ import type { Logger } from '../logger.js';
 import { loadMigrations, migrateUp, type MigrationScope } from '../migrator.js';
 import type { DeliveryTarget } from './deliveries.js';
 import { startLoop, type Loop } from './loop.js';
+import { runInPluginSchema } from './schema-tx.js';
 import { validateSettings } from './settings-schema.js';
 import {
   CORE_ACCESS,
@@ -849,12 +850,7 @@ export class PluginRegistry implements DeliveryTarget {
       router: plugin.router,
       db: sql,
       schema,
-      withSchema: (fn) =>
-        sql.begin(async (txRaw) => {
-          const tx = txRaw as unknown as Sql;
-          await tx`select set_config('search_path', ${`"${schema}", public`}, true)`;
-          return fn(tx);
-        }) as never,
+      withSchema: (fn) => runInPluginSchema(sql, schema, fn as never) as never,
       logger,
       core: createCoreContext(
         sql,
