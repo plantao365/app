@@ -31,8 +31,8 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('convite para a equipe (Postg
   /** Pré-cadastra uma pessoa sem equipe e devolve o cookie dela. */
   const guest = async (email: string) => {
     const [u] = await sql<{ id: string }[]>`
-      insert into users (name, email, role, participates_in_rotation)
-      values (${email}, ${email}, 'guest', false) returning id`;
+      insert into users (name, email, participates_in_rotation)
+      values (${email}, ${email}, false) returning id`;
     const { token } = await createSession(sql, u!.id, 3600);
     return { id: u!.id, cookie: `${SESSION_COOKIE}=${token}` };
   };

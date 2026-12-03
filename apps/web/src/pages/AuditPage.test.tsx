@@ -6,20 +6,12 @@ import { MemoryRouter } from 'react-router';
 import { App } from '../App';
 import { AuthProvider } from '../auth/AuthContext';
 import type { AuthUser } from '../auth/AuthContext';
+import { meFor, type TestRole } from '../test/permissions';
 import type { AuditItem, AuditPageData } from '../audit/types';
 
 const ANA_ID = '11111111-1111-4111-8111-111111111111';
 
-const user = (role: AuthUser['role']): AuthUser => ({
-  id: '1',
-  email: 'a@b.c',
-  name: 'Gestora',
-  role,
-  phone: null,
-  participatesInRotation: true,
-  remindersEnabled: true,
-  isMaster: false,
-});
+const user = (role: TestRole): AuthUser => meFor(role, { name: 'Gestora' });
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Sql } from '../db.js';
-import { buildTestApp, csrfHeaders, loginAs, type TestUser } from '../test-app.js';
+import { buildTestApp, csrfHeaders, DEFAULT_TEAM_ID, loginAs, type TestUser } from '../test-app.js';
 import { createTestDb, type TestDb } from '../test-utils.js';
 import type { ShiftChange } from './edit.js';
 import type { PublishedEvent } from './publish.js';
@@ -197,6 +197,32 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('publicar/editar escalas (Pos
       expect((await call('PATCH', url, manager, {})).status).toBe(400);
     });
 
+    it('convite pendente: recusado por padrão e aceito com o parâmetro includePendingMembers', async () => {
+      const pend = await loginAs(sql, { email: 'pend@x.com', name: 'Pendente' });
+      await sql`update team_members set status = 'pending' where user_id = ${pend.id}`;
+      const d = await seed('draft', '2027-08-10', [['2027-08-10', ana.id]]);
+      const url = `/schedules/${d.id}/shifts/${d.shifts.get('2027-08-10')}`;
+      const blocked = await call('PATCH', url, manager, { userId: pend.id });
+      expect(blocked.status).toBe(400);
+      expect(((await blocked.json()) as { error: string }).error).toBe('user_not_found');
+      await sql`insert into team_parameters (team_id, include_pending_members)
+        values (${DEFAULT_TEAM_ID}, true)
+        on conflict (team_id) do update set include_pending_members = true`;
+      try {
+        const ok = await call('PATCH', url, manager, { userId: pend.id });
+        expect(ok.status).toBe(200);
+        const body = (await ok.json()) as {
+          shift: { userId: string };
+          warnings: Array<{ code: string }>;
+        };
+        expect(body.shift.userId).toBe(pend.id);
+        expect(body.warnings.map((w) => w.code)).not.toContain('user_not_in_rotation');
+      } finally {
+        await sql`update team_parameters set include_pending_members = false
+          where team_id = ${DEFAULT_TEAM_ID}`;
+      }
+    });
+
     it('membro 403 e anônimo 401', async () => {
       const d = await seed('draft', '2027-09-01', [['2027-09-01', ana.id]]);
       const url = `/schedules/${d.id}/shifts/${d.shifts.get('2027-09-01')}`;
@@ -377,8 +403,8 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('publicar/editar escalas (Pos
     });
   });
 
-  describe('descartar rascunho', () => {
-    it('apaga rascunho com seus plantões e audita; publicada dá 409; inexistente 404', async () => {
+  describe('excluir escala', () => {
+    it('descarta rascunho com seus plantões e audita; inexistente 404', async () => {
       const d = await seed('draft', '2030-01-01', [['2030-01-01', ana.id]]);
       expect((await call('DELETE', `/schedules/${d.id}`, manager)).status).toBe(204);
       const [n] = await sql<
@@ -387,8 +413,46 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('publicar/editar escalas (Pos
       expect(n!.n).toBe(0);
       expect((await audit('schedule.discard')).some((r) => r.entity_id === d.id)).toBe(true);
       expect((await call('DELETE', `/schedules/${d.id}`, manager)).status).toBe(404);
+    });
+
+    it('publicada exige confirmação, apaga, audita e publica schedule.deleted', async () => {
       const p = await seed('published', '2030-02-01', [['2030-02-01', ana.id]]);
-      expect((await call('DELETE', `/schedules/${p.id}`, manager)).status).toBe(409);
+      const sem = await call('DELETE', `/schedules/${p.id}`, manager);
+      expect(sem.status).toBe(409);
+      expect((await sem.json()).error).toBe('confirmation_required');
+      expect((await call('DELETE', `/schedules/${p.id}?confirm=true`, manager)).status).toBe(204);
+      expect((await audit('schedule.delete')).some((r) => r.entity_id === p.id)).toBe(true);
+      const events = await sql<
+        { payload: { wasPublished: boolean; shifts: unknown[]; teamId: string } }[]
+      >`
+        select payload from domain_events
+        where type = 'schedule.deleted' and payload->'schedule'->>'id' = ${p.id}`;
+      expect(events).toHaveLength(1);
+      expect(events[0]!.payload.wasPublished).toBe(true);
+      expect(events[0]!.payload.shifts).toHaveLength(1);
+      expect(events[0]!.payload.teamId).toBe(DEFAULT_TEAM_ID);
+    });
+  });
+
+  describe('veto de plugin à exclusão', () => {
+    it('guard que devolve mensagem bloqueia com 422 e nada é apagado', async () => {
+      const guarded = buildTestApp(sql, (a) =>
+        a.route(
+          '/',
+          createSchedulesRouter({ db: sql, scheduleGuard: async () => 'Escala em auditoria' }),
+        ),
+      );
+      const p = await seed('published', '2030-03-01', [['2030-03-01', ana.id]]);
+      const res = await guarded.request(`/schedules/${p.id}?confirm=true`, {
+        method: 'DELETE',
+        headers: { ...csrfHeaders, cookie: manager.cookie },
+      });
+      expect(res.status).toBe(422);
+      expect(await res.json()).toMatchObject({
+        error: 'schedule_delete_blocked',
+        message: 'Escala em auditoria',
+      });
+      expect((await call('GET', `/schedules/${p.id}`, manager)).status).toBe(200);
     });
   });
 

@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Sql } from '../db.js';
-import { buildTestApp, csrfHeaders, loginAs, TEST_ORIGIN } from '../test-app.js';
+import { buildTestApp, csrfHeaders, DEFAULT_TEAM_ID, loginAs, TEST_ORIGIN } from '../test-app.js';
 import { createTestDb, drainEvents, type TestDb } from '../test-utils.js';
 import { createUsersRouter } from './router.js';
+import { ADMIN_ROLE_ID, MANAGER_ROLE_ID } from '../permissions/index.js';
 
 describe.skipIf(!process.env['TEST_DATABASE_URL'])('users module (PostgreSQL)', () => {
   let t: TestDb;
@@ -156,6 +157,32 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('users module (PostgreSQL)', 
       expect(new Date(list[0]!.createdAt).toISOString()).toBe(list[0]!.createdAt);
     });
 
+    it('assignable: lists only accepted members, plus pending when includePendingMembers is on', async () => {
+      const g = await loginAs(sql, { email: 'g@x.com', role: 'manager', name: 'Gestor' });
+      const pend = await loginAs(sql, { email: 'p@x.com', name: 'Pendente' });
+      const declined = await loginAs(sql, { email: 'd@x.com', name: 'Recusado' });
+      await loginAs(sql, { email: 'a@x.com', name: 'Aceito' });
+      await sql`update team_members set status = 'pending' where user_id = ${pend.id}`;
+      await sql`update team_members set status = 'declined' where user_id = ${declined.id}`;
+      await sql`insert into users (email, name) values ('fora@x.com', 'Sem equipe')`;
+      const names = async () =>
+        ((await (await call('GET', '/users/assignable', g.cookie)).json()) as { name: string }[])
+          .map((u) => u.name)
+          .sort();
+      expect(await names()).toEqual(['Aceito', 'Gestor']);
+      await sql`insert into team_parameters (team_id, include_pending_members)
+        values (${DEFAULT_TEAM_ID}, true)
+        on conflict (team_id) do update set include_pending_members = true`;
+      try {
+        expect(await names()).toEqual(['Aceito', 'Gestor', 'Pendente']);
+      } finally {
+        await sql`update team_parameters set include_pending_members = false
+          where team_id = ${DEFAULT_TEAM_ID}`;
+      }
+      const m = await loginAs(sql, { email: 'm@x.com' });
+      expect((await call('GET', '/users/assignable', m.cookie)).status).toBe(403);
+    });
+
     it('pre-registers only name and e-mail, without joining any team', async () => {
       const g = await loginAs(sql, { email: 'g@x.com', role: 'manager' });
       const member = await call('POST', '/users', g.cookie, {
@@ -192,11 +219,11 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('users module (PostgreSQL)', 
       });
       expect(res.status).toBe(201);
       expect(await res.json()).toMatchObject({ linked: false, teamIds: [team!.id] });
-      const [link] = await sql<{ role: string; p: boolean; urole: string }[]>`
-        select m.role, m.participates_in_rotation as p, u.role as urole
+      const [link] = await sql<{ roleId: string; p: boolean; global: string | null }[]>`
+        select m.role_id as "roleId", m.participates_in_rotation as p, u.role_id as global
         from team_members m join users u on u.id = m.user_id where u.email = 'bia@x.com'`;
-      // convite pendente: o papel da equipe só vale depois de aceito
-      expect(link).toEqual({ role: 'manager', p: false, urole: 'guest' });
+      // convite pendente: o papel fica no vínculo, sem papel global; só vale depois de aceito
+      expect(link).toEqual({ roleId: MANAGER_ROLE_ID, p: false, global: null });
     });
 
     it('rolls back the registration when a team is not manageable by the actor', async () => {
@@ -261,8 +288,8 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('users module (PostgreSQL)', 
       const g = await loginAs(sql, { email: 'g@x.com', role: 'manager' });
       await call('POST', '/users', g.cookie, { name: 'Visita', email: 'visita@x.com' });
       const [master] = await sql<{ id: string }[]>`
-        insert into users (email, name, role, is_master, participates_in_rotation)
-        values ('master@plantao365.invalid', 'root', 'manager', true, false) returning id`;
+        insert into users (email, name, role_id, is_master, participates_in_rotation)
+        values ('master@plantao365.invalid', 'root', ${ADMIN_ROLE_ID}, true, false) returning id`;
       const list = (await (await call('GET', '/users', g.cookie)).json()) as {
         id: string;
         email: string;

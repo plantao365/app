@@ -1,13 +1,18 @@
+import { usePermissions } from '../auth/usePermissions';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { formatMinute, shiftDuration } from '@diovanibmotta/plantao365-shared';
-import type { ShiftException } from '@diovanibmotta/plantao365-shared';
+import { formatMinute, shiftDuration } from '@plantao365/shared';
+import type { ShiftException } from '@plantao365/shared';
 import { api } from '../api/client';
 import { formatHours } from '../schedule/format';
-import { EmptyState } from '../ui/EmptyState';
-import { FilterBar, normalizeSearch } from '../ui/FilterBar';
-import { PageHeader } from '../ui/PageHeader';
-import { Pagination, usePagination } from '../ui/Pagination';
+import {
+  EmptyState,
+  FilterBar,
+  normalizeSearch,
+  PageHeader,
+  Pagination,
+  usePagination,
+} from '@plantao365/web-sdk';
 import { EXCEPTIONS_NEW_PATH, exceptionPath } from './paths';
 import { describe, formatDate } from './types';
 
@@ -59,11 +64,12 @@ export function ShiftExceptionsList() {
     setWork('');
   };
 
-  const cta = (
+  const { can } = usePermissions();
+  const cta = can('shift-exception:edit') ? (
     <Link to={EXCEPTIONS_NEW_PATH} className="btn primary">
       Nova exceção
     </Link>
-  );
+  ) : undefined;
 
   return (
     <section className="sad-block">

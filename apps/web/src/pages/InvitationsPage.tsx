@@ -4,14 +4,15 @@ import { api } from '../api/client';
 import { describeError } from '../members/types';
 import { formatJoinedAt, roleLabel } from '../team/team-member-types';
 import type { TeamRole } from '../members/types';
-import { ConfirmDialog } from '../ui/ConfirmDialog';
-import { PageHeader } from '../ui/PageHeader';
+import { ConfirmDialog, PageHeader } from '@plantao365/web-sdk';
 import '../team/teams.css';
 
 export interface Invitation {
   teamId: string;
   teamName: string;
   role: TeamRole;
+  /** Nome do papel oferecido. */
+  roleName?: string;
   participatesInRotation: boolean;
   joinedAt: string | null;
   managers: string[];
@@ -107,7 +108,7 @@ export function InvitationsPage() {
           >
             <h2>Você foi convidado para a equipe {i.teamName}. Deseja aceitar?</h2>
             <p className="muted">
-              Papel: {roleLabel(i.role)} ·{' '}
+              Papel: {i.roleName ?? roleLabel(i, null)} ·{' '}
               {i.participatesInRotation ? 'participa do rodízio' : 'fora do rodízio'} · ingresso:{' '}
               {formatJoinedAt(i.joinedAt)}
               {i.managers.length > 0 && ` · gestão: ${i.managers.join(', ')}`}

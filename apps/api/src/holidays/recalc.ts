@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { shiftForDate, type DayType, type ShiftContext } from '@diovanibmotta/plantao365-shared';
+import { shiftForDate, type DayType, type ShiftContext } from '@plantao365/shared';
 import { recordAudit } from '../audit/index.js';
 import type { Sql } from '../db.js';
 import type { Logger } from '../logger.js';
@@ -96,6 +96,10 @@ export async function recalculateHolidayShifts(
     }
     const changes: ShiftRecalcChange[] = [];
     const scheduleIds = new Set<string>();
+    const changedByTeamSchedule = new Map<
+      string,
+      { scheduleId: string; teamId: string; shiftIds: string[] }
+    >();
     for (const r of rows) {
       const next = shiftForDate(r.date, contexts.get(r.team_id)!);
       const startsAt = next.start;
@@ -112,6 +116,13 @@ export async function recalculateHolidayShifts(
         where id = ${r.id}
         returning updated_at::text as version`;
       scheduleIds.add(r.schedule_id);
+      const group = changedByTeamSchedule.get(r.schedule_id) ?? {
+        scheduleId: r.schedule_id,
+        teamId: r.team_id,
+        shiftIds: [],
+      };
+      group.shiftIds.push(r.id);
+      changedByTeamSchedule.set(r.schedule_id, group);
       const change: ShiftRecalcChange = {
         shiftId: r.id,
         scheduleId: r.schedule_id,
@@ -143,6 +154,15 @@ export async function recalculateHolidayShifts(
     }
     if (scheduleIds.size > 0) {
       await tx`update schedules set updated_at = now() where id in ${tx([...scheduleIds])}`;
+    }
+    for (const g of changedByTeamSchedule.values()) {
+      await publishEvent(tx, 'schedule.changed', {
+        scheduleId: g.scheduleId,
+        teamId: g.teamId,
+        cause: 'holiday_recalc',
+        shiftIds: g.shiftIds,
+        actorId: input.actorId,
+      });
     }
     if (changes.length > 0 && onChanges) {
       await runHookInSavepoint(tx, (sp) => onChanges(changes, sp));

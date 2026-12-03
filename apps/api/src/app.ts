@@ -1,13 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
-import type { HealthStatus } from '@diovanibmotta/plantao365-shared';
+import type { HealthStatus } from '@plantao365/shared';
 import { pingDb, type Sql } from './db.js';
 import {
   createAuthRouter,
   csrfProtection,
-  guestGuard,
-  requireRole,
+  requirePermission,
   sessionMiddleware,
   type AuthOptions,
   type OidcProvider,
@@ -15,6 +14,12 @@ import {
 import { createAuditRouter } from './audit/index.js';
 import { createBalanceRouter } from './balance/index.js';
 import { createOnPublished, createOnShiftChanged } from './notifications/schedule-events.js';
+import {
+  createPluginAssetsRouter,
+  createPluginsRouter,
+  type PluginRegistry,
+  type PluginStore,
+} from './plugins/index.js';
 import { createParametersRouter } from './parameters/index.js';
 import { createPreferencesRouter } from './preferences/index.js';
 import { createHolidaysRouter, createOnShiftsRecalculated } from './holidays/index.js';
@@ -28,6 +33,7 @@ import {
   impactConfirmationResponse,
 } from './schedule-impact/index.js';
 import { createOnSwapEvent } from './notifications/swap-events.js';
+import { createRolesRouter } from './roles/index.js';
 import { createSwapsRouter } from './swaps/index.js';
 import { createSystemRouter, type ConfigWarning } from './system/index.js';
 import { createTeamsRouter, teamMiddleware } from './teams/index.js';
@@ -49,6 +55,12 @@ export interface AppDeps {
   oidcProvider?: OidcProvider;
   /** Recursos desativados por falta de configuração; exibidos como banner ao gestor. */
   configWarnings?: ConfigWarning[];
+  /** Kernel de plugins: administração em /api/plugins e rotas em /api/extensions/<id>. */
+  plugins?: PluginRegistry;
+  /** Token aceito pela CLI no install de plugins. */
+  pluginInstallToken?: string;
+  /** Loja de plugins (catálogo). */
+  pluginStore?: PluginStore;
 }
 
 export function createApp({
@@ -60,6 +72,9 @@ export function createApp({
   corsOrigins = [],
   oidcProvider,
   configWarnings = [],
+  plugins,
+  pluginInstallToken,
+  pluginStore,
 }: AppDeps): Hono {
   const app = new Hono();
 
@@ -114,11 +129,24 @@ export function createApp({
       }),
     );
     app.use(sessionMiddleware({ db, cookieOptions: { secure: authOptions.cookieSecure } }));
-    app.use('/api/*', guestGuard());
     app.use('/api/*', teamMiddleware({ db }));
+    // Antes dos demais: o router de escalas registra `use('*', requireAuth())` sob /api, o que
+    // barraria o install por token da CLI (sem sessão) em /api/plugins.
+    if (plugins) {
+      app.route(
+        '/api',
+        createPluginsRouter({
+          registry: plugins,
+          ...(pluginStore && { store: pluginStore }),
+          ...(pluginInstallToken && { installToken: pluginInstallToken }),
+        }),
+      );
+      app.route('/', createPluginAssetsRouter({ registry: plugins }));
+    }
     app.route('/api', createTeamsRouter({ db }));
     app.route('/api', createSystemRouter({ warnings: configWarnings }));
-    app.route('/api', createAuditRouter({ db, guard: requireRole('manager') }));
+    app.route('/api', createRolesRouter({ db }));
+    app.route('/api', createAuditRouter({ db, guard: requirePermission('audit:view') }));
     app.route(
       '/api',
       createUsersRouter({
@@ -160,10 +188,21 @@ export function createApp({
         onPublished: createOnPublished(notifyDeps),
         onShiftChanged: createOnShiftChanged(notifyDeps),
         scheduleImpactNotifier,
+        ...(plugins && {
+          rotationAdjusters: plugins.rotationAdjusters,
+          scheduleGuard: plugins.scheduleGuard,
+        }),
         logger,
       }),
     );
-    app.route('/api', createSwapsRouter({ db, onSwapEvent: createOnSwapEvent(notifyDeps) }));
+    app.route(
+      '/api',
+      createSwapsRouter({
+        db,
+        onSwapEvent: createOnSwapEvent(notifyDeps),
+        ...(plugins && { swapGuard: plugins.swapGuard }),
+      }),
+    );
     app.route('/api', createPreferencesRouter({ db }));
     app.route('/api', createParametersRouter({ db }));
     app.route('/api', createBalanceRouter({ db }));

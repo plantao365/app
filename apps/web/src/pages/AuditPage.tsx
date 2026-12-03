@@ -5,7 +5,7 @@ import { AuditTable } from '../audit/AuditTable';
 import { buildAuditQuery, EMPTY_FILTERS, ENTITY_TYPES } from '../audit/types';
 import type { AuditFilterValues, AuditPageData } from '../audit/types';
 import { PageTitle } from '../team/PageTitle';
-import { DEFAULT_PAGE_SIZE, Pagination } from '../ui/Pagination';
+import { DEFAULT_PAGE_SIZE, Pagination } from '@plantao365/web-sdk';
 
 interface ActorOption {
   id: string;

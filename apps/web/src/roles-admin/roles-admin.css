@@ -1,0 +1,26 @@
+.roles-badge {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.roles-check-col {
+  width: 40px;
+  text-align: center;
+}
+.roles-fields {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 640px;
+}
+.roles-fields input,
+.roles-fields textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.roles-core-access {
+  margin-top: 24px;
+}

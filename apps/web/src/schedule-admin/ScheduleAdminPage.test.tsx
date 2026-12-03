@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
-import { DEFAULT_SHIFT_TIMES } from '@diovanibmotta/plantao365-shared';
+import { DEFAULT_SHIFT_TIMES } from '@plantao365/shared';
 import { ScheduleAdminPage } from '../pages/ScheduleAdminPage';
 import type { ShiftDto } from '../schedule/types';
 import { ToastViewport } from '../toast/ToastViewport';
@@ -13,6 +13,10 @@ import { ScheduleGenerateForm } from './ScheduleGenerateForm';
 import { ShiftEditForm } from './ShiftEditForm';
 import { ShiftTimeForm } from './ShiftTimeForm';
 import { WorkHoursForm } from './WorkHoursForm';
+
+vi.mock('../auth/AuthContext', () =>
+  import('../test/mock-auth').then((m) => m.authModule('manager')),
+);
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -62,7 +66,8 @@ function mockApi(
     const custom = handler(url, init);
     if (custom) return Promise.resolve(custom);
     const method = init.method ?? 'GET';
-    if (url === '/api/users') return Promise.resolve(json(users));
+    if (url === '/api/users' || url === '/api/users/assignable')
+      return Promise.resolve(json(users));
     if (url === '/api/shift-settings' && method === 'GET') {
       return Promise.resolve(json(DEFAULT_SHIFT_TIMES));
     }
@@ -647,6 +652,21 @@ describe('escalas: editor', () => {
       endHour: 9,
     });
     expect(await screen.findByRole('table', { name: 'Plantões da escala' })).toBeTruthy();
+  });
+
+  it('lista no seletor só os membros elegíveis da equipe, mantendo o responsável atual', async () => {
+    const fetchMock = mockApi('draft', (url) =>
+      url === '/api/users/assignable'
+        ? json([{ id: 'u2', name: 'Bruno Lima', active: true }])
+        : undefined,
+    );
+    renderApp('/schedule-admin/schedules/s1/shifts/sh-2026-03-02');
+    await screen.findByRole('heading', { name: 'Editar plantão de 02/03/2026' });
+    const select = screen.getByRole('combobox', { name: 'Responsável' });
+    const labels = Array.from(select.querySelectorAll('option')).map((o) => o.textContent);
+    expect(labels).toContain('Bruno Lima');
+    expect(labels.filter((l) => l?.startsWith('Ana'))).toHaveLength(1);
+    expect(fetchMock.mock.calls.map((c) => c[0])).not.toContain('/api/users');
   });
 
   it('envia só o que mudou: horário sem trocar o responsável', async () => {

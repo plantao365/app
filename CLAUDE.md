@@ -4,9 +4,10 @@ Convenções do Plantão365 para agentes e pessoas. Visão geral e setup no [REA
 
 ## Monorepo
 
-- npm workspaces: `apps/api` (Hono), `apps/web` (React 19 + Vite + React Router), `packages/shared` (domínio puro).
+- npm workspaces: `apps/api` (Hono), `apps/web` (React 19 + Vite + React Router), `packages/shared` (domínio puro), `packages/plugin-sdk` e `packages/web-sdk` (contrato e design system dos plugins).
+- **Funcionalidade opcional ou de cliente vai como plugin, em repositório próprio**, não no core nem neste monorepo (referência: [plugin-emergency-contacts](https://github.com/plantao365/plugin-emergency-contacts)). Falta ponto de extensão? Ele entra no kernel (`apps/api/src/plugins`, `packages/*-sdk`) e a funcionalidade vira plugin. Guia em [docs/plugins.md](docs/plugins.md).
 - Node >= 22, ESM (`"type": "module"`). Na API, imports relativos levam extensão `.js`.
-- Em worktree/clone novo, rode `npm ci` e `npm run build -w @diovanibmotta/plantao365-shared` antes dos testes; web e API importam o `dist` do shared.
+- Em worktree/clone novo, rode `npm ci` e `npm run build -w @plantao365/shared` antes dos testes; web e API importam o `dist` do shared.
 
 ## Idioma
 
@@ -17,7 +18,7 @@ Convenções do Plantão365 para agentes e pessoas. Visão geral e setup no [REA
 ## Rotas e endpoints
 
 - Sempre em inglês, kebab-case, substantivos no plural para coleções.
-- **Front** (`apps/web/src/App.tsx`, menu em `apps/web/src/layout/nav.ts`): `/my-schedule`, `/schedule`, `/swaps`, `/balance`, `/profile`, e de gestor `/members`, `/vacations`, `/schedule-admin`, `/holidays`, `/audit`.
+- **Front** (`apps/web/src/App.tsx`, menu em `apps/web/src/layout/nav.ts`): `/home` (tela inicial; `/` redireciona para ela), `/my-schedule`, `/schedule`, `/swaps`, `/balance`, `/profile`, e de gestor `/members`, `/vacations`, `/schedule-admin`, `/holidays`, `/audit`, `/plugins`, `/roles`, `/permissions`. Telas dos plugins em `/ext/<id>/...`.
   - Ao renomear uma rota, adicione a antiga em `LEGACY_PATHS` (App.tsx) para não quebrar links de e-mails já enviados e favoritos.
   - Links do front gerados pela API (e-mails em `apps/api/src/notifications`) usam os mesmos paths; mude os dois juntos.
 - **API**: tudo sob `/api` (`app.route('/api', ...)` em `apps/api/src/app.ts`), exceto `/auth/*` e `/health`. Ex.: `/api/schedules/:id/publish`, `/api/me/preferences`, `/api/users/:id/balance`. Recursos do usuário logado ficam em `/api/me/...`.
@@ -27,11 +28,11 @@ Convenções do Plantão365 para agentes e pessoas. Visão geral e setup no [REA
 
 - Um módulo por domínio (`audit`, `balance`, `holidays`, `schedules`, `swaps`, `users`, ...) com `router.ts` (HTTP, validação zod), `service.ts` (regras + SQL), `types.ts` e `index.ts` (exports públicos). Quando o módulo tem `index.ts`, os outros importam só dele.
 - Routers são fábricas `createXRouter(deps)` com dependências injetadas (db, hooks de evento) — facilita teste.
-- Autorização: `requireAuth()` / `requireRole('manager')` de `auth/`. Mutação exige header CSRF (`X-Requested-With`).
+- Autorização por permissão, negada por padrão ([docs/permissions.md](docs/permissions.md)): toda rota de `/api` declara `requirePermission('recurso:ação')` de `auth/` (ou `requireAuth()`, só nas exceções listadas em `routes.authz.test.ts`); dentro do handler use `can(user, ...)`. Permissão nova entra em `permissions/catalog.ts` e na matriz da doc. Nunca decida por nome de papel. Mutação exige header CSRF (`X-Requested-With`).
 - SQL com `postgres.js` (template tag), sem ORM. Ações do gestor que alteram dados gravam `recordAudit` na mesma transação.
 - Efeitos colaterais (e-mail) via hooks `createOn...` e fila `email_outbox`; nunca envie e-mail direto no request.
 - Migrações: novo par numerado `NNNN_nome.up.sql` / `.down.sql` em `apps/api/migrations`. Nunca edite migração aplicada.
-- **Regra core, impacto em escala publicada**: toda mutação que pode invalidar plantões já publicados (exceção/férias de membro, férias coletivas, feriado, horários e exceções de horário) chama `runScheduleImpact` (`schedule-impact/`) dentro da transação, via dependência `scheduleImpactNotifier`. Ela devolve `scheduleImpact` na resposta (o interceptor do web exibe o toast) e publica `schedule.impact` (e-mail aos gestores da equipe). Ponto de entrada novo que afete a escala deve usar o mesmo caminho (novo `source` em `schedule-impact/types.ts`).
+- **Regra core, impacto em escala publicada**: toda mutação que pode invalidar plantões já publicados (exceção/férias de membro, férias coletivas, feriado, horários e exceções de horário) chama `runScheduleImpact` (`schedule-impact/`) dentro da transação, via dependência `scheduleImpactNotifier`. Ela devolve `scheduleImpact` na resposta (o interceptor do web exibe o toast) e publica `schedule.impact` (e-mail a quem tem `schedule:edit` na equipe). Ponto de entrada novo que afete a escala deve usar o mesmo caminho (novo `source` em `schedule-impact/types.ts`).
 - Logs com pino (`logger`); não logue e-mail completo (use `maskEmail`).
 
 ## Web (`apps/web/src`)
@@ -47,7 +48,9 @@ Convenções do Plantão365 para agentes e pessoas. Visão geral e setup no [REA
   - **Rotas e abas**: abas da página pai são controladas por `?tab=` (`tabPath()` em `paths.ts`); centralize os paths da funcionalidade em um `paths.ts`. Rota de formulário nova entra em `App.tsx` dentro do mesmo guard da listagem.
   - **Configuração única** (sem cadastro de itens) também segue o padrão: um registro por linha, "Editar" e formulário em rota própria; toda listagem tem `FilterBar`, mesmo curta.
   - **Testes**: cobrir listagem (busca, filtros, vazio), formulário (criar, editar, validação, excluir só após confirmação, registro inexistente) com `MemoryRouter`; ao migrar uma tela, os testes antigos dela são reescritos para o novo fluxo.
-- Guardas de rota em `auth/guards.tsx` (`RequireAuth`, `RequireRole`).
+- **Toda rota, tela e botão novos declaram permissão** (nunca papel). Rota da API: `requirePermission('recurso:ação')`. Rota do front: `RequirePermission` em `App.tsx` com uma entrada de `ACCESS` (`auth/access.ts`), a mesma usada no item de menu (`layout/nav.ts`) e nas abas. Botão ou ação: `<Can permission="...">` ou `can(...)` de `usePermissions()`; a UI só esconde, quem decide é a API. Permissão nova entra em `apps/api/src/permissions/catalog.ts` e na matriz de [docs/permissions.md](docs/permissions.md) (há teste comparando); sem ela, a rota fica fechada para todos menos o Admin. Plugin declara as suas no manifesto ([docs/plugins.md](docs/plugins.md#permissões)).
+- Guardas de rota em `auth/guards.tsx` (`RequireAuth`, `RequirePermission`).
+- **Permissões**: o web nunca compara papel. `/auth/me` traz `permissions` e `activeRole` da equipe ativa; `usePermissions()` (`can('recurso:ação')`, lista = basta uma) e `<Can>` decidem menu (`layout/nav.ts`), rota (`RequirePermission` em `App.tsx`), abas e botões. Áreas que o menu e a rota compartilham ficam em `auth/access.ts`. Menu e telas só renderizam com as permissões da equipe ativa carregadas (troca de equipe e 403 recarregam). Esconder no front é só experiência; a API decide. Plugins usam `can`/`<Can>` do web-sdk, que delegam a `usePermissions()` (`plugins/sdk-host.ts`); a permissão de rota e menu do plugin (`permission`) padrão é `plugin:use`.
 
 ## Domínio (`packages/shared`)
 
@@ -57,6 +60,7 @@ Convenções do Plantão365 para agentes e pessoas. Visão geral e setup no [REA
 
 - Vitest, arquivo `*.test.ts(x)` ao lado do código. Web usa Testing Library (`// @vitest-environment jsdom`).
 - Testes de API que usam banco pulam sem `TEST_DATABASE_URL`; o CI sobe Postgres e roda todos.
+- E2E (Playwright, `e2e/`): `plugin-visual.spec.ts` (aparência do plugin) e `rbac.spec.ts` (papéis e permissões de ponta a ponta: Admin cria papel e atribui, Convidado, permissão de plugin). Mudou papel, permissão ou guarda de rota? Confira se `rbac.spec.ts` ainda descreve o comportamento. Roda no job `e2e` do CI; ver [CONTRIBUTING](CONTRIBUTING.md#e2e-de-navegador-playwright).
 - Antes de PR: `npm run format:check && npm run lint && npm run typecheck && npm test && npm run build`.
 
 ## Git

@@ -1,17 +1,22 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { dayOfWeek } from '@diovanibmotta/plantao365-shared';
-import type { DayType } from '@diovanibmotta/plantao365-shared';
+import { dayOfWeek } from '@plantao365/shared';
+import type { DayType } from '@plantao365/shared';
 import { api, describeApiError } from '../api/client';
 import type { ApiError } from '../api/client';
+import { Can } from '../auth/Can';
 import { toast } from '../toast/toast-store';
 import { DAY_TYPE_LABEL, formatHours, formatPeriod } from '../schedule/format';
 import type { ShiftDto } from '../schedule/types';
-import { ConfirmDialog } from '../ui/ConfirmDialog';
-import { FilterBar, normalizeSearch } from '../ui/FilterBar';
-import { Breadcrumb } from '../ui/FormPage';
-import { InfoDialog } from '../ui/InfoDialog';
-import { Pagination, usePagination } from '../ui/Pagination';
+import {
+  Breadcrumb,
+  ConfirmDialog,
+  FilterBar,
+  InfoDialog,
+  normalizeSearch,
+  Pagination,
+  usePagination,
+} from '@plantao365/web-sdk';
 import { SCHEDULE_ADMIN_PATH, scheduleExportPath, shiftEditPath, tabPath } from './paths';
 import { downloadSchedulePdf } from './schedule-pdf';
 import { WEEKDAYS } from './schedule-report';
@@ -125,7 +130,9 @@ export function ScheduleEditor({
   const discard = async () => {
     setBusy(true);
     try {
-      await api.delete(`/api/schedules/${schedule.id}`, { successMessage: 'Rascunho descartado.' });
+      await api.delete(`/api/schedules/${schedule.id}${published ? '?confirm=true' : ''}`, {
+        successMessage: published ? 'Escala excluída.' : 'Rascunho descartado.',
+      });
       onDiscarded();
     } catch {
       setConfirmDiscard(false);
@@ -320,16 +327,16 @@ export function ScheduleEditor({
       />
 
       <div className="ui-actions">
-        {!published && (
+        <Can permission="schedule:delete">
           <button
             type="button"
             className="btn ui-danger"
             disabled={busy}
             onClick={() => setConfirmDiscard(true)}
           >
-            Descartar rascunho
+            {published ? 'Excluir escala' : 'Descartar rascunho'}
           </button>
-        )}
+        </Can>
         <span className="ui-actions-spacer" />
         <button type="button" className="btn" onClick={onBack}>
           Voltar
@@ -390,9 +397,13 @@ export function ScheduleEditor({
       )}
       {confirmDiscard && (
         <ConfirmDialog
-          title="Descartar este rascunho?"
-          message="Esta ação não pode ser desfeita."
-          confirmLabel="Descartar"
+          title={published ? 'Excluir esta escala publicada?' : 'Descartar este rascunho?'}
+          message={
+            published
+              ? 'Todos os plantões da escala serão removidos e os plugins serão avisados. Esta ação não pode ser desfeita.'
+              : 'Esta ação não pode ser desfeita.'
+          }
+          confirmLabel={published ? 'Excluir' : 'Descartar'}
           busy={busy}
           onConfirm={() => void discard()}
           onCancel={() => setConfirmDiscard(false)}

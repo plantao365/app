@@ -1,4 +1,7 @@
 import { useSearchParams } from 'react-router';
+import { ACCESS } from '../auth/access';
+import type { PermissionRequirement } from '../auth/permissions';
+import { usePermissions } from '../auth/usePermissions';
 import { SchedulesList } from '../schedule-admin/SchedulesList';
 import { ShiftExceptionsList } from '../schedule-admin/ShiftExceptionsList';
 import { ShiftTimesList } from '../schedule-admin/ShiftTimesList';
@@ -7,19 +10,22 @@ import type { ScheduleAdminTab } from '../schedule-admin/paths';
 import '../schedule-admin/schedule-admin.css';
 import { PageTitle } from '../team/PageTitle';
 
-const TABS: { id: ScheduleAdminTab; label: string }[] = [
-  { id: 'schedules', label: 'Escalas' },
-  { id: 'times', label: 'Horários dos plantões' },
-  { id: 'exceptions', label: 'Exceções' },
-  { id: 'work-hours', label: 'Jornada de trabalho' },
+const ALL_TABS: { id: ScheduleAdminTab; label: string; permission: PermissionRequirement }[] = [
+  { id: 'schedules', label: 'Escalas', permission: ACCESS.scheduleAdminSchedules },
+  { id: 'times', label: 'Horários dos plantões', permission: ACCESS.workHoursEdit },
+  { id: 'exceptions', label: 'Exceções', permission: ACCESS.shiftExceptions },
+  { id: 'work-hours', label: 'Jornada de trabalho', permission: ACCESS.workHoursEdit },
 ];
 
 /** Gerenciamento da escala: cada aba é uma listagem; cadastro e edição abrem em rotas próprias. */
 export function ScheduleAdminPage() {
+  const { can } = usePermissions();
+  const TABS = ALL_TABS.filter((t) => can(t.permission));
   const [params, setParams] = useSearchParams();
   const tabParam = params.get('tab');
-  const tab: ScheduleAdminTab = TABS.find((t) => t.id === tabParam)?.id ?? 'schedules';
-  const setTab = (next: ScheduleAdminTab) => setParams(next === 'schedules' ? {} : { tab: next });
+  const first = TABS[0]?.id ?? 'schedules';
+  const tab: ScheduleAdminTab = TABS.find((t) => t.id === tabParam)?.id ?? first;
+  const setTab = (next: ScheduleAdminTab) => setParams(next === first ? {} : { tab: next });
 
   return (
     <section>

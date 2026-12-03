@@ -1,4 +1,4 @@
-import type { Role } from '../auth/index.js';
+import type { MemberRole, Role } from '../permissions/index.js';
 import type { Sql } from '../db.js';
 
 export interface ProfileDto {
@@ -20,6 +20,8 @@ export interface UserListItemDto {
   active: boolean;
   createdAt: string;
   linked: boolean;
+  /** Papel global (`users.role_id`); o acesso por equipe vem dos vínculos. */
+  roleId: string | null;
   /** Equipes às quais o usuário está vinculado. */
   teamIds: string[];
 }
@@ -36,7 +38,8 @@ export interface CreateUserInput {
   /** Equipes já vinculadas no cadastro (o gestor precisa gerenciá-las). */
   teams?: {
     teamId: string;
-    role?: 'manager' | 'member';
+    role?: MemberRole;
+    roleId?: string;
     participatesInRotation?: boolean;
     joinedAt?: string;
   }[];
@@ -45,6 +48,8 @@ export interface CreateUserInput {
 export interface UpdateUserInput {
   name?: string;
   active?: boolean;
+  /** Papel global; `null` remove. */
+  roleId?: string | null;
 }
 
 export interface FutureShiftDto {

@@ -3,6 +3,7 @@ import type { Hono } from 'hono';
 import { createApp } from './app.js';
 import type { AuthOptions } from './auth/index.js';
 import { createLogger } from './logger.js';
+import { ADMIN_ROLE_ID } from './permissions/index.js';
 import { csrfHeaders, DEFAULT_TEAM_ID, loginAs, type TestUser } from './test-app.js';
 import { createTestDb, TEST_DATABASE_URL, type TestDb } from './test-utils.js';
 
@@ -10,7 +11,7 @@ import { createTestDb, TEST_DATABASE_URL, type TestDb } from './test-utils.js';
 describe.skipIf(!TEST_DATABASE_URL)('isolamento por equipe ativa', () => {
   let t: TestDb;
   let app: Hono;
-  let manager: TestUser; // gestor com vínculo só na equipe A (padrão)
+  let manager: TestUser; // vínculo só na equipe A (padrão), sem papel global
   let outsider: TestUser; // vínculo só na equipe B
   let teamB: string;
 
@@ -206,7 +207,7 @@ describe.skipIf(!TEST_DATABASE_URL)('isolamento por equipe ativa', () => {
     });
 
     it('a própria exceção, mesmo sem vínculo com a equipe ativa', async () => {
-      await t.sql`update users set is_master = true where id = ${manager.id}`;
+      await t.sql`update users set role_id = ${ADMIN_ROLE_ID} where id = ${manager.id}`;
       await t.sql`delete from team_members where user_id = ${manager.id}`;
       const id = await insert(manager.id);
       const res = await call('PATCH', `/api/unavailabilities/${id}`, { note: 'ok' }, teamB);

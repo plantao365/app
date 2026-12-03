@@ -131,7 +131,9 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])(
       const good = appWith({ onShiftChanged: createOnShiftChanged({ db: sql }) });
       expect((await call(good, 'PATCH', url(ok), patch)).status).toBe(200);
       expect(await owner(ok)).toBe(bia.id);
-      expect(await eventCount()).toBe(1);
+      const types = await sql<{ type: string }[]>`
+        select type from domain_events order by type`;
+      expect(types.map((e) => e.type)).toEqual(['schedule.changed', 'shift.changed']);
 
       await sql`delete from domain_events`;
       const rb = await seed('published', '2031-05-01');

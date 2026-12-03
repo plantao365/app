@@ -270,7 +270,7 @@ export function renderShiftChangedEmail(input: ShiftChangedEmailInput): Rendered
 
 export type SwapEmailEvent =
   'requested' | 'accepted' | 'declined' | 'cancelled' | 'approved' | 'rejected';
-export type SwapEmailAudience = 'requester' | 'counterpart' | 'manager';
+export type SwapEmailAudience = 'requester' | 'counterpart' | 'approver';
 
 export interface SwapEmailInput {
   event: SwapEmailEvent;
@@ -326,7 +326,7 @@ export function renderSwapEmail(input: SwapEmailInput): RenderedEmail {
       );
       break;
     case 'accepted':
-      if (input.audience === 'manager') {
+      if (input.audience === 'approver') {
         subject = `Troca aguardando aprovação: ${date}`;
         paragraphs.push(
           `Há uma ${noun} de plantão aguardando aprovação: ${other} aceitou o pedido de ${req}.`,
@@ -360,7 +360,7 @@ export function renderSwapEmail(input: SwapEmailInput): RenderedEmail {
   const badge: EmailContent['badge'] = {
     requested: { label: 'Ação necessária', tone: 'warning' as const },
     accepted:
-      input.audience === 'manager'
+      input.audience === 'approver'
         ? { label: 'Aprovação pendente', tone: 'warning' as const }
         : { label: 'Pedido aceito', tone: 'info' as const },
     declined: { label: 'Pedido recusado', tone: 'danger' as const },

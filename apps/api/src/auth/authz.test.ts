@@ -1,14 +1,15 @@
 import { Hono } from 'hono';
 import { describe, expect, it } from 'vitest';
-import { guestGuard, requireAuth, requireRole } from './authz.js';
+import { declaredPermissions, requireAuth, requirePermission } from './authz.js';
 import { csrfProtection } from './csrf.js';
 import type { AuthEnv, AuthUser } from './types.js';
 
-const user = (role: AuthUser['role']): AuthUser => ({
+const user = (...permissions: string[]): AuthUser => ({
   id: 'u1',
   email: 'a@example.com',
   name: 'Ana',
-  role,
+  globalRoleId: null,
+  permissions,
   phone: null,
   participatesInRotation: true,
   remindersEnabled: true,
@@ -22,38 +23,43 @@ function build(current: AuthUser | null) {
     await next();
   });
   app.get('/auth-only', requireAuth(), (c) => c.json({ ok: true }));
-  app.get('/member', requireRole('member'), (c) => c.json({ ok: true }));
-  app.get('/manager', requireRole('manager'), (c) => c.json({ ok: true }));
+  app.get('/one', requirePermission('audit:view'), (c) => c.json({ ok: true }));
+  app.get('/any', requirePermission('swap:view-own', 'swap:view-team'), (c) =>
+    c.json({ ok: true }),
+  );
   return app;
 }
 
-describe('requireAuth / requireRole', () => {
-  it('returns 401 without a session', async () => {
+describe('requireAuth / requirePermission', () => {
+  it('responde 401 sem sessão', async () => {
     const app = build(null);
-    for (const path of ['/auth-only', '/member', '/manager']) {
+    for (const path of ['/auth-only', '/one', '/any']) {
       const res = await app.request(path);
       expect(res.status).toBe(401);
       expect(await res.json()).toEqual({ error: 'unauthenticated' });
     }
   });
 
-  it('returns 403 when a member calls a manager route', async () => {
-    const res = await build(user('member')).request('/manager');
-    expect(res.status).toBe(403);
-    expect(await res.json()).toEqual({ error: 'forbidden' });
-  });
-
-  it('allows a member on member and auth-only routes', async () => {
-    const app = build(user('member'));
-    expect((await app.request('/member')).status).toBe(200);
+  it('nega por padrão: sem a permissão, 403', async () => {
+    const app = build(user('holiday:view'));
+    for (const path of ['/one', '/any']) {
+      const res = await app.request(path);
+      expect(res.status).toBe(403);
+      expect(await res.json()).toMatchObject({ error: 'forbidden' });
+    }
     expect((await app.request('/auth-only')).status).toBe(200);
   });
 
-  it('allows a manager everywhere', async () => {
-    const app = build(user('manager'));
-    for (const path of ['/auth-only', '/member', '/manager']) {
-      expect((await app.request(path)).status).toBe(200);
-    }
+  it('libera com a permissão; entre várias, basta uma', async () => {
+    const app = build(user('audit:view', 'swap:view-team'));
+    expect((await app.request('/one')).status).toBe(200);
+    expect((await app.request('/any')).status).toBe(200);
+  });
+
+  it('marca no middleware o que a rota exige', () => {
+    expect(declaredPermissions(requireAuth())).toEqual([]);
+    expect(declaredPermissions(requirePermission('audit:view'))).toEqual(['audit:view']);
+    expect(declaredPermissions(() => undefined)).toBeUndefined();
   });
 });
 
@@ -105,69 +111,5 @@ describe('csrfProtection', () => {
     expect((await app.request('/x', { headers: { origin: 'http://evil.example' } })).status).toBe(
       200,
     );
-  });
-});
-
-describe('guest role', () => {
-  it('passes requireAuth but not member or manager routes', async () => {
-    const app = build(user('guest'));
-    expect((await app.request('/auth-only')).status).toBe(200);
-    expect((await app.request('/member')).status).toBe(403);
-    expect((await app.request('/manager')).status).toBe(403);
-  });
-});
-
-describe('guestGuard', () => {
-  function guarded(current: AuthUser | null) {
-    const app = new Hono<AuthEnv>();
-    app.use(async (c, next) => {
-      c.set('user', current);
-      await next();
-    });
-    app.use('/api/*', guestGuard());
-    app.all('/api/*', (c) => c.json({ ok: true }));
-    return app;
-  }
-
-  it('lets a guest read only the calendar endpoints', async () => {
-    const app = guarded(user('guest'));
-    for (const path of [
-      '/api/me',
-      '/api/shifts?start=2026-01-01',
-      '/api/holidays',
-      '/api/shift-settings',
-      '/api/schedules',
-      '/api/schedules/abc',
-      '/api/users/abc/photo',
-    ]) {
-      expect((await app.request(path)).status, path).toBe(200);
-    }
-  });
-
-  it('blocks everything else for a guest, including writes', async () => {
-    const app = guarded(user('guest'));
-    for (const [method, path] of [
-      ['GET', '/api/shifts/mine'],
-      ['GET', '/api/unavailabilities'],
-      ['GET', '/api/swaps'],
-      ['GET', '/api/balance'],
-      ['GET', '/api/users'],
-      ['GET', '/api/audit'],
-      ['GET', '/api/me/preferences'],
-      ['PATCH', '/api/me'],
-      ['POST', '/api/schedules'],
-      ['DELETE', '/api/holidays/x'],
-    ] as const) {
-      const res = await app.request(path, { method });
-      expect(res.status, `${method} ${path}`).toBe(403);
-      expect(await res.json()).toMatchObject({ error: 'guest_forbidden' });
-    }
-  });
-
-  it('does not interfere with members, managers or anonymous requests', async () => {
-    for (const current of [user('member'), user('manager'), null]) {
-      const res = await guarded(current).request('/api/swaps', { method: 'POST' });
-      expect(res.status).toBe(200);
-    }
   });
 });

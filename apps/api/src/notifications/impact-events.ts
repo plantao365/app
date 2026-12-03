@@ -1,11 +1,12 @@
 import { enqueueEmail, renderScheduleImpactEmail } from '../email/index.js';
 import type { Sql } from '../db.js';
 import type { ScheduleImpactPayload } from '../schedule-impact/types.js';
+import { rolesGrant } from '../permissions/index.js';
 
 /**
- * Regra core: avisa por e-mail (outbox) os gestores ativos de cada equipe cujo plantão publicado
+ * Regra core: avisa por e-mail (outbox) quem altera plantões em cada equipe cujo plantão publicado
  * foi atingido por uma alteração de férias, exceção, feriado ou horário, para recalcular/ajustar a
- * escala. Inclui o autor, quando gestor. A chave de dedupe usa o id do evento: reprocessar o mesmo
+ * escala. Inclui o autor, se for um deles. A chave de dedupe usa o id do evento: reprocessar o mesmo
  * evento não duplica. Retorna quantos e-mails foram enfileirados.
  */
 export async function notifyScheduleImpact(
@@ -27,8 +28,8 @@ export async function notifyScheduleImpact(
     const managers = await sql<{ id: string; email: string }[]>`
       select u.id, u.email from users u
       join team_members m on m.user_id = u.id
-      where m.team_id = ${team.teamId} and m.role = 'manager' and m.status = 'accepted'
-        and u.active and not u.is_master
+      where m.team_id = ${team.teamId} and m.status = 'accepted' and u.active and not u.is_master
+        and ${rolesGrant(sql, 'schedule:edit', sql`m.role_id, u.role_id`)}
       order by u.id`;
     if (managers.length === 0) continue;
     const rendered = renderScheduleImpactEmail({

@@ -16,7 +16,9 @@ export interface Member {
 
 export interface NewMemberTeamInput {
   teamId: string;
-  role: TeamRole;
+  /** Papel fixo (sem acesso à lista de papéis) ou `roleId` de um papel cadastrado. */
+  role?: TeamRole;
+  roleId?: string;
   participatesInRotation: boolean;
   /** Data de ingresso (AAAA-MM-DD). */
   joinedAt?: string;

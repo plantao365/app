@@ -39,8 +39,9 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('parameters (PostgreSQL)', ()
     await t.drop();
   });
 
-  it('começa permitindo dias seguidos (padrão)', async () => {
-    const res = await call('GET', '/parameters', member);
+  it('começa permitindo dias seguidos (padrão); só quem tem parameter:view lê', async () => {
+    expect((await call('GET', '/parameters', member)).status).toBe(403);
+    const res = await call('GET', '/parameters', manager);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
       allowConsecutiveShifts: true,
@@ -56,7 +57,7 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('parameters (PostgreSQL)', ()
     ).toBe(400);
     expect((await call('PUT', '/parameters', manager, { ...off, extra: 1 })).status).toBe(400);
     expect((await call('PUT', '/parameters', manager, off)).status).toBe(200);
-    expect(await (await call('GET', '/parameters', member)).json()).toEqual({
+    expect(await (await call('GET', '/parameters', manager)).json()).toEqual({
       ...off,
       includePendingMembers: false,
     });
@@ -72,9 +73,10 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('parameters (PostgreSQL)', ()
     ]);
   });
 
-  it('retenção da auditoria: padrão 90, só gestor altera, 1 a 365, audita', async () => {
-    const res = await call('GET', '/parameters/audit-retention', member);
+  it('retenção da auditoria: padrão 90, exige as permissões de parâmetros, 1 a 365, audita', async () => {
+    const res = await call('GET', '/parameters/audit-retention', manager);
     expect(await res.json()).toEqual({ days: 90 });
+    expect((await call('GET', '/parameters/audit-retention', member)).status).toBe(403);
     expect((await call('PUT', '/parameters/audit-retention', member, { days: 30 })).status).toBe(
       403,
     );
@@ -92,7 +94,7 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('parameters (PostgreSQL)', ()
     expect((await call('PUT', '/parameters/audit-retention', manager, { days: 30 })).status).toBe(
       200,
     );
-    expect(await (await call('GET', '/parameters/audit-retention', member)).json()).toEqual({
+    expect(await (await call('GET', '/parameters/audit-retention', manager)).json()).toEqual({
       days: 30,
     });
     const [last] = await sql<{ before: unknown; after: unknown }[]>`

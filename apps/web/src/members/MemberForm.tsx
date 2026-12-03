@@ -4,14 +4,13 @@ import { api } from '../api/client';
 import type { ApiError } from '../api/client';
 import { useManageableTeams } from '../team/TeamContext';
 import { toast } from '../toast/toast-store';
-import { ConfirmDialog } from '../ui/ConfirmDialog';
-import { FormActions, FormPage, FormSection } from '../ui/FormPage';
+import { ConfirmDialog, FormActions, FormPage, FormSection } from '@plantao365/web-sdk';
 import { InvitationStatusBadge } from '../team/InvitationStatusBadge';
 import { todayIso } from '../team/team-member-types';
 import type { InvitationStatus } from '../team/team-member-types';
 import { MEMBERS_PATH } from './paths';
+import { RoleSelect, defaultRoleId, useRoleOptions } from './RoleSelect';
 import {
-  ROLE_OPTIONS,
   blockingShifts,
   copyInviteLink,
   describeError,
@@ -24,6 +23,8 @@ import './members.css';
 
 interface TeamPick {
   role: TeamRole;
+  /** Papel cadastrado; ausente enquanto a tela usa as opções fixas Gestor/Membro. */
+  roleId?: string | undefined;
   participatesInRotation: boolean;
   /** Data de ingresso (AAAA-MM-DD); vazio = desde o início. */
   joinedAt: string;
@@ -32,6 +33,7 @@ interface TeamPick {
 interface TeamMembership {
   id: string;
   role: TeamRole;
+  roleId?: string;
   participatesInRotation: boolean;
   status: InvitationStatus;
   joinedAt: string | null;
@@ -43,6 +45,7 @@ const memberError = (err: ApiError) => describeError(err, 'Não foi possível co
 
 const samePick = (a: TeamPick | undefined, b: TeamPick | undefined) =>
   a?.role === b?.role &&
+  a?.roleId === b?.roleId &&
   a?.participatesInRotation === b?.participatesInRotation &&
   a?.joinedAt === b?.joinedAt;
 
@@ -52,6 +55,7 @@ export function MemberForm() {
   const isNew = routeId === undefined;
   const navigate = useNavigate();
   const manageable = useManageableTeams();
+  const roles = useRoleOptions();
   const fieldId = useId();
   const [member, setMember] = useState<Member | null>(null);
   const [loaded, setLoaded] = useState(isNew);
@@ -112,6 +116,7 @@ export function MemberForm() {
           if (found) {
             current[teamId] = {
               role: found.role,
+              roleId: found.roleId,
               participatesInRotation: found.participatesInRotation,
               joinedAt: found.joinedAt ?? '',
             };
@@ -139,7 +144,12 @@ export function MemberForm() {
       return on
         ? {
             ...rest,
-            [teamId]: { role: 'member', participatesInRotation: true, joinedAt: todayIso() },
+            [teamId]: {
+              role: 'member',
+              roleId: roles ? defaultRoleId(roles) : undefined,
+              participatesInRotation: true,
+              joinedAt: todayIso(),
+            },
           }
         : rest;
     });
@@ -152,12 +162,19 @@ export function MemberForm() {
     [manageable, picked, original],
   );
 
+  /** Com papéis cadastrados envia o `roleId`; sem eles, o `role` fixo. O rodízio é sempre explícito. */
+  const linkBody = (pick: TeamPick) => ({
+    ...(roles && pick.roleId ? { roleId: pick.roleId } : { role: pick.role }),
+    participatesInRotation: pick.participatesInRotation,
+  });
+
   const create = async () => {
     const teams = manageable
       .filter((t) => picked[t.id])
       .map((t) => {
-        const { joinedAt, ...pick } = picked[t.id]!;
-        return { teamId: t.id, ...pick, ...(joinedAt ? { joinedAt } : {}) };
+        const pick = picked[t.id]!;
+        const joined = pick.joinedAt ? { joinedAt: pick.joinedAt } : {};
+        return { teamId: t.id, ...linkBody(pick), ...joined };
       });
     const input: NewMemberInput = {
       name: name.trim(),
@@ -187,7 +204,7 @@ export function MemberForm() {
       const next = picked[t.id];
       const opts = { silentSuccess: true, errorMessage: memberError };
       if (next) {
-        const body = { ...next, joinedAt: next.joinedAt || null };
+        const body = { ...linkBody(next), joinedAt: next.joinedAt || null };
         await api.put(`/api/teams/${t.id}/members/${current.id}`, body, opts);
       } else await api.delete(`/api/teams/${t.id}/members/${current.id}`, opts);
     }
@@ -357,20 +374,20 @@ export function MemberForm() {
                   </label>
                   {pick && (
                     <>
-                      <select
-                        aria-label={`Papel em ${t.name}`}
-                        value={pick.role}
-                        onChange={(e) => {
-                          const role = e.target.value as TeamRole;
-                          patchTeam(t.id, { role, participatesInRotation: role === 'member' });
-                        }}
-                      >
-                        {ROLE_OPTIONS.map((o) => (
-                          <option key={o.value} value={o.value}>
-                            {o.label}
-                          </option>
-                        ))}
-                      </select>
+                      <RoleSelect
+                        label={`Papel em ${t.name}`}
+                        roles={roles}
+                        role={pick.role}
+                        roleId={pick.roleId}
+                        onChange={(next) =>
+                          patchTeam(
+                            t.id,
+                            'roleId' in next
+                              ? next
+                              : { ...next, participatesInRotation: next.role === 'member' },
+                          )
+                        }
+                      />
                       <label className="members-check">
                         <input
                           type="checkbox"

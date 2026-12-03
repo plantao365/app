@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
+import { ConfirmDialog, FormActions, FormPage, FormSection } from '@plantao365/web-sdk';
 import { api } from '../api/client';
+import { usePermissions } from '../auth/usePermissions';
 import { Avatar } from '../layout/Avatar';
-import { describeError, ROLE_OPTIONS } from '../members/types';
+import { RoleSelect, defaultRoleId, useRoleOptions } from '../members/RoleSelect';
+import { describeError } from '../members/types';
 import type { TeamRole } from '../members/types';
-import { ConfirmDialog } from '../ui/ConfirmDialog';
-import { FormActions, FormPage, FormSection } from '../ui/FormPage';
 import { MemberCard } from './MemberCard';
 import type { Team } from './TeamContext';
 import { TeamScope, membersCrumbs } from './TeamMembersPage';
@@ -38,6 +39,11 @@ function TeamMemberFields({ team }: { team: Team }) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selected, setSelected] = useState('');
   const [role, setRole] = useState<TeamRole>('member');
+  const [roleId, setRoleId] = useState<string | undefined>(undefined);
+  const roles = useRoleOptions();
+  const { can } = usePermissions();
+  const readOnly = !can('team-member:edit');
+  const canUnlink = !isNew && can('team-member:delete');
   const [participates, setParticipates] = useState(true);
   const [joinedAt, setJoinedAt] = useState(todayIso());
   const [missing, setMissing] = useState(false);
@@ -61,6 +67,7 @@ function TeamMemberFields({ team }: { team: Team }) {
             return;
           }
           setRole(found.role);
+          setRoleId(found.roleId);
           setParticipates(found.participatesInRotation);
           setJoinedAt(found.joinedAt ?? '');
         }
@@ -91,10 +98,16 @@ function TeamMemberFields({ team }: { team: Team }) {
       return;
     }
     setBusy(true);
+    // Papel cadastrado vai como roleId; sem a lista de papéis, como Gestor/Membro.
+    const chosen = roles ? (roleId ?? defaultRoleId(roles)) : undefined;
     try {
       await api.put<TeamMember>(
         `/api/teams/${team.id}/members/${targetId}`,
-        { role, participatesInRotation: participates, joinedAt: joinedAt || null },
+        {
+          ...(chosen ? { roleId: chosen } : { role }),
+          participatesInRotation: participates,
+          joinedAt: joinedAt || null,
+        },
         {
           successMessage: isNew
             ? 'Convite enviado. O membro só entra na equipe depois de aceitar.'
@@ -159,9 +172,11 @@ function TeamMemberFields({ team }: { team: Team }) {
     <>
       <FormPage
         crumbs={crumbs}
-        title={isNew ? 'Vincular membro' : 'Editar membro da equipe'}
+        title={
+          isNew ? 'Vincular membro' : readOnly ? 'Membro da equipe' : 'Editar membro da equipe'
+        }
         description={`Papel e rodízio de ${isNew ? 'quem entra em' : 'quem está em'} ${team.name}.`}
-        onSubmit={() => void save()}
+        onSubmit={() => (readOnly ? back() : void save())}
       >
         <FormSection title="Pessoa">
           {isNew ? (
@@ -207,7 +222,7 @@ function TeamMemberFields({ team }: { team: Team }) {
           {current && (
             <p>
               Convite: <InvitationStatusBadge status={current.status} />
-              {current.status !== 'accepted' && (
+              {current.status !== 'accepted' && !readOnly && (
                 <button
                   type="button"
                   className="btn sm"
@@ -223,30 +238,35 @@ function TeamMemberFields({ team }: { team: Team }) {
           <div className="ui-fields">
             <label className="ui-field">
               Papel
-              <select
-                value={role}
-                onChange={(e) => {
-                  const next = e.target.value as TeamRole;
-                  setRole(next);
-                  if (isNew) setParticipates(next === 'member');
+              <RoleSelect
+                label="Papel"
+                roles={roles}
+                role={role}
+                roleId={roleId}
+                disabled={readOnly}
+                onChange={(next) => {
+                  // O rodízio não é deduzido do nome de um papel cadastrado.
+                  if ('roleId' in next) return setRoleId(next.roleId);
+                  setRole(next.role);
+                  if (isNew) setParticipates(next.role === 'member');
                 }}
-              >
-                {ROLE_OPTIONS.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
+              />
             </label>
             <label className="ui-field">
               Data de ingresso
-              <input type="date" value={joinedAt} onChange={(e) => setJoinedAt(e.target.value)} />
+              <input
+                type="date"
+                value={joinedAt}
+                disabled={readOnly}
+                onChange={(e) => setJoinedAt(e.target.value)}
+              />
               <span className="muted">Escalas de datas anteriores não consideram esta pessoa.</span>
             </label>
             <label className="ui-choice">
               <input
                 type="checkbox"
                 checked={participates}
+                disabled={readOnly}
                 onChange={(e) => setParticipates(e.target.checked)}
               />
               Participa do rodízio
@@ -263,13 +283,27 @@ function TeamMemberFields({ team }: { team: Team }) {
             <MemberCard teamId={team.id} userId={current.id} />
           </FormSection>
         )}
-        <FormActions
-          busy={busy}
-          saveLabel={isNew ? 'Vincular' : 'Salvar'}
-          deleteLabel="Desvincular"
-          onCancel={back}
-          onDelete={isNew ? undefined : () => setConfirming(true)}
-        />
+        {readOnly ? (
+          <div className="ui-actions">
+            {canUnlink && (
+              <button type="button" className="btn ui-danger" onClick={() => setConfirming(true)}>
+                Desvincular
+              </button>
+            )}
+            <span className="ui-actions-spacer" />
+            <button type="button" className="btn" onClick={back}>
+              Voltar
+            </button>
+          </div>
+        ) : (
+          <FormActions
+            busy={busy}
+            saveLabel={isNew ? 'Vincular' : 'Salvar'}
+            deleteLabel="Desvincular"
+            onCancel={back}
+            onDelete={canUnlink ? () => setConfirming(true) : undefined}
+          />
+        )}
       </FormPage>
       {confirming && current && (
         <ConfirmDialog

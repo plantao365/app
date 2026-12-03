@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react';
 import { MemberName } from '../layout/Avatar';
 import { useNavigate, useParams } from 'react-router';
 import { api } from '../api/client';
+import { usePermissions } from '../auth/usePermissions';
 import { todayLocal } from '../schedule/format';
-import { ConfirmDialog } from '../ui/ConfirmDialog';
-import { FormActions, FormPage, FormSection } from '../ui/FormPage';
+import { ConfirmDialog, FormActions, FormPage, FormSection } from '@plantao365/web-sdk';
 import { Diff } from './Diff';
 import { formatDate, formatSignedHours, parseHours } from './format';
 import { BALANCE_PATH, adjustmentsListPath } from './paths';
@@ -27,6 +27,7 @@ const describe = (err: unknown, fallback: string) =>
 export function AdjustmentForm() {
   const { id } = useParams<{ id: string }>();
   const isNew = id === undefined;
+  const { can } = usePermissions();
   const navigate = useNavigate();
   const [members, setMembers] = useState<Member[] | null>(null);
   const [existing, setExisting] = useState<Adjustment | null>(null);
@@ -195,14 +196,16 @@ export function AdjustmentForm() {
             </dl>
           </FormSection>
           <div className="ui-actions">
-            <button
-              type="button"
-              className="btn ui-danger"
-              disabled={busy}
-              onClick={() => setConfirming(true)}
-            >
-              Excluir
-            </button>
+            {can('balance-adjustment:delete') && (
+              <button
+                type="button"
+                className="btn ui-danger"
+                disabled={busy}
+                onClick={() => setConfirming(true)}
+              >
+                Excluir
+              </button>
+            )}
             <span className="ui-actions-spacer" />
             <button type="submit" className="btn primary">
               Voltar
