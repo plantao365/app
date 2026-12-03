@@ -18,6 +18,7 @@ import { recordAudit } from '../audit/index.js';
 import { requirePermission } from '../auth/authz.js';
 import type { AuthEnv } from '../auth/index.js';
 import type { Sql } from '../db.js';
+import { publishEvent } from '../events/publisher.js';
 import type { Logger } from '../logger.js';
 import {
   isImpactConfirmed,
@@ -241,6 +242,7 @@ export function registerSettingsRoutes(
         before: { periods: before.map((p) => ({ ...p })) },
         after: { periods: next.map((p) => ({ ...p })) },
       });
+      await publishEvent(tx, 'work_hours.changed', { teamId, actorId: c.get('user')!.id });
     });
     return c.json({ periods: next });
   });
@@ -386,6 +388,12 @@ export function registerSettingsRoutes(
         before: before ? exceptionJson(before) : null,
         after: exceptionJson(saved),
       });
+      await publishEvent(tx, 'shift_exception.changed', {
+        teamId,
+        date,
+        change: before ? 'updated' : 'created',
+        actorId: c.get('user')!.id,
+      });
       impact = await impactOf(c, tx, 'shift_exception');
     });
     return c.json({ ...saved, ...withImpact(impact) });
@@ -411,6 +419,12 @@ export function registerSettingsRoutes(
           entityId: null,
           before: exceptionJson(before),
           after: null,
+        });
+        await publishEvent(tx, 'shift_exception.changed', {
+          teamId,
+          date,
+          change: 'deleted',
+          actorId: c.get('user')!.id,
         });
         impact = await impactOf(c, tx, 'shift_exception', true);
         return true;

@@ -234,4 +234,33 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('shift settings (PostgreSQL)'
     expect((await call('DELETE', '/shift-exceptions/2027-06-22', manager)).status).toBe(404);
     expect(await (await call('GET', '/shift-exceptions', member)).json()).toEqual([]);
   });
+
+  it('publica work_hours.changed e shift_exception.changed na mutação', async () => {
+    await sql`delete from domain_events`;
+    const events = () =>
+      sql<{ type: string; payload: Record<string, unknown> }[]>`
+        select type, payload from domain_events order by seq`;
+    const periods = [{ startMinute: 480, endMinute: 720 }];
+    expect((await call('PUT', '/work-hours', manager, { periods })).status).toBe(200);
+    expect((await call('PUT', '/work-hours', manager, { periods: 1 })).status).toBe(400);
+    const body = { startHour: 15, endHour: 8, workPeriods: periods };
+    expect((await call('PUT', '/shift-exceptions/2027-07-01', manager, body)).status).toBe(200);
+    expect((await call('PUT', '/shift-exceptions/2027-07-01', manager, body)).status).toBe(200);
+    expect((await call('DELETE', '/shift-exceptions/2027-07-01', manager)).status).toBe(204);
+    expect((await call('DELETE', '/shift-exceptions/2027-07-01', manager)).status).toBe(404);
+
+    const found = await events();
+    expect(found.map((e) => e.type)).toEqual([
+      'work_hours.changed',
+      'shift_exception.changed',
+      'shift_exception.changed',
+      'shift_exception.changed',
+    ]);
+    expect(found[0]!.payload).toMatchObject({ actorId: manager.id });
+    expect(found.slice(1).map((e) => [e.payload['date'], e.payload['change']])).toEqual([
+      ['2027-07-01', 'created'],
+      ['2027-07-01', 'updated'],
+      ['2027-07-01', 'deleted'],
+    ]);
+  });
 });

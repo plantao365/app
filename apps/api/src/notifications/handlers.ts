@@ -83,6 +83,11 @@ export function createEventHandlers(deps: HandlerDeps = {}): Required<EventHandl
       await notifyUnavailabilityConflict(tx, e.payload, { appBaseUrl, now: ctx.now });
     },
 
+    // Sem e-mail: estes eventos existem para plugins (ex.: sincronizar disponibilidade com on-call).
+    'unavailability.changed': async () => {},
+    'work_hours.changed': async () => {},
+    'shift_exception.changed': async () => {},
+
     'schedule.impact': async (tx, e, ctx) => {
       await notifyScheduleImpact(tx, e.payload, { appBaseUrl, now: ctx.now, eventId: e.id });
     },
