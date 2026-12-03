@@ -1,6 +1,13 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Sql } from '../db.js';
-import { buildTestApp, csrfHeaders, loginAs, TEST_ORIGIN, type TestUser } from '../test-app.js';
+import {
+  buildTestApp,
+  csrfHeaders,
+  DEFAULT_TEAM_ID,
+  loginAs,
+  TEST_ORIGIN,
+  type TestUser,
+} from '../test-app.js';
 import { createTestDb, drainEvents, type TestDb } from '../test-utils.js';
 import { createOnSwapEvent } from '../notifications/swap-events.js';
 import { createSwapsRouter, type SwapEvent } from './index.js';
@@ -165,6 +172,25 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('swaps (PostgreSQL)', () => {
       const { res, json } = await request(ana, cessionBody());
       expect(res.status).toBe(201);
       expect(json.swap).toMatchObject({ kind: 'cession', counterpartShift: null });
+    });
+
+    it('colega com convite pendente: recusado por padrão e aceito com includePendingMembers', async () => {
+      const pend = await loginAs(sql, { email: 'pend@x.com', name: 'Pendente' });
+      await sql`update team_members set status = 'pending' where user_id = ${pend.id}`;
+      const body = { ...cessionBody(), counterpartId: pend.id };
+      const blocked = await request(ana, body);
+      expect(blocked.res.status).toBe(404);
+      expect(blocked.json['error']).toBe('user_not_found');
+      await sql`insert into team_parameters (team_id, include_pending_members)
+        values (${DEFAULT_TEAM_ID}, true)
+        on conflict (team_id) do update set include_pending_members = true`;
+      try {
+        const ok = await request(ana, body);
+        expect(ok.res.status).toBe(201);
+      } finally {
+        await sql`update team_parameters set include_pending_members = false
+          where team_id = ${DEFAULT_TEAM_ID}`;
+      }
     });
 
     it('exige autenticação e valida o corpo', async () => {

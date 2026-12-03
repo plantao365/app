@@ -218,7 +218,9 @@ export async function checkFeasibility(
     { id: string; active: boolean; participates: boolean; joinedAt: string | null }[]
   >`
     select u.id, u.active,
-      coalesce(m.participates_in_rotation and m.status = 'accepted', false) as participates,
+      coalesce(m.participates_in_rotation and (m.status = 'accepted' or (m.status = 'pending'
+        and coalesce((select p.include_pending_members from team_parameters p
+          where p.team_id = m.team_id), false))), false) as participates,
       m.joined_at::text as "joinedAt"
     from users u
     left join team_members m on m.user_id = u.id
@@ -279,8 +281,11 @@ export async function createSwap(tx: Sql, i: CreateInput): Promise<Result<SwapDt
     return fail(422, 'invalid_counterpart', 'Escolha outro membro para a troca');
   }
   const [cp] = i.teamId
-    ? await tx`select 1 from team_members
-        where user_id = ${i.counterpartId} and team_id = ${i.teamId} and status = 'accepted'`
+    ? await tx`select 1 from team_members m
+        where m.user_id = ${i.counterpartId} and m.team_id = ${i.teamId}
+          and (m.status = 'accepted' or (m.status = 'pending'
+            and coalesce((select p.include_pending_members from team_parameters p
+              where p.team_id = m.team_id), false)))`
     : await tx`select 1 from users where id = ${i.counterpartId}`;
   if (!cp) return fail(404, 'user_not_found', 'Colega não encontrado');
   if (i.teamId) {
