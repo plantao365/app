@@ -3,6 +3,7 @@ import type { ZodType } from 'zod';
 import { requireAuth, requireRole, type AuthEnv } from '../auth/index.js';
 import type { Sql } from '../db.js';
 import { TeamsError } from '../teams/index.js';
+import { getTeamParameters } from '../parameters/index.js';
 import { requireTeam } from '../teams/middleware.js';
 import type { FutureShiftsFinder } from './types.js';
 import {
@@ -107,6 +108,20 @@ export function createUsersRouter({ db, futureShiftsFinder, now }: UsersRouterDe
         and m.status = 'accepted'
       where u.active and m.participates_in_rotation and u.id <> ${me}
       order by u.name, u.id`;
+    return c.json(rows);
+  });
+
+  // Quem pode assumir plantão na equipe ativa: aceitos e, com includePendingMembers, pendentes.
+  router.get('/users/assignable', requireRole('manager'), requireTeam(), async (c) => {
+    const teamId = c.get('teamId')!;
+    const { includePendingMembers } = await getTeamParameters(db, teamId);
+    const statuses = includePendingMembers ? ['accepted', 'pending'] : ['accepted'];
+    const rows = await db<{ id: string; name: string; active: boolean }[]>`
+      select u.id, u.name, u.active from users u
+      join team_members m on m.user_id = u.id and m.team_id = ${teamId}
+        and m.status in ${db(statuses)}
+      where not u.is_master
+      order by lower(u.name), u.id`;
     return c.json(rows);
   });
 

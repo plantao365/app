@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Sql } from '../db.js';
-import { buildTestApp, csrfHeaders, loginAs, TEST_ORIGIN } from '../test-app.js';
+import { buildTestApp, csrfHeaders, DEFAULT_TEAM_ID, loginAs, TEST_ORIGIN } from '../test-app.js';
 import { createTestDb, drainEvents, type TestDb } from '../test-utils.js';
 import { createUsersRouter } from './router.js';
 
@@ -154,6 +154,32 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('users module (PostgreSQL)', 
         ['g@x.com', true],
       ]);
       expect(new Date(list[0]!.createdAt).toISOString()).toBe(list[0]!.createdAt);
+    });
+
+    it('assignable: lists only accepted members, plus pending when includePendingMembers is on', async () => {
+      const g = await loginAs(sql, { email: 'g@x.com', role: 'manager', name: 'Gestor' });
+      const pend = await loginAs(sql, { email: 'p@x.com', name: 'Pendente' });
+      const declined = await loginAs(sql, { email: 'd@x.com', name: 'Recusado' });
+      await loginAs(sql, { email: 'a@x.com', name: 'Aceito' });
+      await sql`update team_members set status = 'pending' where user_id = ${pend.id}`;
+      await sql`update team_members set status = 'declined' where user_id = ${declined.id}`;
+      await sql`insert into users (email, name) values ('fora@x.com', 'Sem equipe')`;
+      const names = async () =>
+        ((await (await call('GET', '/users/assignable', g.cookie)).json()) as { name: string }[])
+          .map((u) => u.name)
+          .sort();
+      expect(await names()).toEqual(['Aceito', 'Gestor']);
+      await sql`insert into team_parameters (team_id, include_pending_members)
+        values (${DEFAULT_TEAM_ID}, true)
+        on conflict (team_id) do update set include_pending_members = true`;
+      try {
+        expect(await names()).toEqual(['Aceito', 'Gestor', 'Pendente']);
+      } finally {
+        await sql`update team_parameters set include_pending_members = false
+          where team_id = ${DEFAULT_TEAM_ID}`;
+      }
+      const m = await loginAs(sql, { email: 'm@x.com' });
+      expect((await call('GET', '/users/assignable', m.cookie)).status).toBe(403);
     });
 
     it('pre-registers only name and e-mail, without joining any team', async () => {
