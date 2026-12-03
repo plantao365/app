@@ -6,6 +6,7 @@ import { requirePermission } from '../auth/authz.js';
 import { getTeamParameters } from '../parameters/index.js';
 import type { AuthEnv } from '../auth/index.js';
 import type { Sql } from '../db.js';
+import { publishEvent } from '../events/publisher.js';
 import { listUnavailableByDate } from '../unavailability/service.js';
 import { runHookInSavepoint } from './hook.js';
 import { getSchedule, listShiftsOfSchedule, lockSchedulesThenShifts } from './service.js';
@@ -251,6 +252,15 @@ export function registerEditRoutes(
       const { onShiftChanged } = deps;
       if (published && onShiftChanged) {
         await runHookInSavepoint(tx, (sp) => onShiftChanged(change, sp));
+      }
+      if (published) {
+        await publishEvent(tx, 'schedule.changed', {
+          scheduleId: id,
+          teamId,
+          cause: 'shift_edit',
+          shiftIds: [shiftId],
+          actorId,
+        });
       }
       return { kind: 'ok', warnings, published, change };
     });

@@ -119,6 +119,7 @@ export function createEventHandlers(deps: HandlerDeps = {}): Required<EventHandl
 
     // Sem e-mail do core: o evento existe para os plugins assinarem.
     'schedule.deleted': async () => {},
+    'schedule.changed': async () => {},
 
     'balance.adjusted': async (tx, e, ctx) => {
       const p = e.payload;

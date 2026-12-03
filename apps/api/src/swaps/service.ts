@@ -1,6 +1,7 @@
 import type { LocalDate } from '@plantao365/shared';
 import { recordAudit, type AuditJson, type SqlOrTx } from '../audit/index.js';
 import type { Sql } from '../db.js';
+import { publishEvent } from '../events/publisher.js';
 import { lockSchedulesThenShifts } from '../schedules/service.js';
 import type { SwapDto, SwapEventType, SwapKind, SwapShiftInfo, SwapStatus } from './types.js';
 
@@ -460,6 +461,22 @@ export async function transitionSwap(
       after: { date: c.date, userId: c.to },
       reason: `Troca de plantão aprovada (solicitação ${swap.id})`,
     });
+  }
+  if (shiftsChanged.length > 0) {
+    const schedules = await tx<{ schedule_id: string; team_id: string; shift_ids: string[] }[]>`
+      select s.schedule_id, sc.team_id, array_agg(s.id::text order by s.id) as shift_ids
+      from shifts s join schedules sc on sc.id = s.schedule_id
+      where s.id in ${tx(shiftsChanged.map((c) => c.id))} and sc.status = 'published'
+      group by s.schedule_id, sc.team_id`;
+    for (const sc of schedules) {
+      await publishEvent(tx, 'schedule.changed', {
+        scheduleId: sc.schedule_id,
+        teamId: sc.team_id,
+        cause: 'swap',
+        shiftIds: sc.shift_ids,
+        actorId: i.actorId,
+      });
+    }
   }
   await recordAudit(tx, {
     actorId: i.actorId,

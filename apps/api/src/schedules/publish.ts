@@ -11,6 +11,7 @@ import type { ScheduleDto, ShiftDto } from './types.js';
 
 export interface PublishedEvent {
   schedule: ScheduleDto;
+  teamId: string;
   shifts: ShiftDto[];
   actorId: string;
 }
@@ -140,6 +141,7 @@ export function registerPublishRoutes(
       const schedule = (await getSchedule(tx, id))!;
       const event: PublishedEvent = {
         schedule,
+        teamId,
         shifts: await listShiftsOfSchedule(tx, id),
         actorId,
       };
