@@ -2,7 +2,7 @@ import type { Hono, MiddlewareHandler } from 'hono';
 import type postgres from 'postgres';
 
 /*
- * Contrato v2.2.0 do kernel (KERNEL_API_VERSION em apps/api/src/plugins/types.ts). O manifesto
+ * Contrato v2.3.0 do kernel (KERNEL_API_VERSION em apps/api/src/plugins/types.ts). O manifesto
  * declara `kernelApi: "^MAJOR.MINOR.PATCH"`; o kernel recusa outro major ou minor/patch mais novo.
  * `plantao365` (opcional) limita a versão do app (ex.: `">=1.33.0 <2.0.0"`) e `requires` lista os
  * acessos ao core que o administrador autoriza na instalação.
@@ -158,6 +158,20 @@ export type SwapGuardHook = (
   input: { action: string; swap: PluginSwap; actorId: string },
 ) => Promise<string | null | undefined>;
 
+/** Escala como a API a devolve (campos estáveis do contrato). */
+export interface PluginSchedule {
+  id: string;
+  status: string;
+  startDate: string;
+  endDate: string;
+}
+
+/** Devolva uma mensagem (pt-BR) para bloquear a exclusão da escala; `null` deixa seguir. */
+export type ScheduleGuardHook = (
+  tx: PluginSql,
+  input: { action: 'delete'; schedule: PluginSchedule; actorId: string },
+) => Promise<string | null | undefined>;
+
 /** Mutação do plugin que atinge plantões publicados nas datas informadas. */
 export interface PluginImpactTrigger {
   actorId: string;
@@ -226,6 +240,8 @@ export interface PluginContext {
     rotation: { prepare(hook: RotationPrepareHook): void };
     /** Pode vetar accept/decline/cancel/approve/reject de trocas (422 `swap_blocked`). */
     swaps: { beforeAction(hook: SwapGuardHook): void };
+    /** Pode vetar a exclusão de uma escala (422 `schedule_delete_blocked`). */
+    schedules: { beforeDelete(hook: ScheduleGuardHook): void };
   };
   /**
    * Regra core do impacto em escala publicada: chame na transação da mutação que afeta a escala.

@@ -403,8 +403,8 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('publicar/editar escalas (Pos
     });
   });
 
-  describe('descartar rascunho', () => {
-    it('apaga rascunho com seus plantões e audita; publicada dá 409; inexistente 404', async () => {
+  describe('excluir escala', () => {
+    it('descarta rascunho com seus plantões e audita; inexistente 404', async () => {
       const d = await seed('draft', '2030-01-01', [['2030-01-01', ana.id]]);
       expect((await call('DELETE', `/schedules/${d.id}`, manager)).status).toBe(204);
       const [n] = await sql<
@@ -413,8 +413,43 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('publicar/editar escalas (Pos
       expect(n!.n).toBe(0);
       expect((await audit('schedule.discard')).some((r) => r.entity_id === d.id)).toBe(true);
       expect((await call('DELETE', `/schedules/${d.id}`, manager)).status).toBe(404);
+    });
+
+    it('publicada exige confirmação, apaga, audita e publica schedule.deleted', async () => {
       const p = await seed('published', '2030-02-01', [['2030-02-01', ana.id]]);
-      expect((await call('DELETE', `/schedules/${p.id}`, manager)).status).toBe(409);
+      const sem = await call('DELETE', `/schedules/${p.id}`, manager);
+      expect(sem.status).toBe(409);
+      expect((await sem.json()).error).toBe('confirmation_required');
+      expect((await call('DELETE', `/schedules/${p.id}?confirm=true`, manager)).status).toBe(204);
+      expect((await audit('schedule.delete')).some((r) => r.entity_id === p.id)).toBe(true);
+      const events = await sql<{ payload: { wasPublished: boolean; shifts: unknown[] } }[]>`
+        select payload from domain_events
+        where type = 'schedule.deleted' and payload->'schedule'->>'id' = ${p.id}`;
+      expect(events).toHaveLength(1);
+      expect(events[0]!.payload.wasPublished).toBe(true);
+      expect(events[0]!.payload.shifts).toHaveLength(1);
+    });
+  });
+
+  describe('veto de plugin à exclusão', () => {
+    it('guard que devolve mensagem bloqueia com 422 e nada é apagado', async () => {
+      const guarded = buildTestApp(sql, (a) =>
+        a.route(
+          '/',
+          createSchedulesRouter({ db: sql, scheduleGuard: async () => 'Escala em auditoria' }),
+        ),
+      );
+      const p = await seed('published', '2030-03-01', [['2030-03-01', ana.id]]);
+      const res = await guarded.request(`/schedules/${p.id}?confirm=true`, {
+        method: 'DELETE',
+        headers: { ...csrfHeaders, cookie: manager.cookie },
+      });
+      expect(res.status).toBe(422);
+      expect(await res.json()).toMatchObject({
+        error: 'schedule_delete_blocked',
+        message: 'Escala em auditoria',
+      });
+      expect((await call('GET', `/schedules/${p.id}`, manager)).status).toBe(200);
     });
   });
 

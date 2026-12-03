@@ -37,19 +37,19 @@ A loja é um `catalog.json` estático com os pacotes ao lado, servido por CDN so
 
 ### Servidor (`definePlugin({ setup(ctx) })`)
 
-| `ctx`                                                   | Uso                                                                                                                                             |
-| ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `router`                                                | Rotas em `/api/extensions/<id>/...`, já com sessão, CSRF e equipe ativa (`c.get('user')`, `c.get('teamId')`).                                   |
-| `auth.requireAuth()` / `auth.requirePermission(...)`    | Permissão declarada no manifesto (`<id>.recurso:ação`); 401 sem sessão, 403 sem ela. Sem `plugin:use` (ex.: convidado), só lê `guestReadPaths`. |
-| `db`, `withSchema(fn)`                                  | SQL (`postgres.js`). `withSchema` abre transação com `search_path` no schema `plugin_<id>`.                                                     |
-| migrações (`migrations/NNNN_nome.up.sql` / `.down.sql`) | Rodam no schema do plugin ao ativar, uma vez entre réplicas (advisory lock). Nunca edite migração publicada.                                    |
-| `audit(tx, entry)`                                      | Grava no `audit_log`; a ação ganha o prefixo `<id>.`. Toda mutação feita por gestor audita na mesma transação.                                  |
-| `events.publish` / `events.subscribe`                   | Outbox de eventos do core. Assine eventos do core (ex.: `team.member_added`) ou de outros plugins; erro no handler = nova tentativa.            |
-| `enqueueEmail(tx, email)`                               | E-mail na outbox do core com o layout base. O plugin manda texto (parágrafos, linhas, ação); nunca HTML próprio.                                |
-| `jobs.register({ name, intervalMs, run })`              | Job periódico (mínimo 1 s); parado no disable/upgrade.                                                                                          |
-| `hooks.rotation.prepare` / `hooks.swaps.beforeAction`   | Ajustes na geração da escala e veto de ações de troca.                                                                                          |
-| `scheduleImpact.run(tx, trigger)`                       | Regra core: mutação que pode invalidar plantão publicado passa por aqui, na transação.                                                          |
-| `settings`                                              | Configuração salva pela master key, validada contra o `settingsSchema` do manifesto.                                                            |
+| `ctx`                                                                                  | Uso                                                                                                                                             |
+| -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `router`                                                                               | Rotas em `/api/extensions/<id>/...`, já com sessão, CSRF e equipe ativa (`c.get('user')`, `c.get('teamId')`).                                   |
+| `auth.requireAuth()` / `auth.requirePermission(...)`                                   | Permissão declarada no manifesto (`<id>.recurso:ação`); 401 sem sessão, 403 sem ela. Sem `plugin:use` (ex.: convidado), só lê `guestReadPaths`. |
+| `db`, `withSchema(fn)`                                                                 | SQL (`postgres.js`). `withSchema` abre transação com `search_path` no schema `plugin_<id>`.                                                     |
+| migrações (`migrations/NNNN_nome.up.sql` / `.down.sql`)                                | Rodam no schema do plugin ao ativar, uma vez entre réplicas (advisory lock). Nunca edite migração publicada.                                    |
+| `audit(tx, entry)`                                                                     | Grava no `audit_log`; a ação ganha o prefixo `<id>.`. Toda mutação feita por gestor audita na mesma transação.                                  |
+| `events.publish` / `events.subscribe`                                                  | Outbox de eventos do core. Assine eventos do core (ex.: `team.member_added`) ou de outros plugins; erro no handler = nova tentativa.            |
+| `enqueueEmail(tx, email)`                                                              | E-mail na outbox do core com o layout base. O plugin manda texto (parágrafos, linhas, ação); nunca HTML próprio.                                |
+| `jobs.register({ name, intervalMs, run })`                                             | Job periódico (mínimo 1 s); parado no disable/upgrade.                                                                                          |
+| `hooks.rotation.prepare` / `hooks.swaps.beforeAction` / `hooks.schedules.beforeDelete` | Ajustes na geração da escala, veto de ações de troca e veto da exclusão de escala (422 `schedule_delete_blocked`).                              |
+| `scheduleImpact.run(tx, trigger)`                                                      | Regra core: mutação que pode invalidar plantão publicado passa por aqui, na transação.                                                          |
+| `settings`                                                                             | Configuração salva pela master key, validada contra o `settingsSchema` do manifesto.                                                            |
 
 ### Front (`definePluginWeb({ routes, nav, slots })`)
 
@@ -169,7 +169,7 @@ Depois de atualizar o plugin, o Admin concede as permissões novas aos papéis e
 
 ## Versionamento do contrato (`KERNEL_API_VERSION`)
 
-O contrato do kernel tem versão própria, `KERNEL_API_VERSION` em `apps/api/src/plugins/types.ts` (hoje `2.2.0`), independente da versão do app. O plugin declara a faixa aceita em `kernelApi`, sempre no formato `^MAJOR.MINOR.PATCH`.
+O contrato do kernel tem versão própria, `KERNEL_API_VERSION` em `apps/api/src/plugins/types.ts` (hoje `2.3.0`), independente da versão do app. O plugin declara a faixa aceita em `kernelApi`, sempre no formato `^MAJOR.MINOR.PATCH`.
 
 - O kernel instala o plugin se o **major** for o mesmo e o kernel for **igual ou mais novo** que o pedido. Exemplo: kernel `1.1.0` aceita `^1.0.0` e `^1.1.0`, recusa `^1.2.0` e `^2.0.0`.
 - **Patch**: correção sem mudar o contrato.
@@ -178,6 +178,7 @@ O contrato do kernel tem versão própria, `KERNEL_API_VERSION` em `apps/api/src
 - **2.0.0**: `requireRole`/`PluginRole`/`PluginUser.role` saem; entram `permissions` no manifesto, `ctx.auth.requirePermission` e `PluginUser.permissions`; no front, `permission` substitui `role` e `usePermissions`/`<Can>` substituem `useRole`. Plugin `^1.x` é recusado no install com mensagem pedindo versão nova.
 - **2.1.0**: `navGroups` no manifesto (seções de menu declaradas por plugins) e `PluginNavItem.group` aceita o `id` delas; `GET /api/plugins/manifest` devolve `navGroups` de cada plugin. Compatível: plugin `^2.0.0` continua funcionando.
 - **2.2.0**: novos eventos do core `unavailability.changed` (férias, folga, outros e férias coletivas: criada, alterada com `previous`, removida), `work_hours.changed` (jornada da equipe) e `shift_exception.changed` (exceção de horário por data). Compatível: plugin `^2.0.0` continua funcionando; quem assina os novos eventos deve pedir `kernelApi` `^2.2.0`.
+- **2.3.0**: exclusão de escala (rascunho ou publicada, permissão `schedule:delete`, confirmação obrigatória). Novo evento do core `schedule.deleted` (`{ schedule, shifts, wasPublished, actorId }`; `shifts` só vem quando estava publicada) e novo hook `ctx.hooks.schedules.beforeDelete` para vetar. Compatível: plugin `^2.0.0` continua funcionando; quem usa o hook ou o evento deve pedir `kernelApi` `^2.3.0`.
 - Mudou o contrato? Atualize `KERNEL_API_VERSION`, o comentário de versão em `packages/plugin-sdk/src/index.ts`, o `kernelApi` do template da CLI e o do plugin de referência, juntos.
 
 Eventos do core que plugins assinam (`team.member_added` etc.) fazem parte do contrato: o payload só ganha campos em minor.

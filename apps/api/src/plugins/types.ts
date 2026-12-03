@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { settingsSchemaSchema, type SettingsSchema } from './settings-schema.js';
 
 /** Versão do contrato do kernel (ver packages/plugin-sdk). Mude o major ao quebrar o contrato. */
-export const KERNEL_API_VERSION = '2.2.0';
+export const KERNEL_API_VERSION = '2.3.0';
 
 export const PLUGIN_STATUSES = ['installed', 'enabled', 'disabled', 'failed'] as const;
 export type PluginStatus = (typeof PLUGIN_STATUSES)[number];

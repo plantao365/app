@@ -188,7 +188,10 @@ export function createApp({
         onPublished: createOnPublished(notifyDeps),
         onShiftChanged: createOnShiftChanged(notifyDeps),
         scheduleImpactNotifier,
-        ...(plugins && { rotationAdjusters: plugins.rotationAdjusters }),
+        ...(plugins && {
+          rotationAdjusters: plugins.rotationAdjusters,
+          scheduleGuard: plugins.scheduleGuard,
+        }),
         logger,
       }),
     );
