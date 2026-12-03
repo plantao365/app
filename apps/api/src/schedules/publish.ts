@@ -27,6 +27,8 @@ export interface ScheduleDeletedEvent {
   shifts: ShiftDto[];
   wasPublished: boolean;
   actorId: string;
+  /** Equipe da escala; `schedule` não a traz e a linha já foi apagada quando o evento é entregue. */
+  teamId: string;
 }
 
 /**
@@ -199,7 +201,13 @@ export function registerPublishRoutes(
         entityId: id,
         before: { status: row.status, from: row.start, to: row.end },
       });
-      await publishEvent(tx, 'schedule.deleted', { schedule, shifts, wasPublished, actorId });
+      await publishEvent(tx, 'schedule.deleted', {
+        schedule,
+        shifts,
+        wasPublished,
+        actorId,
+        teamId,
+      });
       return { kind: 'ok' };
     });
     if (outcome.kind === 'error') return c.json(outcome.body, outcome.status);

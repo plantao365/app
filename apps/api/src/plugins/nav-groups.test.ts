@@ -13,7 +13,7 @@ const parse = (extra: object) => pluginManifestSchema.safeParse({ ...base, ...ex
 describe('navGroups no manifesto (kernel 2.1.0 em diante)', () => {
   it('o kernel está na versão que introduz as seções de menu ou em outra mais nova', () => {
     expect(isKernelCompatible('^2.1.0')).toBe(true);
-    expect(KERNEL_API_VERSION).toBe('2.3.0');
+    expect(KERNEL_API_VERSION).toBe('2.4.0');
   });
 
   it('é opcional: manifesto sem navGroups continua válido', () => {
