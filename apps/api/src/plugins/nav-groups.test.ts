@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { isKernelCompatible } from './package.js';
 import { KERNEL_API_VERSION, pluginManifestSchema } from './types.js';
 
 const base = {
@@ -9,9 +10,10 @@ const base = {
 };
 const parse = (extra: object) => pluginManifestSchema.safeParse({ ...base, ...extra });
 
-describe('navGroups no manifesto (kernel 2.1.0)', () => {
-  it('o kernel está na versão que introduz as seções de menu', () => {
-    expect(KERNEL_API_VERSION).toBe('2.1.0');
+describe('navGroups no manifesto (kernel 2.1.0 em diante)', () => {
+  it('o kernel está na versão que introduz as seções de menu ou em outra mais nova', () => {
+    expect(isKernelCompatible('^2.1.0')).toBe(true);
+    expect(KERNEL_API_VERSION).toBe('2.2.0');
   });
 
   it('é opcional: manifesto sem navGroups continua válido', () => {
