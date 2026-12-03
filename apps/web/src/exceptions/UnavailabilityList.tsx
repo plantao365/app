@@ -2,12 +2,16 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
+import { usePermissions } from '../auth/usePermissions';
 import { MemberName } from '../layout/Avatar';
-import { useRole } from '../team/TeamContext';
-import { EmptyState } from '../ui/EmptyState';
-import { FilterBar, normalizeSearch } from '../ui/FilterBar';
-import { PageHeader } from '../ui/PageHeader';
-import { Pagination, usePagination } from '../ui/Pagination';
+import {
+  EmptyState,
+  FilterBar,
+  normalizeSearch,
+  PageHeader,
+  Pagination,
+  usePagination,
+} from '@plantao365/web-sdk';
 import { SCOPES } from './paths';
 import type { UnavailabilityMode } from './paths';
 import { KIND_LABELS, errorMessage, formatPeriod } from './types';
@@ -50,11 +54,21 @@ const statusOf = (i: Unavailability, now: string): Exclude<Status, ''> =>
 /** Listagem das ausências; cadastro, edição e exclusão ficam no formulário (rota própria). */
 export function UnavailabilityList({ mode }: { mode: UnavailabilityMode }) {
   const { user } = useAuth();
-  const role = useRole();
+  const { can } = usePermissions();
   const navigate = useNavigate();
   const vacations = mode === 'vacations';
-  // No Perfil (mode 'member') a tela é só da própria conta, mesmo para o gestor.
-  const showMembers = role === 'manager' && vacations;
+  // No Perfil (mode 'member') a tela é só da própria conta, mesmo para quem vê a da equipe.
+  const showMembers = vacations && can('unavailability:view-team') && can('member:view');
+  const canCreate = can(
+    vacations
+      ? ['unavailability:create-team', 'collective-vacation:create']
+      : 'unavailability:create-own',
+  );
+  const canEdit = can(
+    vacations
+      ? ['unavailability:edit-team', 'collective-vacation:edit']
+      : 'unavailability:edit-own',
+  );
   const scope = SCOPES[mode];
   const text = TEXTS[mode];
 
@@ -143,11 +157,11 @@ export function UnavailabilityList({ mode }: { mode: UnavailabilityMode }) {
   const label = (i: Unavailability) =>
     `${KIND_LABELS[i.kind]} ${formatPeriod(i.startDate, i.endDate)}`;
 
-  const cta = (
+  const cta = canCreate ? (
     <Link to={scope.newPath} className="btn primary">
       {text.newLabel}
     </Link>
-  );
+  ) : undefined;
 
   const kindOptions = vacations
     ? (['vacation', 'collective_vacation'] as const)
@@ -242,8 +256,12 @@ export function UnavailabilityList({ mode }: { mode: UnavailabilityMode }) {
                   {pager.slice.map((i) => (
                     <tr
                       key={i.id}
-                      onClick={() => void navigate(scope.itemPath(i.id))}
-                      style={{ cursor: 'pointer' }}
+                      {...(canEdit
+                        ? {
+                            onClick: () => void navigate(scope.itemPath(i.id)),
+                            style: { cursor: 'pointer' },
+                          }
+                        : {})}
                     >
                       {showMembers && (
                         <td>
@@ -258,14 +276,16 @@ export function UnavailabilityList({ mode }: { mode: UnavailabilityMode }) {
                       <td>{formatPeriod(i.startDate, i.endDate)}</td>
                       <td>{i.note ?? ''}</td>
                       <td className="ui-col-actions">
-                        <Link
-                          to={scope.itemPath(i.id)}
-                          className="btn sm"
-                          aria-label={`Editar ${label(i)}`}
-                          onClick={(ev) => ev.stopPropagation()}
-                        >
-                          Editar
-                        </Link>
+                        {canEdit && (
+                          <Link
+                            to={scope.itemPath(i.id)}
+                            className="btn sm"
+                            aria-label={`Editar ${label(i)}`}
+                            onClick={(ev) => ev.stopPropagation()}
+                          >
+                            Editar
+                          </Link>
+                        )}
                       </td>
                     </tr>
                   ))}

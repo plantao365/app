@@ -1,7 +1,7 @@
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { recordAudit } from '../audit/index.js';
-import { requireAuth, requireRole, type AuthEnv } from '../auth/index.js';
+import { requirePermission, type AuthEnv } from '../auth/index.js';
 import type { Sql } from '../db.js';
 import type { Logger } from '../logger.js';
 import {
@@ -55,7 +55,6 @@ export function createHolidaysRouter({
   logger,
 }: HolidaysRouterDeps): Hono<AuthEnv> {
   const router = new Hono<AuthEnv>();
-  const manager = requireRole('manager');
 
   const impactOf = (
     c: Context,
@@ -79,13 +78,13 @@ export function createHolidaysRouter({
       .map((i) => ({ type: 'published_shifts_affected' as const, date: i.date, count: i.count }));
   }
 
-  router.get('/holidays', requireAuth(), async (c) => {
+  router.get('/holidays', requirePermission('holiday:view'), async (c) => {
     const parsed = holidayFiltersSchema.safeParse(c.req.query());
     if (!parsed.success) return c.json(validationError(parsed.error), 400);
     return c.json({ items: await listHolidays(db, parsed.data) });
   });
 
-  router.get('/holidays/:id', requireAuth(), async (c) => {
+  router.get('/holidays/:id', requirePermission('holiday:view'), async (c) => {
     const id = idSchema.safeParse(c.req.param('id'));
     if (!id.success) return c.json({ error: 'not_found' }, 404);
     const [row] = await db<HolidayRow[]>`
@@ -94,7 +93,7 @@ export function createHolidaysRouter({
     return c.json(toDto(row));
   });
 
-  router.post('/holidays', manager, async (c) => {
+  router.post('/holidays', requirePermission('holiday:create'), async (c) => {
     const parsed = createHolidaySchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json(validationError(parsed.error), 400);
     const actor = c.get('user')!;
@@ -129,7 +128,7 @@ export function createHolidaysRouter({
     );
   });
 
-  router.patch('/holidays/:id', manager, async (c) => {
+  router.patch('/holidays/:id', requirePermission('holiday:edit'), async (c) => {
     const id = idSchema.safeParse(c.req.param('id'));
     if (!id.success) return c.json({ error: 'not_found' }, 404);
     const parsed = updateHolidaySchema.safeParse(await c.req.json().catch(() => null));
@@ -188,7 +187,7 @@ export function createHolidaysRouter({
     });
   });
 
-  router.delete('/holidays/:id', manager, async (c) => {
+  router.delete('/holidays/:id', requirePermission('holiday:delete'), async (c) => {
     const id = idSchema.safeParse(c.req.param('id'));
     if (!id.success) return c.json({ error: 'not_found' }, 404);
     const actor = c.get('user')!;
@@ -218,7 +217,7 @@ export function createHolidaysRouter({
     });
   });
 
-  router.post('/holidays/recalculate', manager, async (c) => {
+  router.post('/holidays/recalculate', requirePermission('holiday:recalculate'), async (c) => {
     const parsed = recalculateBodySchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json(validationError(parsed.error), 400);
     const changes = await recalculateHolidayShifts(

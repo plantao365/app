@@ -1,10 +1,17 @@
 import type postgres from 'postgres';
-import { addDays, TIME_ZONE } from '@diovanibmotta/plantao365-shared';
+import { addDays, TIME_ZONE } from '@plantao365/shared';
 import { z } from 'zod';
 import { recordAudit, type AuditJson } from '../audit/index.js';
 import { publishEvent } from '../events/publisher.js';
-import type { AuthUser, Role } from '../auth/index.js';
+import type { AuthUser } from '../auth/index.js';
 import type { Sql } from '../db.js';
+import {
+  compatRole,
+  permissionsOfUser,
+  rolesGrant,
+  TEAM_ADMIN_PERMISSION,
+} from '../permissions/index.js';
+import { assertCanAssignRole, assertCanChangeRoleFrom } from '../roles/index.js';
 import { setTeamMemberTx } from '../teams/index.js';
 import type {
   CreateUserInput,
@@ -79,13 +86,17 @@ export const createUserSchema = z
           .object({
             teamId: z.string().regex(UUID_FORMAT, 'Equipe inválida'),
             role: z.enum(['manager', 'member']).optional(),
+            roleId: z.string().regex(UUID_FORMAT, 'Papel inválido').optional(),
             participatesInRotation: z.boolean().optional(),
             joinedAt: z
               .string()
               .regex(/^\d{4}-\d{2}-\d{2}$/, 'Data de ingresso inválida')
               .optional(),
           })
-          .strict(),
+          .strict()
+          .refine((t) => t.role === undefined || t.roleId === undefined, {
+            message: 'Informe role ou roleId, não os dois',
+          }),
       )
       .max(100)
       .refine((t) => new Set(t.map((x) => x.teamId)).size === t.length, 'Equipe repetida')
@@ -97,6 +108,7 @@ export const updateUserSchema = z
   .object({
     name: nameSchema.optional(),
     active: z.boolean().optional(),
+    roleId: z.string().regex(UUID_FORMAT, 'Papel inválido').nullable().optional(),
   })
   .strict()
   .refine((v) => Object.values(v).some((x) => x !== undefined), {
@@ -110,21 +122,21 @@ interface UserRow {
   email: string;
   phone: string | null;
   badge_number: string | null;
-  role: Role;
   active: boolean;
   participates_in_rotation: boolean;
   reminders_enabled: boolean;
   is_master: boolean;
+  role_id: string | null;
   created_at: Date;
 }
 
-const toProfile = (r: UserRow): ProfileDto => ({
+const toProfile = async (db: Sql | Tx, r: UserRow): Promise<ProfileDto> => ({
   id: r.id,
   name: r.name,
   email: r.email,
   phone: r.phone,
   badgeNumber: r.badge_number,
-  role: r.role,
+  role: compatRole(await permissionsOfUser(db as Sql, r.id)),
   active: r.active,
   participatesInRotation: r.participates_in_rotation,
   remindersEnabled: r.reminders_enabled,
@@ -137,6 +149,7 @@ const toListItem = (r: UserRow, teamIds: string[]): UserListItemDto => ({
   active: r.active,
   createdAt: r.created_at.toISOString(),
   linked: r.oid !== null,
+  roleId: r.role_id,
   teamIds,
 });
 
@@ -151,7 +164,7 @@ const snapshot = (p: ProfileDto): AuditJson => ({ ...p });
 export async function getProfile(db: Sql, userId: string): Promise<ProfileDto> {
   const [row] = await db<UserRow[]>`select * from users where id = ${userId}`;
   if (!row) throw new UsersError(404, 'not_found', 'Usuário não encontrado');
-  return toProfile(row);
+  return toProfile(db, row);
 }
 
 export async function updateProfile(
@@ -166,17 +179,19 @@ export async function updateProfile(
     const badge = input.badgeNumber === undefined ? before.badge_number : input.badgeNumber || null;
     const reminders = input.remindersEnabled ?? before.reminders_enabled;
     const [after] = await tx<UserRow[]>`
-      update users set phone = ${phone}, badge_number = ${badge}, reminders_enabled = ${reminders}, updated_at = now()
-      where id = ${userId} returning *`;
+      update users u
+      set phone = ${phone}, badge_number = ${badge}, reminders_enabled = ${reminders}, updated_at = now()
+      where u.id = ${userId} returning u.*`;
+    const profile = await toProfile(tx, after!);
     await recordAudit(tx, {
       actorId: userId,
       action: 'update',
       entityType: 'user',
       entityId: userId,
-      before: snapshot(toProfile(before)),
-      after: snapshot(toProfile(after!)),
+      before: snapshot(await toProfile(tx, before)),
+      after: snapshot(profile),
     });
-    return toProfile(after!);
+    return profile;
   });
 }
 
@@ -212,15 +227,15 @@ export async function createUser(
       throw new UsersError(409, 'email_in_use', 'Já existe um usuário com este e-mail');
     }
     const [row] = await tx<UserRow[]>`
-      insert into users (name, email, role, participates_in_rotation)
-      values (${input.name}, ${input.email}, 'guest', false)
-      returning *`;
+      insert into users as u (name, email, participates_in_rotation)
+      values (${input.name}, ${input.email}, false)
+      returning u.*`;
     await recordAudit(tx, {
       actorId,
       action: 'create',
       entityType: 'user',
       entityId: row!.id,
-      after: snapshot(toProfile(row!)),
+      after: snapshot(await toProfile(tx, row!)),
     });
     const teams = [...(input.teams ?? [])].sort((a, b) => a.teamId.localeCompare(b.teamId));
     for (const t of teams) {
@@ -229,7 +244,12 @@ export async function createUser(
         actor,
         t.teamId,
         row!.id,
-        { role: t.role, participatesInRotation: t.participatesInRotation, joinedAt: t.joinedAt },
+        {
+          role: t.role,
+          roleId: t.roleId,
+          participatesInRotation: t.participatesInRotation,
+          joinedAt: t.joinedAt,
+        },
         { notify: false },
       );
     }
@@ -282,6 +302,52 @@ export async function listFutureShifts(
   }));
 }
 
+/**
+ * Bloqueia deixar o sistema sem nenhum Admin ativo (papel global; o master conta enquanto estiver
+ * configurado). A trava serializa desativações simultâneas de dois Admins.
+ */
+export async function assertNotLastAdmin(
+  tx: Sql,
+  userId: string,
+  message = 'Não é possível desativar o último Admin ativo',
+): Promise<void> {
+  const admins = () => tx`users u join roles r on r.id = u.role_id and r.system_key = 'admin'`;
+  const [target] = await tx`select 1 from ${admins()} where u.id = ${userId}`;
+  if (!target) return;
+  await tx`select pg_advisory_xact_lock(hashtext('users:last-admin'))`;
+  const [other] = await tx`
+    select 1 from ${admins()} where u.active and u.id <> ${userId} limit 1`;
+  if (!other) {
+    throw new UsersError(409, 'last_admin', message);
+  }
+}
+
+/** Bloqueia desativar o último usuário ativo que administra alguma equipe. */
+async function assertNotSoleTeamAdmin(tx: Sql, userId: string): Promise<void> {
+  // Serializa com outras mudanças de gestão das equipes do usuário.
+  await tx`
+    select id from teams
+    where id in (select team_id from team_members where user_id = ${userId})
+    order by id for update`;
+  const [sole] = await tx`
+    select 1 from team_members m join users u on u.id = m.user_id
+    where m.user_id = ${userId} and m.status = 'accepted'
+      and ${rolesGrant(tx, TEAM_ADMIN_PERMISSION, tx`m.role_id, u.role_id`)}
+      and not exists (
+        select 1 from team_members o join users ou on ou.id = o.user_id
+        where o.team_id = m.team_id and o.status = 'accepted' and ou.active
+          and o.user_id <> ${userId}
+          and ${rolesGrant(tx, TEAM_ADMIN_PERMISSION, tx`o.role_id, ou.role_id`)})
+    limit 1`;
+  if (sole) {
+    throw new UsersError(
+      409,
+      'last_manager',
+      'Não é possível desativar o último gestor ativo de uma equipe',
+    );
+  }
+}
+
 /** Bloqueia a desativação enquanto houver plantões futuros publicados (Req 3.2). */
 export async function assertCanDeactivate(
   tx: Tx,
@@ -302,12 +368,14 @@ export async function assertCanDeactivate(
 
 export async function updateUser(
   db: Sql,
-  actorId: string,
+  actor: AuthUser,
   userId: string,
   input: UpdateUserInput,
   opts: { finder?: FutureShiftsFinder; now?: () => Date } = {},
 ): Promise<UserListItemDto> {
+  const actorId = actor.id;
   return db.begin(async (tx) => {
+    const sql = tx as unknown as Sql;
     const [before] = await tx<UserRow[]>`select * from users where id = ${userId} for update`;
     if (!before || before.is_master) {
       throw new UsersError(404, 'not_found', 'Usuário não encontrado');
@@ -315,38 +383,26 @@ export async function updateUser(
     const active = input.active ?? before.active;
     const deactivating = before.active && !active;
     if (deactivating) {
-      // Serializa com outras mudanças de gestão das equipes em que o usuário é gestor.
-      await tx`
-        select id from teams
-        where id in (
-          select team_id from team_members
-          where user_id = ${userId} and role = 'manager' and status = 'accepted')
-        order by id for update`;
-      const [sole] = await tx`
-        select 1 from team_members m
-        where m.user_id = ${userId} and m.role = 'manager' and m.status = 'accepted'
-          and not exists (
-            select 1 from team_members o join users ou on ou.id = o.user_id
-            where o.team_id = m.team_id and o.role = 'manager' and o.status = 'accepted'
-              and ou.active
-              and o.user_id <> ${userId})
-        limit 1`;
-      if (sole) {
-        throw new UsersError(
-          409,
-          'last_manager',
-          'Não é possível desativar o último gestor ativo de uma equipe',
-        );
-      }
+      await assertNotLastAdmin(sql, userId);
+      await assertNotSoleTeamAdmin(sql, userId);
       await assertCanDeactivate(tx, userId, opts.finder, (opts.now ?? (() => new Date()))());
     }
 
+    const roleId = input.roleId === undefined ? before.role_id : input.roleId;
+    const roleChanged = roleId !== before.role_id;
+    if (roleChanged) {
+      await assertCanChangeRoleFrom(sql, actor, before.role_id);
+      if (roleId !== null) await assertCanAssignRole(sql, actor, roleId);
+      await assertNotLastAdmin(sql, userId, 'Não é possível remover o papel do último Admin ativo');
+    }
+
     const [after] = await tx<UserRow[]>`
-      update users set
+      update users u set
         name = ${input.name ?? before.name},
         active = ${active},
+        role_id = ${roleId}::uuid,
         updated_at = now()
-      where id = ${userId} returning *`;
+      where u.id = ${userId} returning u.*`;
     if (deactivating) await tx`delete from sessions where user_id = ${userId}`;
     if (deactivating || (!before.active && active)) {
       await publishEvent(tx, deactivating ? 'user.deactivated' : 'user.activated', {
@@ -354,14 +410,27 @@ export async function updateUser(
         actorId,
       });
     }
-    await recordAudit(tx, {
-      actorId,
-      action: 'update',
-      entityType: 'user',
-      entityId: userId,
-      before: snapshot(toProfile(before)),
-      after: snapshot(toProfile(after!)),
-    });
+    if (roleChanged) {
+      await recordAudit(tx, {
+        actorId,
+        action: 'assign_role',
+        entityType: 'user',
+        entityId: userId,
+        before: { roleId: before.role_id },
+        after: { roleId },
+      });
+    }
+    // Só a troca de papel já tem registro próprio.
+    if (input.name !== undefined || input.active !== undefined) {
+      await recordAudit(tx, {
+        actorId,
+        action: 'update',
+        entityType: 'user',
+        entityId: userId,
+        before: snapshot(await toProfile(tx, before)),
+        after: snapshot(await toProfile(tx, after!)),
+      });
+    }
     return toListItem(after!, await teamIdsOf(tx, after!.id));
   });
 }

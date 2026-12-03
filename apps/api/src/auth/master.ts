@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { recordAudit } from '../audit/index.js';
 import type { Sql } from '../db.js';
+import { ADMIN_ROLE_ID } from '../permissions/index.js';
 import type { MasterKeyOptions } from './types.js';
 
 /** E-mail interno da linha do usuário master; nunca é usado para login SSO. */
@@ -21,7 +22,7 @@ export function verifyMasterCredentials(
 
 /**
  * Sincroniza a linha do usuário master com a configuração: com master definida, cria/ativa
- * (gestor, fora do rodízio) e atualiza o nome; sem master, desativa e derruba as sessões.
+ * (Admin, fora do rodízio) e atualiza o nome; sem master, desativa e derruba as sessões.
  * Idempotente. Retorna o id do usuário master ou null quando desabilitado/inexistente.
  */
 export async function syncMasterUser(
@@ -49,9 +50,9 @@ export async function syncMasterUser(
     }
     if (!existing) {
       const [row] = await tx<{ id: string }[]>`
-        insert into users (email, name, role, active, participates_in_rotation,
+        insert into users (email, name, role_id, active, participates_in_rotation,
           reminders_enabled, is_master)
-        values (${MASTER_EMAIL}, ${master.username}, 'manager', true, false, false, true)
+        values (${MASTER_EMAIL}, ${master.username}, ${ADMIN_ROLE_ID}, true, false, false, true)
         returning id`;
       await recordAudit(tx, {
         actorId: null,

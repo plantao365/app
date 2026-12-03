@@ -11,13 +11,14 @@ import {
   parseLocalDate,
   sortWorkPeriods,
   validateWorkPeriods,
-} from '@diovanibmotta/plantao365-shared';
+} from '@plantao365/shared';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
 import { recordAudit } from '../audit/index.js';
-import { requireRole } from '../auth/authz.js';
+import { requirePermission } from '../auth/authz.js';
 import type { AuthEnv } from '../auth/index.js';
 import type { Sql } from '../db.js';
+import { publishEvent } from '../events/publisher.js';
 import type { Logger } from '../logger.js';
 import {
   isImpactConfirmed,
@@ -200,13 +201,16 @@ export function registerSettingsRoutes(
       { logger, confirmed: isImpactConfirmed(c) },
     );
   const withImpact = (impact: ScheduleImpact | null) => (impact ? { scheduleImpact: impact } : {});
-  router.get('/shift-settings', async (c) => c.json(await getShiftTimes(db, c.get('teamId')!)));
+  const viewHours = requirePermission('work-hours:view');
+  router.get('/shift-settings', viewHours, async (c) =>
+    c.json(await getShiftTimes(db, c.get('teamId')!)),
+  );
 
-  router.get('/work-hours', async (c) =>
+  router.get('/work-hours', viewHours, async (c) =>
     c.json({ periods: (await getWorkPeriods(db, c.get('teamId')!)).map((p) => ({ ...p })) }),
   );
 
-  router.put('/work-hours', requireRole('manager'), async (c) => {
+  router.put('/work-hours', requirePermission('work-hours:edit'), async (c) => {
     const parsed = workHoursBody.safeParse(await c.req.json().catch(() => null));
     const problem = parsed.success
       ? validateWorkPeriods(normalizePeriods(parsed.data.periods))
@@ -238,15 +242,18 @@ export function registerSettingsRoutes(
         before: { periods: before.map((p) => ({ ...p })) },
         after: { periods: next.map((p) => ({ ...p })) },
       });
+      await publishEvent(tx, 'work_hours.changed', { teamId, actorId: c.get('user')!.id });
     });
     return c.json({ periods: next });
   });
 
-  router.get('/shift-weekday-times', async (c) =>
-    c.json(await listWeekdayTimes(db, c.get('teamId')!)),
+  router.get(
+    '/shift-weekday-times',
+    requirePermission('work-hours:view-weekday-times'),
+    async (c) => c.json(await listWeekdayTimes(db, c.get('teamId')!)),
   );
 
-  router.put('/shift-weekday-times', requireRole('manager'), async (c) => {
+  router.put('/shift-weekday-times', requirePermission('work-hours:edit'), async (c) => {
     const parsed = weekdayTimesBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) {
       return c.json(
@@ -303,7 +310,7 @@ export function registerSettingsRoutes(
     return c.json({ weekdays, holiday, startHour, endHour, ...withImpact(impact) });
   });
 
-  router.delete('/shift-weekday-times', requireRole('manager'), async (c) => {
+  router.delete('/shift-weekday-times', requirePermission('work-hours:edit'), async (c) => {
     const weekdays = (c.req.query('weekdays') ?? '')
       .split(',')
       .filter((v) => v.trim() !== '')
@@ -336,7 +343,7 @@ export function registerSettingsRoutes(
     return impact ? c.json(withImpact(impact)) : c.body(null, 204);
   });
 
-  router.get('/shift-exceptions', async (c) => {
+  router.get('/shift-exceptions', requirePermission('shift-exception:view'), async (c) => {
     const teamId = c.get('teamId')!;
     const fromQ = c.req.query('from');
     const toQ = c.req.query('to');
@@ -347,7 +354,7 @@ export function registerSettingsRoutes(
     return c.json(await listShiftExceptions(db, teamId, { from, to }));
   });
 
-  router.put('/shift-exceptions/:date', requireRole('manager'), async (c) => {
+  router.put('/shift-exceptions/:date', requirePermission('shift-exception:edit'), async (c) => {
     const date = asLocalDate(c.req.param('date'));
     if (!date) return c.json(invalidDate, 400);
     const parsed = exceptionBody.safeParse(await c.req.json().catch(() => null));
@@ -381,37 +388,53 @@ export function registerSettingsRoutes(
         before: before ? exceptionJson(before) : null,
         after: exceptionJson(saved),
       });
+      await publishEvent(tx, 'shift_exception.changed', {
+        teamId,
+        date,
+        change: before ? 'updated' : 'created',
+        actorId: c.get('user')!.id,
+      });
       impact = await impactOf(c, tx, 'shift_exception');
     });
     return c.json({ ...saved, ...withImpact(impact) });
   });
 
-  router.delete('/shift-exceptions/:date', requireRole('manager'), async (c) => {
-    const date = asLocalDate(c.req.param('date'));
-    if (!date) return c.json(invalidDate, 400);
-    const teamId = c.get('teamId')!;
-    let impact: ScheduleImpact | null = null;
-    const removed = await db.begin(async (txRaw) => {
-      const tx = txRaw as unknown as Sql;
-      const [before] = await listShiftExceptions(tx, teamId, { from: date, to: date });
-      if (!before) return false;
-      await tx`delete from shift_exceptions where team_id = ${teamId} and date = ${date}::date`;
-      await recordAudit(tx, {
-        actorId: c.get('user')!.id,
-        action: 'shift_exception.delete',
-        entityType: 'shift_exception',
-        entityId: null,
-        before: exceptionJson(before),
-        after: null,
+  router.delete(
+    '/shift-exceptions/:date',
+    requirePermission('shift-exception:delete'),
+    async (c) => {
+      const date = asLocalDate(c.req.param('date'));
+      if (!date) return c.json(invalidDate, 400);
+      const teamId = c.get('teamId')!;
+      let impact: ScheduleImpact | null = null;
+      const removed = await db.begin(async (txRaw) => {
+        const tx = txRaw as unknown as Sql;
+        const [before] = await listShiftExceptions(tx, teamId, { from: date, to: date });
+        if (!before) return false;
+        await tx`delete from shift_exceptions where team_id = ${teamId} and date = ${date}::date`;
+        await recordAudit(tx, {
+          actorId: c.get('user')!.id,
+          action: 'shift_exception.delete',
+          entityType: 'shift_exception',
+          entityId: null,
+          before: exceptionJson(before),
+          after: null,
+        });
+        await publishEvent(tx, 'shift_exception.changed', {
+          teamId,
+          date,
+          change: 'deleted',
+          actorId: c.get('user')!.id,
+        });
+        impact = await impactOf(c, tx, 'shift_exception', true);
+        return true;
       });
-      impact = await impactOf(c, tx, 'shift_exception', true);
-      return true;
-    });
-    if (!removed) return c.json({ error: 'not_found' }, 404);
-    return impact ? c.json(withImpact(impact)) : c.body(null, 204);
-  });
+      if (!removed) return c.json({ error: 'not_found' }, 404);
+      return impact ? c.json(withImpact(impact)) : c.body(null, 204);
+    },
+  );
 
-  router.put('/shift-settings', requireRole('manager'), async (c) => {
+  router.put('/shift-settings', requirePermission('work-hours:edit'), async (c) => {
     const parsed = putBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) {
       return c.json(

@@ -18,6 +18,7 @@ import {
 import { notifySwapEvent } from './swap-events.js';
 import { notifyScheduleImpact } from './impact-events.js';
 import { notifyUnavailabilityConflict } from './unavailability-events.js';
+import { rolesGrant } from '../permissions/index.js';
 
 export interface HandlerDeps {
   /** URL base do web (APP_BASE_URL); habilita os links de ação nos e-mails. */
@@ -82,6 +83,11 @@ export function createEventHandlers(deps: HandlerDeps = {}): Required<EventHandl
       await notifyUnavailabilityConflict(tx, e.payload, { appBaseUrl, now: ctx.now });
     },
 
+    // Sem e-mail: estes eventos existem para plugins (ex.: sincronizar disponibilidade com on-call).
+    'unavailability.changed': async () => {},
+    'work_hours.changed': async () => {},
+    'shift_exception.changed': async () => {},
+
     'schedule.impact': async (tx, e, ctx) => {
       await notifyScheduleImpact(tx, e.payload, { appBaseUrl, now: ctx.now, eventId: e.id });
     },
@@ -92,7 +98,8 @@ export function createEventHandlers(deps: HandlerDeps = {}): Required<EventHandl
       const managers = await tx<Person[]>`
         select u.id, u.name, u.email from users u
         join team_members m on m.user_id = u.id
-        where m.team_id = ${p.teamId} and m.role = 'manager' and m.status = 'accepted'
+        where m.team_id = ${p.teamId} and m.status = 'accepted'
+          and ${rolesGrant(tx, 'schedule:publish', tx`m.role_id, u.role_id`)}
           and u.active and not u.is_master and u.id <> ${p.actorId}
         order by u.id`;
       if (managers.length === 0) return;

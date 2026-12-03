@@ -3,6 +3,7 @@ import type { Sql } from '../db.js';
 import { buildTestApp, csrfHeaders, DEFAULT_TEAM_ID, loginAs, TEST_ORIGIN } from '../test-app.js';
 import { createTestDb, drainEvents, type TestDb } from '../test-utils.js';
 import { createUsersRouter } from './router.js';
+import { ADMIN_ROLE_ID, MANAGER_ROLE_ID } from '../permissions/index.js';
 
 describe.skipIf(!process.env['TEST_DATABASE_URL'])('users module (PostgreSQL)', () => {
   let t: TestDb;
@@ -218,11 +219,11 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('users module (PostgreSQL)', 
       });
       expect(res.status).toBe(201);
       expect(await res.json()).toMatchObject({ linked: false, teamIds: [team!.id] });
-      const [link] = await sql<{ role: string; p: boolean; urole: string }[]>`
-        select m.role, m.participates_in_rotation as p, u.role as urole
+      const [link] = await sql<{ roleId: string; p: boolean; global: string | null }[]>`
+        select m.role_id as "roleId", m.participates_in_rotation as p, u.role_id as global
         from team_members m join users u on u.id = m.user_id where u.email = 'bia@x.com'`;
-      // convite pendente: o papel da equipe só vale depois de aceito
-      expect(link).toEqual({ role: 'manager', p: false, urole: 'guest' });
+      // convite pendente: o papel fica no vínculo, sem papel global; só vale depois de aceito
+      expect(link).toEqual({ roleId: MANAGER_ROLE_ID, p: false, global: null });
     });
 
     it('rolls back the registration when a team is not manageable by the actor', async () => {
@@ -287,8 +288,8 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('users module (PostgreSQL)', 
       const g = await loginAs(sql, { email: 'g@x.com', role: 'manager' });
       await call('POST', '/users', g.cookie, { name: 'Visita', email: 'visita@x.com' });
       const [master] = await sql<{ id: string }[]>`
-        insert into users (email, name, role, is_master, participates_in_rotation)
-        values ('master@plantao365.invalid', 'root', 'manager', true, false) returning id`;
+        insert into users (email, name, role_id, is_master, participates_in_rotation)
+        values ('master@plantao365.invalid', 'root', ${ADMIN_ROLE_ID}, true, false) returning id`;
       const list = (await (await call('GET', '/users', g.cookie)).json()) as {
         id: string;
         email: string;

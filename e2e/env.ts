@@ -1,0 +1,26 @@
+/** Ambiente descartável do E2E de navegador: valores de teste, só para a API local. */
+export const PORT = 3100;
+export const BASE_URL = `http://localhost:${PORT}`;
+/** Servidor Postgres onde o banco do E2E é recriado (apagado a cada execução). */
+export const ADMIN_DATABASE_URL =
+  process.env.E2E_DATABASE_URL ?? 'postgres://postgres:postgres@localhost:5432/postgres';
+export const E2E_DATABASE = 'plantao365_e2e';
+/** URL do banco recriado do E2E (o mesmo servidor, outro database). */
+export const DATABASE_URL = (() => {
+  const url = new URL(ADMIN_DATABASE_URL);
+  url.pathname = `/${E2E_DATABASE}`;
+  return url.href;
+})();
+/** Equipe criada pela migração 0015, onde os testes de papéis vinculam usuários. */
+export const DEFAULT_TEAM_ID = '00000000-0000-0000-0000-000000000001';
+export const SESSION_COOKIE = 'p360_session';
+export const MASTER = { username: 'master-e2e', password: 'sk-e2e-somente-teste-local' };
+export const INSTALL_TOKEN = 'e2e-install-token-'.padEnd(40, 'x');
+/** Pasta de trabalho (ignorada pelo git): pacote do plugin e sessão do navegador. */
+export const WORK_DIR = '.local/e2e';
+export const PLUGIN_ARCHIVE = `${WORK_DIR}/emergency-contacts.p365`;
+export const SESSION_FILE = `${WORK_DIR}/session.json`;
+export const PLUGIN_ID = 'emergency-contacts';
+/** Commit fixo do plugin de referência: ao atualizar, revise os snapshots. */
+export const PLUGIN_REPO = 'plantao365/plugin-emergency-contacts';
+export const PLUGIN_SHA = 'd9ecff2ab30e513f01df9192d9a721c420fd43cc';

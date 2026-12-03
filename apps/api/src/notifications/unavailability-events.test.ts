@@ -3,6 +3,7 @@ import type { Sql } from '../db.js';
 import { createTestDb, drainEvents, type TestDb } from '../test-utils.js';
 import type { UnavailabilityConflictEvent } from '../unavailability/index.js';
 import { createOnUnavailabilityConflict } from './unavailability-events.js';
+import { memberRoleId } from '../permissions/index.js';
 
 const NOW = new Date('2026-03-01T12:00:00Z');
 const BASE = 'https://plantao.example';
@@ -28,12 +29,12 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])(
       opts: { active?: boolean; role?: 'manager' | 'member' } = {},
     ): Promise<string> {
       const [r] = await sql<{ id: string }[]>`
-        insert into users (name, email, active, role)
-        values (${name}, ${`${name.toLowerCase()}@example.com`}, ${opts.active ?? true},
-          ${opts.role ?? 'member'})
+        insert into users (name, email, active)
+        values (${name}, ${`${name.toLowerCase()}@example.com`}, ${opts.active ?? true})
         returning id`;
-      await sql`insert into team_members (team_id, user_id, role)
-        values ('00000000-0000-0000-0000-000000000001', ${r!.id}, ${opts.role ?? 'member'})`;
+      await sql`insert into team_members (team_id, user_id, role_id)
+        values ('00000000-0000-0000-0000-000000000001', ${r!.id},
+          ${memberRoleId(opts.role ?? 'member')})`;
       return r!.id;
     }
 

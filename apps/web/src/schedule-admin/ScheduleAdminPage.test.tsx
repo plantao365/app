@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
-import { DEFAULT_SHIFT_TIMES } from '@diovanibmotta/plantao365-shared';
+import { DEFAULT_SHIFT_TIMES } from '@plantao365/shared';
 import { ScheduleAdminPage } from '../pages/ScheduleAdminPage';
 import type { ShiftDto } from '../schedule/types';
 import { ToastViewport } from '../toast/ToastViewport';
@@ -13,6 +13,10 @@ import { ScheduleGenerateForm } from './ScheduleGenerateForm';
 import { ShiftEditForm } from './ShiftEditForm';
 import { ShiftTimeForm } from './ShiftTimeForm';
 import { WorkHoursForm } from './WorkHoursForm';
+
+vi.mock('../auth/AuthContext', () =>
+  import('../test/mock-auth').then((m) => m.authModule('manager')),
+);
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });

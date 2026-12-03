@@ -1,23 +1,25 @@
 import { useSearchParams } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
-import { useRole } from '../team/TeamContext';
+import { usePermissions } from '../auth/usePermissions';
 import { AdjustmentsList } from '../balance/AdjustmentsList';
 import { BalanceView } from '../balance/BalanceView';
 import { TeamBalance } from '../balance/TeamBalance';
 import type { BalanceTab } from '../balance/paths';
+import type { PermissionKey } from '../auth/permissions';
 import { todayLocal } from '../schedule/format';
 import '../balance/balance.css';
 import { PageTitle } from '../team/PageTitle';
 
-const TABS: { id: BalanceTab; label: string }[] = [
-  { id: 'mine', label: 'Meu saldo' },
-  { id: 'team', label: 'Equipe' },
-  { id: 'adjustments', label: 'Ajustes' },
+const ALL_TABS: { id: BalanceTab; label: string; permission: PermissionKey }[] = [
+  { id: 'mine', label: 'Meu saldo', permission: 'balance:view-own' },
+  { id: 'team', label: 'Equipe', permission: 'balance:view-team' },
+  { id: 'adjustments', label: 'Ajustes', permission: 'balance:view-team' },
 ];
 
 export function BalancePage({ currentYear: yearProp }: { currentYear?: number }) {
   const { status } = useAuth();
-  const role = useRole();
+  const { can } = usePermissions();
+  const TABS = ALL_TABS.filter((t) => can(t.permission));
   const currentYear = yearProp ?? Number(todayLocal().slice(0, 4));
   const [params, setParams] = useSearchParams();
   const requestedYear = Number(params.get('year'));
@@ -26,8 +28,8 @@ export function BalancePage({ currentYear: yearProp }: { currentYear?: number })
   const requestedTab = params.get('tab');
   const tab: BalanceTab = TABS.some((t) => t.id === requestedTab)
     ? (requestedTab as BalanceTab)
-    : 'mine';
-  const isManager = role === 'manager';
+    : (TABS[0]?.id ?? 'mine');
+  const showTabs = TABS.length > 1;
   const years = [
     ...new Set([...Array.from({ length: 5 }, (_, i) => currentYear - 3 + i), year]),
   ].sort();
@@ -64,7 +66,7 @@ export function BalancePage({ currentYear: yearProp }: { currentYear?: number })
           </select>
         </label>
       </div>
-      {isManager && (
+      {showTabs && (
         <div className="bal-tabs" role="tablist" aria-label="Visões do saldo">
           {TABS.map((t) => (
             <button
@@ -84,13 +86,13 @@ export function BalancePage({ currentYear: yearProp }: { currentYear?: number })
       )}
       <div
         id="bal-panel"
-        {...(isManager ? { role: 'tabpanel', 'aria-labelledby': `bal-tab-${tab}` } : {})}
+        {...(showTabs ? { role: 'tabpanel', 'aria-labelledby': `bal-tab-${tab}` } : {})}
       >
-        {(!isManager || tab === 'mine') && (
+        {tab === 'mine' && TABS.some((t) => t.id === 'mine') && (
           <BalanceView key={year} path={`/api/me/balance?year=${year}`} label="Meu saldo" />
         )}
-        {isManager && tab === 'team' && <TeamBalance year={year} />}
-        {isManager && tab === 'adjustments' && <AdjustmentsList year={year} />}
+        {tab === 'team' && <TeamBalance year={year} />}
+        {tab === 'adjustments' && <AdjustmentsList year={year} />}
       </div>
     </section>
   );

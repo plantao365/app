@@ -6,6 +6,7 @@ import { createUnavailabilityRouter, listUnavailableByDate } from './index.js';
 import { listUnavailabilities } from './service.js';
 import { createOnUnavailabilityConflict } from '../notifications/unavailability-events.js';
 import type { ConflictChecker, UnavailabilityConflictEvent } from './types.js';
+import { MEMBER_ROLE_ID } from '../permissions/index.js';
 
 describe.skipIf(!process.env['TEST_DATABASE_URL'])('unavailability (PostgreSQL)', () => {
   let t: TestDb;
@@ -91,6 +92,54 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('unavailability (PostgreSQL)'
 
     expect((await call('DELETE', `/unavailabilities/${u.id}`, ana)).status).toBe(204);
     expect((await (await call('GET', '/unavailabilities', ana)).json()).items).toEqual([]);
+  });
+
+  it('publica unavailability.changed ao criar, alterar e excluir', async () => {
+    await sql`delete from domain_events`;
+    const events = () =>
+      sql<{ payload: Record<string, unknown> }[]>`
+        select payload from domain_events where type = 'unavailability.changed' order by seq`;
+    const { unavailability: u } = await (await call('POST', '/unavailabilities', ana, mine)).json();
+    await call('PATCH', `/unavailabilities/${u.id}`, ana, { endDate: '2026-12-10' });
+    await call('DELETE', `/unavailabilities/${u.id}`, ana);
+    const found = (await events()).map((e) => e.payload);
+    expect(found.map((p) => p['change'])).toEqual(['created', 'updated', 'deleted']);
+    expect(found[0]).toMatchObject({
+      unavailabilityId: u.id,
+      userId: ana.id,
+      teamId: null,
+      kind: 'vacation',
+      startDate: '2026-12-01',
+      endDate: '2026-12-05',
+      actorId: ana.id,
+    });
+    expect(found[1]).toMatchObject({
+      endDate: '2026-12-10',
+      previous: { startDate: '2026-12-01', endDate: '2026-12-05' },
+    });
+    expect(found[2]).toMatchObject({ endDate: '2026-12-10' });
+    expect(found[2]).not.toHaveProperty('previous');
+  });
+
+  it('férias coletivas publicam o evento sem usuário; operação recusada não publica', async () => {
+    await sql`delete from domain_events`;
+    const res = await call('POST', '/unavailabilities', manager, {
+      kind: 'collective_vacation',
+      startDate: '2026-12-24',
+      endDate: '2026-12-26',
+    });
+    expect(res.status).toBe(201);
+    expect(
+      (await call('POST', '/unavailabilities', ana, { ...mine, endDate: '2026-11-01' })).status,
+    ).toBe(400);
+    const rows = await sql<{ payload: Record<string, unknown> }[]>`
+      select payload from domain_events where type = 'unavailability.changed'`;
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.payload).toMatchObject({
+      change: 'created',
+      userId: null,
+      kind: 'collective_vacation',
+    });
   });
 
   it('filtra por período (sobreposição)', async () => {
@@ -338,7 +387,13 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('unavailability (PostgreSQL)'
         body: JSON.stringify(mine),
       });
     const count = async (table: 'unavailabilities' | 'domain_events') =>
-      Number((await sql`select count(*)::int as n from ${sql(table)}`)[0]!['n']);
+      Number(
+        (
+          await (table === 'domain_events'
+            ? sql`select count(*)::int as n from domain_events where type = 'unavailability.conflict'`
+            : sql`select count(*)::int as n from unavailabilities`)
+        )[0]!['n'],
+      );
 
     beforeEach(async () => {
       await sql`delete from email_outbox`;
@@ -450,7 +505,8 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('unavailability (PostgreSQL)'
   it('com equipe ativa, lista as próprias exceções mesmo sem ser membro dela', async () => {
     const [team] = await sql<{ id: string }[]>`
       insert into teams (name) values ('Equipe teste') returning id`;
-    await sql`insert into team_members (team_id, user_id, role) values (${team!.id}, ${ana.id}, 'member')`;
+    await sql`insert into team_members (team_id, user_id, role_id)
+      values (${team!.id}, ${ana.id}, ${MEMBER_ROLE_ID})`;
     const one = { kind: 'time_off', startDate: '2026-12-11', endDate: '2026-12-11' };
     await call('POST', '/unavailabilities', manager, one);
     await call('POST', '/unavailabilities', ana, one);

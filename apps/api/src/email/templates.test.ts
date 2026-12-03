@@ -172,7 +172,7 @@ describe('templates de eventos de troca', () => {
   });
 
   it('aceite avisa o gestor que há troca aguardando aprovação', () => {
-    const out = renderSwapEmail({ ...base, event: 'accepted', audience: 'manager' });
+    const out = renderSwapEmail({ ...base, event: 'accepted', audience: 'approver' });
     expect(out.subject).toBe('Troca aguardando aprovação: 14/03/2026');
     expect(out.text).toContain('aguardando aprovação');
     expect(out.text).toContain('Ana entrega:');

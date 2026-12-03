@@ -14,9 +14,14 @@ const auth = vi.hoisted(() => ({
   team: null as { id: string } | null,
 }));
 
-vi.mock('../auth/AuthContext', () => ({
-  useAuth: () => ({ user: { id: 'g1', name: 'Gil', role: auth.role }, status: 'authenticated' }),
-}));
+vi.mock('../auth/AuthContext', async () => {
+  const { permissionsFor } = await import('../test/permissions');
+  const users = {
+    member: { id: 'g1', name: 'Gil', permissions: permissionsFor('member') },
+    manager: { id: 'g1', name: 'Gil', permissions: permissionsFor('manager') },
+  };
+  return { useAuth: () => ({ user: users[auth.role], status: 'authenticated' }) };
+});
 
 vi.mock('../team/TeamContext', async (original) => ({
   ...(await original<typeof import('../team/TeamContext')>()),
@@ -107,12 +112,14 @@ afterEach(() => {
 });
 
 describe('férias: listagem', () => {
-  it('bloqueia quem não é gestor sem chamar a API', () => {
+  it('bloqueia quem não tem a permissão sem chamar a API', () => {
     auth.role = 'member';
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
     renderApp('/vacations');
-    expect(screen.getByRole('alert').textContent).toContain('Apenas o gestor');
+    expect(screen.getByRole('alert').textContent).toContain(
+      'Você não tem permissão para gerenciar férias',
+    );
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

@@ -1,8 +1,8 @@
 import type { Hono } from 'hono';
 import { z } from 'zod';
-import { addDays, localToInstant, shiftDuration } from '@diovanibmotta/plantao365-shared';
+import { addDays, localToInstant, shiftDuration } from '@plantao365/shared';
 import { recordAudit } from '../audit/index.js';
-import { requireRole } from '../auth/authz.js';
+import { requirePermission } from '../auth/authz.js';
 import { getTeamParameters } from '../parameters/index.js';
 import type { AuthEnv } from '../auth/index.js';
 import type { Sql } from '../db.js';
@@ -126,7 +126,7 @@ export function registerEditRoutes(
   deps: { db: Sql; onShiftChanged?: ShiftChangedHook | undefined },
 ): void {
   /** PATCH /schedules/:id/shifts/:shiftId — troca responsável e/ou horário (rascunho ou publicada). */
-  router.patch('/schedules/:id/shifts/:shiftId', requireRole('manager'), async (c) => {
+  router.patch('/schedules/:id/shifts/:shiftId', requirePermission('schedule:edit'), async (c) => {
     const { id, shiftId } = c.req.param();
     const parsed = editShiftBodySchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) {

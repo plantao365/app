@@ -1,10 +1,11 @@
-export type Role = 'manager' | 'member' | 'guest';
-
 export interface AuthUser {
   id: string;
   email: string;
   name: string;
-  role: Role;
+  /** Papel global opcional (`users.role_id`). */
+  globalRoleId: string | null;
+  /** Permissões efetivas na equipe ativa; vazio até o middleware de equipe (negado por padrão). */
+  permissions: readonly string[];
   phone: string | null;
   participatesInRotation: boolean;
   remindersEnabled: boolean;

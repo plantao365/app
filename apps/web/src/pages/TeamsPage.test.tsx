@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { permissionsFor } from '../test/permissions';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
@@ -13,7 +14,8 @@ const me = {
   id: '1',
   email: 'a@b.c',
   name: 'Ana Souza',
-  role: 'manager',
+  activeRole: { id: 'r', name: 'Gestor' },
+  permissions: permissionsFor('manager'),
   phone: null,
   participatesInRotation: true,
   remindersEnabled: true,

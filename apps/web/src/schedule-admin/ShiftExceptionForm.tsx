@@ -6,12 +6,12 @@ import {
   parseMinute,
   shiftDuration,
   validateWorkPeriods,
-} from '@diovanibmotta/plantao365-shared';
-import type { ShiftException, WorkPeriod } from '@diovanibmotta/plantao365-shared';
+} from '@plantao365/shared';
+import type { ShiftException, WorkPeriod } from '@plantao365/shared';
 import { api } from '../api/client';
+import { usePermissions } from '../auth/usePermissions';
 import { formatHours } from '../schedule/format';
-import { ConfirmDialog } from '../ui/ConfirmDialog';
-import { FormActions, FormPage, FormSection } from '../ui/FormPage';
+import { ConfirmDialog, FormActions, FormPage, FormSection } from '@plantao365/web-sdk';
 import { EXCEPTIONS_LIST_PATH, SCHEDULE_ADMIN_PATH } from './paths';
 import { describe, formatDate } from './types';
 
@@ -51,6 +51,7 @@ async function findException(date: string, signal?: AbortSignal): Promise<ShiftE
 export function ShiftExceptionForm() {
   const { date: routeDate } = useParams<{ date: string }>();
   const isNew = routeDate === undefined;
+  const { can } = usePermissions();
   const navigate = useNavigate();
   const [teamWork, setTeamWork] = useState<readonly WorkPeriod[]>(DEFAULT_WORK_PERIODS);
   const [draft, setDraft] = useState<Draft | null>(isNew ? newDraft(DEFAULT_WORK_PERIODS) : null);
@@ -365,7 +366,7 @@ export function ShiftExceptionForm() {
         <FormActions
           busy={busy}
           onCancel={back}
-          onDelete={isNew ? undefined : () => setConfirming(true)}
+          onDelete={isNew || !can('shift-exception:delete') ? undefined : () => setConfirming(true)}
         />
       </FormPage>
       {confirming && (

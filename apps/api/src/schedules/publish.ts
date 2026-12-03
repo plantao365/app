@@ -1,7 +1,7 @@
 import type { Hono } from 'hono';
 import { z } from 'zod';
 import { recordAudit } from '../audit/index.js';
-import { requireRole } from '../auth/authz.js';
+import { requirePermission } from '../auth/authz.js';
 import type { AuthEnv } from '../auth/index.js';
 import type { Sql } from '../db.js';
 import { runHookInSavepoint } from './hook.js';
@@ -35,7 +35,7 @@ export function registerPublishRoutes(
   const now = deps.now ?? (() => new Date());
 
   /** POST /schedules/:id/publish — Req. 8.2, 8.3, 8.5, 8.7. */
-  router.post('/schedules/:id/publish', requireRole('manager'), async (c) => {
+  router.post('/schedules/:id/publish', requirePermission('schedule:publish'), async (c) => {
     const id = c.req.param('id');
     const parsed = publishBodySchema.safeParse((await c.req.json().catch(() => ({}))) ?? {});
     if (!parsed.success) {
@@ -130,7 +130,7 @@ export function registerPublishRoutes(
   });
 
   /** DELETE /schedules/:id — descarta apenas rascunho. */
-  router.delete('/schedules/:id', requireRole('manager'), async (c) => {
+  router.delete('/schedules/:id', requirePermission('schedule:delete'), async (c) => {
     const id = c.req.param('id');
     if (!z.uuid().safeParse(id).success) {
       return c.json(err('not_found', 'Escala não encontrada'), 404);

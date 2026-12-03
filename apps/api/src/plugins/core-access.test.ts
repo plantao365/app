@@ -1,0 +1,100 @@
+import { describe, expect, it } from 'vitest';
+import type { Sql } from '../db.js';
+import { createCoreContext, describeRequires, isAppCompatible } from './core-access.js';
+import { decodePackage, encodePackage } from './package.js';
+import type { PluginManifest } from './types.js';
+
+const base: PluginManifest = {
+  id: 'demo',
+  name: 'Demo',
+  version: '1.0.0',
+  kernelApi: '^2.0.0',
+};
+
+describe('compatibilidade com a versão do app', () => {
+  it('sem faixa no manifesto aceita qualquer versão', () => {
+    expect(isAppCompatible(base, '9.9.9')).toBe(true);
+  });
+
+  it('confere a faixa contra a versão do build', () => {
+    const m = { ...base, plantao365: '>=1.33.0 <2.0.0' };
+    expect(isAppCompatible(m, '1.33.0-rc.2')).toBe(true);
+    expect(isAppCompatible(m, '1.32.0')).toBe(false);
+    expect(isAppCompatible(m, '2.0.0')).toBe(false);
+  });
+});
+
+describe('acessos ao core no manifesto', () => {
+  it('descreve cada acesso com a decisão do administrador', () => {
+    const m = {
+      ...base,
+      requires: [{ scope: 'schedule:read' as const, reason: 'Mostrar a escala.' }],
+    };
+    expect(describeRequires(m, new Set(['schedule:read']))).toEqual([
+      expect.objectContaining({
+        scope: 'schedule:read',
+        reason: 'Mostrar a escala.',
+        granted: true,
+      }),
+    ]);
+    expect(describeRequires(m, new Set())[0]).toMatchObject({ granted: false });
+    expect(describeRequires(base, new Set())).toEqual([]);
+  });
+
+  it('o pacote recusa acesso desconhecido, repetido e sem motivo', () => {
+    const pack = (requires: unknown) => encodePackage({ ...base, requires } as PluginManifest, {});
+    expect(
+      decodePackage(pack([{ scope: 'schedule:read', reason: 'ok' }])).manifest.requires,
+    ).toHaveLength(1);
+    expect(() => decodePackage(pack([{ scope: 'users:delete', reason: 'ok' }]))).toThrow(
+      /requires/,
+    );
+    expect(() => decodePackage(pack([{ scope: 'schedule:read', reason: '' }]))).toThrow(/requires/);
+    expect(() =>
+      decodePackage(
+        pack([
+          { scope: 'schedule:read', reason: 'a' },
+          { scope: 'schedule:read', reason: 'b' },
+        ]),
+      ),
+    ).toThrow(/duplicado/);
+  });
+
+  it('o pacote recusa faixa de versão mal formada', () => {
+    expect(() => decodePackage(encodePackage({ ...base, plantao365: 'qualquer' }, {}))).toThrow(
+      /plantao365/,
+    );
+  });
+});
+
+describe('ctx.core', () => {
+  const sql = {} as Sql;
+
+  it('não expõe recurso sem autorização', () => {
+    const core = createCoreContext(sql, []);
+    expect(core.granted).toEqual([]);
+    expect(core.schedule).toBeUndefined();
+    expect(core.members).toBeUndefined();
+  });
+
+  it('expõe só o recurso autorizado', () => {
+    const core = createCoreContext(sql, ['schedule:read']);
+    expect(core.schedule).toBeDefined();
+    expect(core.members).toBeUndefined();
+  });
+
+  it('valida o intervalo e a equipe antes de consultar', async () => {
+    const core = createCoreContext(sql, ['schedule:read', 'members:read']);
+    await expect(
+      core.schedule!.listShifts({ teamId: 'x', from: '2026-01-01', to: '2026-01-02' }),
+    ).rejects.toThrow();
+    await expect(
+      core.schedule!.listShifts({
+        teamId: '8d1c0b1e-5e55-4f3f-9a35-6e2a2f3d4a10',
+        from: '2026-01-01',
+        to: '2028-01-01',
+      }),
+    ).rejects.toThrow();
+    await expect(core.members!.list('x')).rejects.toThrow();
+  });
+});

@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router';
 import { useTeam } from './TeamContext';
 import type { Team } from './TeamContext';
 import { TEAMS_PATH, teamMembersPath, teamPath } from './paths';
-import { Breadcrumb } from '../ui/FormPage';
+import { Breadcrumb } from '@plantao365/web-sdk';
 import './teams.css';
 
 /** Resolve a equipe da rota; sem ela, mostra a mensagem com volta à listagem de equipes. */
