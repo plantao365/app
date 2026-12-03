@@ -2,6 +2,7 @@ import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { recordAudit } from '../audit/index.js';
 import { requireAuth } from '../auth/authz.js';
+import { publishEvent } from '../events/publisher.js';
 import type { AuthEnv, AuthUser } from '../auth/types.js';
 import type { TransactionSql } from 'postgres';
 import type { Sql } from '../db.js';
@@ -206,6 +207,26 @@ export function createUnavailabilityRouter({
       { logger, confirmed: isImpactConfirmed(c) },
     );
 
+  /** Publica `unavailability.changed` na transação da mutação (consumido por plugins). */
+  const publishChanged = (
+    tx: TransactionSql,
+    row: UnavailabilityDto,
+    change: 'created' | 'updated' | 'deleted',
+    actor: AuthUser,
+    previous?: UnavailabilityDto,
+  ) =>
+    publishEvent(tx, 'unavailability.changed', {
+      unavailabilityId: row.id,
+      change,
+      userId: row.userId,
+      teamId: row.teamId,
+      kind: row.kind,
+      startDate: row.startDate,
+      endDate: row.endDate,
+      ...(previous && { previous: { startDate: previous.startDate, endDate: previous.endDate } }),
+      actorId: actor.id,
+    });
+
   const canTouch = (user: AuthUser, row: UnavailabilityDto) =>
     user.role === 'manager' || row.userId === user.id;
 
@@ -292,6 +313,7 @@ export function createUnavailabilityRouter({
           entityId: item.id,
           after: { ...item },
         });
+        await publishChanged(tx, item, 'created', user);
         created.push(item);
         warnings.push(...(await warnAndNotify(tx, item, user)));
         const impact = await impactOf(c, tx, item, user);
@@ -341,6 +363,7 @@ export function createUnavailabilityRouter({
         before: { ...before },
         after: { ...after },
       });
+      await publishChanged(tx, after, 'updated', user, before);
       return {
         status: 200 as const,
         after,
@@ -384,6 +407,7 @@ export function createUnavailabilityRouter({
         entityId: id.data,
         before: { ...before },
       });
+      await publishChanged(tx, before, 'deleted', user);
       await impactOf(c, tx, before, user, true);
       return 204 as const;
     });
