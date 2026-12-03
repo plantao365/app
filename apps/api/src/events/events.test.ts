@@ -208,6 +208,7 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('eventos de domínio (Postgre
       const handlers = createEventHandlers({ appBaseUrl: BASE });
       expect(Object.keys(handlers).sort()).toEqual([
         'balance.adjusted',
+        'schedule.changed',
         'schedule.deleted',
         'schedule.generated',
         'schedule.impact',

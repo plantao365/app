@@ -30,6 +30,21 @@ export interface ScheduleGeneratedPayload {
   unassignedDates: number;
 }
 
+/**
+ * Plantões de uma escala publicada mudaram (edição do gestor, troca aprovada ou recálculo por
+ * feriado). É o evento que plugins de escala (ex.: Splunk On-Call) assinam para ressincronizar:
+ * férias, exceções e feriados não chegam ao plugin, o core os converte em críticas e, quando a
+ * escala de fato muda, publica este evento.
+ */
+export interface ScheduleChangedPayload {
+  scheduleId: string;
+  teamId: string;
+  cause: 'shift_edit' | 'swap' | 'holiday_recalc';
+  shiftIds: string[];
+  /** Nulo quando não há ator humano. */
+  actorId: string | null;
+}
+
 export interface BalanceAdjustedPayload {
   adjustmentId: string;
   userId: string;
@@ -93,6 +108,7 @@ export interface DomainEventMap {
   'schedule.generated': ScheduleGeneratedPayload;
   'schedule.published': PublishedEvent;
   'schedule.deleted': ScheduleDeletedEvent;
+  'schedule.changed': ScheduleChangedPayload;
   'shift.changed': ShiftChange;
   'shifts.recalculated': { notices: ShiftChangeNotice[] };
   'swap.requested': SwapEvent;
