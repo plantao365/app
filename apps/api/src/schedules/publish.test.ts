@@ -422,12 +422,15 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('publicar/editar escalas (Pos
       expect((await sem.json()).error).toBe('confirmation_required');
       expect((await call('DELETE', `/schedules/${p.id}?confirm=true`, manager)).status).toBe(204);
       expect((await audit('schedule.delete')).some((r) => r.entity_id === p.id)).toBe(true);
-      const events = await sql<{ payload: { wasPublished: boolean; shifts: unknown[] } }[]>`
+      const events = await sql<
+        { payload: { wasPublished: boolean; shifts: unknown[]; teamId: string } }[]
+      >`
         select payload from domain_events
         where type = 'schedule.deleted' and payload->'schedule'->>'id' = ${p.id}`;
       expect(events).toHaveLength(1);
       expect(events[0]!.payload.wasPublished).toBe(true);
       expect(events[0]!.payload.shifts).toHaveLength(1);
+      expect(events[0]!.payload.teamId).toBe(DEFAULT_TEAM_ID);
     });
   });
 

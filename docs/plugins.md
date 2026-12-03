@@ -169,7 +169,7 @@ Depois de atualizar o plugin, o Admin concede as permissões novas aos papéis e
 
 ## Versionamento do contrato (`KERNEL_API_VERSION`)
 
-O contrato do kernel tem versão própria, `KERNEL_API_VERSION` em `apps/api/src/plugins/types.ts` (hoje `2.3.0`), independente da versão do app. O plugin declara a faixa aceita em `kernelApi`, sempre no formato `^MAJOR.MINOR.PATCH`.
+O contrato do kernel tem versão própria, `KERNEL_API_VERSION` em `apps/api/src/plugins/types.ts` (hoje `2.4.0`), independente da versão do app. O plugin declara a faixa aceita em `kernelApi`, sempre no formato `^MAJOR.MINOR.PATCH`.
 
 - O kernel instala o plugin se o **major** for o mesmo e o kernel for **igual ou mais novo** que o pedido. Exemplo: kernel `1.1.0` aceita `^1.0.0` e `^1.1.0`, recusa `^1.2.0` e `^2.0.0`.
 - **Patch**: correção sem mudar o contrato.
@@ -178,7 +178,8 @@ O contrato do kernel tem versão própria, `KERNEL_API_VERSION` em `apps/api/src
 - **2.0.0**: `requireRole`/`PluginRole`/`PluginUser.role` saem; entram `permissions` no manifesto, `ctx.auth.requirePermission` e `PluginUser.permissions`; no front, `permission` substitui `role` e `usePermissions`/`<Can>` substituem `useRole`. Plugin `^1.x` é recusado no install com mensagem pedindo versão nova.
 - **2.1.0**: `navGroups` no manifesto (seções de menu declaradas por plugins) e `PluginNavItem.group` aceita o `id` delas; `GET /api/plugins/manifest` devolve `navGroups` de cada plugin. Compatível: plugin `^2.0.0` continua funcionando.
 - **2.2.0**: novos eventos do core `unavailability.changed` (férias, folga, outros e férias coletivas: criada, alterada com `previous`, removida), `work_hours.changed` (jornada da equipe) e `shift_exception.changed` (exceção de horário por data). Compatível: plugin `^2.0.0` continua funcionando; quem assina os novos eventos deve pedir `kernelApi` `^2.2.0`.
-- **2.3.0**: exclusão de escala (rascunho ou publicada, permissão `schedule:delete`, confirmação obrigatória). Novo evento do core `schedule.deleted` (`{ schedule, shifts, wasPublished, actorId }`; `shifts` só vem quando estava publicada) e novo hook `ctx.hooks.schedules.beforeDelete` para vetar. Compatível: plugin `^2.0.0` continua funcionando; quem usa o hook ou o evento deve pedir `kernelApi` `^2.3.0`.
+- **2.3.0**: exclusão de escala (rascunho ou publicada, permissão `schedule:delete`, confirmação obrigatória). Novo evento do core `schedule.deleted` (`{ schedule, shifts, wasPublished, actorId, teamId }`; `shifts` só vem quando estava publicada) e novo hook `ctx.hooks.schedules.beforeDelete` para vetar. Compatível: plugin `^2.0.0` continua funcionando; quem usa o hook ou o evento deve pedir `kernelApi` `^2.3.0`.
+- **2.4.0**: o payload de `schedule.deleted` ganha `teamId` (a equipe da escala; a escala já foi apagada quando o evento chega e `schedule` não a traz). Compatível: só campo novo; quem precisa de `teamId` deve pedir `kernelApi` `^2.4.0`.
 - Mudou o contrato? Atualize `KERNEL_API_VERSION`, o comentário de versão em `packages/plugin-sdk/src/index.ts`, o `kernelApi` do template da CLI e o do plugin de referência, juntos.
 
 Eventos do core que plugins assinam (`team.member_added` etc.) fazem parte do contrato: o payload só ganha campos em minor.
