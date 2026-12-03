@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { addDays, localToInstant, shiftDuration } from '@plantao365/shared';
 import { recordAudit } from '../audit/index.js';
 import { requirePermission } from '../auth/authz.js';
+import { getTeamParameters } from '../parameters/index.js';
 import type { AuthEnv } from '../auth/index.js';
 import type { Sql } from '../db.js';
 import { listUnavailableByDate } from '../unavailability/service.js';
@@ -67,13 +68,17 @@ export async function validateAssignment(
   input: { date: string; hours: number; userId: string | null; teamId?: string },
 ): Promise<ShiftWarning[]> {
   const warnings: ShiftWarning[] = [];
+  const includePending = input.teamId
+    ? (await getTeamParameters(sql, input.teamId)).includePendingMembers
+    : false;
   if (input.userId === null) {
     if (input.hours > 0) warnings.push({ code: 'unassigned', message: 'Dia sem responsável' });
     return warnings;
   }
   const [user] = await sql<{ active: boolean; participates: boolean; joinedAt: string | null }[]>`
     select u.active,
-      coalesce(m.participates_in_rotation and m.status = 'accepted', false) as participates,
+      coalesce(m.participates_in_rotation
+        and (m.status = 'accepted' or (${includePending} and m.status = 'pending')), false) as participates,
       m.joined_at::text as "joinedAt"
     from users u
     left join team_members m on m.user_id = u.id and m.team_id = ${input.teamId ?? null}
@@ -179,9 +184,11 @@ export function registerEditRoutes(
         };
       }
       if (userId !== null && userId !== shift.user_id) {
+        const { includePendingMembers } = await getTeamParameters(tx, teamId);
+        const statuses = includePendingMembers ? ['accepted', 'pending'] : ['accepted'];
         const [u] = await tx<{ id: string }[]>`
           select user_id as id from team_members
-          where user_id = ${userId} and team_id = ${teamId} and status = 'accepted'`;
+          where user_id = ${userId} and team_id = ${teamId} and status in ${tx(statuses)}`;
         if (!u) {
           return {
             kind: 'error',

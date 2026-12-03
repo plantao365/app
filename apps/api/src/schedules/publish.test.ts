@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Sql } from '../db.js';
-import { buildTestApp, csrfHeaders, loginAs, type TestUser } from '../test-app.js';
+import { buildTestApp, csrfHeaders, DEFAULT_TEAM_ID, loginAs, type TestUser } from '../test-app.js';
 import { createTestDb, type TestDb } from '../test-utils.js';
 import type { ShiftChange } from './edit.js';
 import type { PublishedEvent } from './publish.js';
@@ -195,6 +195,32 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('publicar/editar escalas (Pos
       expect((await call('PATCH', url, manager, { userId: zero })).status).toBe(400);
       expect((await call('PATCH', url, manager, { userId: 'x' })).status).toBe(400);
       expect((await call('PATCH', url, manager, {})).status).toBe(400);
+    });
+
+    it('convite pendente: recusado por padrão e aceito com o parâmetro includePendingMembers', async () => {
+      const pend = await loginAs(sql, { email: 'pend@x.com', name: 'Pendente' });
+      await sql`update team_members set status = 'pending' where user_id = ${pend.id}`;
+      const d = await seed('draft', '2027-08-10', [['2027-08-10', ana.id]]);
+      const url = `/schedules/${d.id}/shifts/${d.shifts.get('2027-08-10')}`;
+      const blocked = await call('PATCH', url, manager, { userId: pend.id });
+      expect(blocked.status).toBe(400);
+      expect(((await blocked.json()) as { error: string }).error).toBe('user_not_found');
+      await sql`insert into team_parameters (team_id, include_pending_members)
+        values (${DEFAULT_TEAM_ID}, true)
+        on conflict (team_id) do update set include_pending_members = true`;
+      try {
+        const ok = await call('PATCH', url, manager, { userId: pend.id });
+        expect(ok.status).toBe(200);
+        const body = (await ok.json()) as {
+          shift: { userId: string };
+          warnings: Array<{ code: string }>;
+        };
+        expect(body.shift.userId).toBe(pend.id);
+        expect(body.warnings.map((w) => w.code)).not.toContain('user_not_in_rotation');
+      } finally {
+        await sql`update team_parameters set include_pending_members = false
+          where team_id = ${DEFAULT_TEAM_ID}`;
+      }
     });
 
     it('membro 403 e anônimo 401', async () => {

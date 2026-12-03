@@ -44,7 +44,7 @@ export function ShiftEditForm() {
     const controller = new AbortController();
     Promise.all([
       api.get<ScheduleDetail>(`/api/schedules/${id}`, controller.signal),
-      api.get<MemberOption[]>('/api/users', controller.signal),
+      api.get<MemberOption[]>('/api/users/assignable', controller.signal),
     ])
       .then(([detail, list]) => {
         setSchedule(detail);
@@ -108,6 +108,14 @@ export function ShiftEditForm() {
   }
 
   const published = schedule.status === 'published';
+  // Responsável atual sempre aparece, mesmo que o parâmetro tenha deixado de elegê-lo.
+  const options: MemberOption[] =
+    shift.userId && !members.some((m) => m.id === shift.userId)
+      ? [
+          ...members,
+          { id: shift.userId, name: shift.userName ?? 'Responsável atual', active: true },
+        ]
+      : members;
   const initial = currentHours(shift);
   const userChanged = userId !== (shift.userId ?? '');
   const timeChanged = startHour !== initial.startHour || endHour !== initial.endHour;
@@ -171,7 +179,7 @@ export function ShiftEditForm() {
             Responsável
             <select value={userId} onChange={(e) => setUserId(e.target.value)}>
               <option value="">Sem responsável</option>
-              {members
+              {options
                 .filter((m) => m.active || m.id === shift.userId)
                 .map((m) => (
                   <option key={m.id} value={m.id}>
