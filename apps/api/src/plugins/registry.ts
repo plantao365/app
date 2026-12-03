@@ -11,6 +11,7 @@ import type {
   PluginEventHandler,
   PluginJob,
   RotationPrepareHook,
+  ScheduleGuardHook,
   SwapGuardHook,
 } from '@plantao365/plugin-sdk';
 import type { RotationAdjuster } from '@plantao365/shared';
@@ -21,6 +22,7 @@ import {
   type ScheduleImpactNotifier,
 } from '../schedule-impact/index.js';
 import type { RotationAdjustersProvider } from '../schedules/index.js';
+import type { ScheduleGuard } from '../schedules/index.js';
 import type { SwapGuard } from '../swaps/index.js';
 import { FORBIDDEN, requireAuth } from '../auth/index.js';
 import {
@@ -112,6 +114,7 @@ interface ActivePlugin {
   jobs: Loop[];
   rotationPrepare: RotationPrepareHook[];
   swapGuards: SwapGuardHook[];
+  scheduleGuards: ScheduleGuardHook[];
   guestReadPaths: RegExp[];
 }
 
@@ -222,6 +225,19 @@ export class PluginRegistry implements DeliveryTarget {
       for (const guard of plugin.swapGuards) {
         const message = await this.runHook(id, 'swaps.beforeAction', tx, (sp) =>
           guard(sp, { action: input.action, swap: input.swap, actorId: input.actorId }),
+        );
+        if (message) return message;
+      }
+    }
+    return null;
+  };
+
+  /** Primeiro veto dos plugins ativos à exclusão de escala; falha do hook não bloqueia. */
+  readonly scheduleGuard: ScheduleGuard = async (tx, input) => {
+    for (const [id, plugin] of this.active) {
+      for (const guard of plugin.scheduleGuards) {
+        const message = await this.runHook(id, 'schedules.beforeDelete', tx, (sp) =>
+          guard(sp, { action: input.action, schedule: input.schedule, actorId: input.actorId }),
         );
         if (message) return message;
       }
@@ -754,6 +770,7 @@ export class PluginRegistry implements DeliveryTarget {
       jobs: [],
       rotationPrepare: [],
       swapGuards: [],
+      scheduleGuards: [],
       guestReadPaths: (manifest.guestReadPaths ?? []).map((r) => guestPathRegex(id, r)),
     };
     const pendingJobs: PluginJob[] = [];
@@ -920,6 +937,7 @@ export class PluginRegistry implements DeliveryTarget {
       hooks: {
         rotation: { prepare: (hook) => void plugin.rotationPrepare.push(hook) },
         swaps: { beforeAction: (hook) => void plugin.swapGuards.push(hook) },
+        schedules: { beforeDelete: (hook) => void plugin.scheduleGuards.push(hook) },
       },
       scheduleImpact: {
         run: async (tx, trigger, opts) => {

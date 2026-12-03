@@ -4,6 +4,7 @@ import { recordAudit } from '../audit/index.js';
 import { requirePermission } from '../auth/authz.js';
 import type { AuthEnv } from '../auth/index.js';
 import type { Sql } from '../db.js';
+import { publishEvent } from '../events/publisher.js';
 import { runHookInSavepoint } from './hook.js';
 import { getSchedule, listShiftsOfSchedule } from './service.js';
 import type { ScheduleDto, ShiftDto } from './types.js';
@@ -20,6 +21,25 @@ export interface PublishedEvent {
  */
 export type PublishedHook = (event: PublishedEvent, sql: Sql) => void | Promise<void>;
 
+/** Escala excluída; `shifts` só vem preenchido quando estava publicada. */
+export interface ScheduleDeletedEvent {
+  schedule: ScheduleDto;
+  shifts: ShiftDto[];
+  wasPublished: boolean;
+  actorId: string;
+}
+
+/**
+ * Ponto de extensão (plugins): roda na transação ANTES da exclusão; devolver uma mensagem
+ * bloqueia com 422 `schedule_delete_blocked` (nada é alterado).
+ */
+export type ScheduleGuard = (
+  tx: Sql,
+  input: { action: 'delete'; schedule: ScheduleDto; actorId: string },
+) => Promise<string | null>;
+
+type DeleteOutcome = { kind: 'error'; status: 404 | 409 | 422; body: object } | { kind: 'ok' };
+
 export const publishBodySchema = z.object({ confirmUnassigned: z.boolean().optional() });
 
 const err = (error: string, message: string, extra: object = {}) => ({ error, message, ...extra });
@@ -30,7 +50,12 @@ type PublishOutcome =
 
 export function registerPublishRoutes(
   router: Hono<AuthEnv>,
-  deps: { db: Sql; now?: (() => Date) | undefined; onPublished?: PublishedHook | undefined },
+  deps: {
+    db: Sql;
+    now?: (() => Date) | undefined;
+    onPublished?: PublishedHook | undefined;
+    scheduleGuard?: ScheduleGuard | undefined;
+  },
 ): void {
   const now = deps.now ?? (() => new Date());
 
@@ -129,7 +154,11 @@ export function registerPublishRoutes(
     });
   });
 
-  /** DELETE /schedules/:id — descarta apenas rascunho. */
+  /**
+   * DELETE /schedules/:id — exclui rascunho (descarte) ou escala publicada. Publicada exige
+   * `?confirm=true` (o front só envia após o diálogo de confirmação). Plugins podem vetar
+   * (`scheduleGuard`, 422 `schedule_delete_blocked`) e recebem o evento `schedule.deleted`.
+   */
   router.delete('/schedules/:id', requirePermission('schedule:delete'), async (c) => {
     const id = c.req.param('id');
     if (!z.uuid().safeParse(id).success) {
@@ -137,27 +166,43 @@ export function registerPublishRoutes(
     }
     const actorId = c.get('user')!.id;
     const teamId = c.get('teamId')!;
-    const status = await deps.db.begin(async (txRaw) => {
+    const confirmed = c.req.query('confirm') === 'true';
+    const outcome = await deps.db.begin(async (txRaw): Promise<DeleteOutcome> => {
       const tx = txRaw as unknown as Sql;
       const [row] = await tx<{ status: string; start: string; end: string }[]>`
         select status, start_date::text as start, end_date::text as "end"
         from schedules where id = ${id} and team_id = ${teamId} for update`;
-      if (!row) return 404 as const;
-      if (row.status !== 'draft') return 409 as const;
+      if (!row) {
+        return { kind: 'error', status: 404, body: err('not_found', 'Escala não encontrada') };
+      }
+      const wasPublished = row.status === 'published';
+      if (wasPublished && !confirmed) {
+        return {
+          kind: 'error',
+          status: 409,
+          body: err('confirmation_required', 'Confirme a exclusão da escala publicada'),
+        };
+      }
+      const schedule = (await getSchedule(tx, id))!;
+      if (deps.scheduleGuard) {
+        const blocked = await deps.scheduleGuard(tx, { action: 'delete', schedule, actorId });
+        if (blocked) {
+          return { kind: 'error', status: 422, body: err('schedule_delete_blocked', blocked) };
+        }
+      }
+      const shifts = wasPublished ? await listShiftsOfSchedule(tx, id) : [];
       await tx`delete from schedules where id = ${id}`;
       await recordAudit(tx, {
         actorId,
-        action: 'schedule.discard',
+        action: wasPublished ? 'schedule.delete' : 'schedule.discard',
         entityType: 'schedule',
         entityId: id,
-        before: { status: 'draft', from: row.start, to: row.end },
+        before: { status: row.status, from: row.start, to: row.end },
       });
-      return 204 as const;
+      await publishEvent(tx, 'schedule.deleted', { schedule, shifts, wasPublished, actorId });
+      return { kind: 'ok' };
     });
-    if (status === 404) return c.json(err('not_found', 'Escala não encontrada'), 404);
-    if (status === 409) {
-      return c.json(err('not_draft', 'Apenas rascunhos podem ser descartados'), 409);
-    }
+    if (outcome.kind === 'error') return c.json(outcome.body, outcome.status);
     return c.body(null, 204);
   });
 }

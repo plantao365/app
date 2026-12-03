@@ -12,7 +12,7 @@ import {
 import { requireTeam } from '../teams/middleware.js';
 import { registerEditRoutes, type ShiftChangedHook } from './edit.js';
 import { registerGenerateRoute, type RotationAdjustersProvider } from './generate.js';
-import { registerPublishRoutes, type PublishedHook } from './publish.js';
+import { registerPublishRoutes, type PublishedHook, type ScheduleGuard } from './publish.js';
 import { registerSettingsRoutes } from './settings.js';
 import {
   getSchedule,
@@ -30,6 +30,8 @@ export interface SchedulesRouterDeps {
   onShiftChanged?: ShiftChangedHook;
   /** Task 9.2: notifica após a publicação de uma escala. */
   onPublished?: PublishedHook;
+  /** Plugins: veto da exclusão de escala (422 `schedule_delete_blocked`). */
+  scheduleGuard?: ScheduleGuard;
   /** Regra core: avisa tela e gestores quando horários configurados atingem escala publicada. */
   scheduleImpactNotifier?: ScheduleImpactNotifier;
   /** Ajustes de regra de plugins aplicados na geração da escala. */
@@ -48,6 +50,7 @@ export function createSchedulesRouter({
   now,
   onShiftChanged,
   onPublished,
+  scheduleGuard,
   scheduleImpactNotifier,
   rotationAdjusters,
   logger,
@@ -56,7 +59,7 @@ export function createSchedulesRouter({
   router.use('*', requireAuth(), requireTeam());
 
   registerGenerateRoute(router, { db, now, rotationAdjusters });
-  registerPublishRoutes(router, { db, now, onPublished });
+  registerPublishRoutes(router, { db, now, onPublished, scheduleGuard });
   registerEditRoutes(router, { db, onShiftChanged });
   registerSettingsRoutes(router, { db, scheduleImpactNotifier, logger });
 

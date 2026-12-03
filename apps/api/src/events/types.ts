@@ -1,4 +1,4 @@
-import type { PublishedEvent, ShiftChange } from '../schedules/index.js';
+import type { PublishedEvent, ScheduleDeletedEvent, ShiftChange } from '../schedules/index.js';
 import type { SwapEvent } from '../swaps/index.js';
 import type { ScheduleImpactPayload } from '../schedule-impact/types.js';
 import type { UnavailabilityConflictEvent } from '../unavailability/index.js';
@@ -92,6 +92,7 @@ export interface UserPayload {
 export interface DomainEventMap {
   'schedule.generated': ScheduleGeneratedPayload;
   'schedule.published': PublishedEvent;
+  'schedule.deleted': ScheduleDeletedEvent;
   'shift.changed': ShiftChange;
   'shifts.recalculated': { notices: ShiftChangeNotice[] };
   'swap.requested': SwapEvent;

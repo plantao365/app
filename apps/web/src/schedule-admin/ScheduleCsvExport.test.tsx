@@ -8,6 +8,10 @@ import { ScheduleCsvExport } from './ScheduleCsvExport';
 import { ScheduleEditorPage } from './ScheduleEditorPage';
 import { downloadSchedulePdf } from './schedule-pdf';
 
+vi.mock('../auth/usePermissions', () => ({
+  usePermissions: () => ({ can: () => true }),
+}));
+
 vi.mock('./schedule-pdf', () => ({ downloadSchedulePdf: vi.fn(() => Promise.resolve()) }));
 
 const json = (body: unknown, status = 200) =>
