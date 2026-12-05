@@ -143,7 +143,7 @@ describe('listagem de membros', () => {
     await user.type(search, 'jose alvares');
     expect(screen.getByText('José Álvares')).toBeTruthy();
     expect(screen.queryByText('Ana')).toBeNull();
-    expect(screen.getByText('1 de 2 registros')).toBeTruthy();
+    expect(screen.getByText('1 de 1 registro (2 sem filtro)')).toBeTruthy();
     await user.clear(search);
     await user.type(search, 'CORP.com');
     expect(screen.getByText('Ana')).toBeTruthy();
@@ -176,7 +176,7 @@ describe('listagem de membros', () => {
     expect(screen.queryByText('Inativa')).toBeNull();
     await user.selectOptions(screen.getByLabelText('Equipe'), 't1');
     expect(screen.queryByText('Pendente')).toBeNull();
-    expect(screen.getByText('2 de 3 registros')).toBeTruthy();
+    expect(screen.getByText('2 de 2 registros (3 sem filtro)')).toBeTruthy();
   });
 
   it('avisa quando os filtros zeram a lista', async () => {

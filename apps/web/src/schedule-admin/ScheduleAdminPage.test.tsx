@@ -191,7 +191,7 @@ describe('horários dos plantões', () => {
     await user.selectOptions(screen.getByLabelText('Tipo de dia'), '');
     await user.selectOptions(screen.getByLabelText('Horário'), 'custom');
     expect(names()).toEqual(['Segunda', 'Feriado']);
-    expect(screen.getByText('2 de 8 registros')).toBeTruthy();
+    expect(screen.getByText('2 de 2 registros (8 sem filtro)')).toBeTruthy();
     await user.type(screen.getByRole('searchbox'), 'zzz');
     expect(screen.getByText(/Nenhum registro encontrado/)).toBeTruthy();
   });
@@ -329,7 +329,7 @@ describe('jornada de trabalho', () => {
     await user.selectOptions(screen.getByLabelText('Turno'), 'evening');
     expect(names()).toEqual(['Plantão noturno']);
     expect(screen.getByRole('link', { name: 'Editar período 3' })).toBeTruthy();
-    expect(screen.getByText(/1 de 3 períodos/)).toBeTruthy();
+    expect(screen.getByText(/1 de 1 período \(3 sem filtro\)/)).toBeTruthy();
   });
 
   it('mostra estado vazio com CTA quando não há jornada', async () => {
@@ -582,10 +582,11 @@ describe('escalas: editor', () => {
     it('pagina os plantões e navega entre as páginas', async () => {
       const user = await openMany(manyShifts());
       expect(rowsOf()).toHaveLength(25);
-      expect(screen.getByText('30 de 30 plantões')).toBeTruthy();
+      expect(screen.getByText('25 de 30 plantões')).toBeTruthy();
       await user.click(screen.getByRole('button', { name: 'Próxima' }));
       expect(rowsOf()).toHaveLength(5);
       expect(screen.getByText('2 de 2 páginas')).toBeTruthy();
+      expect(screen.getByText('5 de 30 plantões')).toBeTruthy();
       await user.selectOptions(screen.getByLabelText('Registros por página'), '10');
       expect(rowsOf()).toHaveLength(10);
       expect(screen.getByText('1 de 3 páginas')).toBeTruthy();

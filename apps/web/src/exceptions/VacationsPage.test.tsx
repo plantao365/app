@@ -140,7 +140,7 @@ describe('férias: listagem', () => {
     renderApp('/vacations');
     await findInTable('Ana');
     await user.type(screen.getByRole('searchbox'), 'ANA');
-    expect(screen.getByText('1 de 2 registros')).toBeTruthy();
+    expect(screen.getByText('1 de 1 registro (2 sem filtro)')).toBeTruthy();
     expect(screen.queryByText('Recesso')).toBeNull();
 
     await user.clear(screen.getByRole('searchbox'));
