@@ -123,7 +123,7 @@ describe('listagem de membros', () => {
     expect(within(rows[1]!).getByText('Aguardando primeiro acesso')).toBeTruthy();
     expect(within(rows[1]!).getByText('Sem equipe')).toBeTruthy();
     expect(within(rows[2]!).getByText('Inativo')).toBeTruthy();
-    expect(screen.getByText('1–3 de 3 registros')).toBeTruthy();
+    expect(screen.getByText('3 de 3 registros')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Novo membro' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Editar Zeca' }).getAttribute('href')).toBe(
       '/members/1',
@@ -176,7 +176,7 @@ describe('listagem de membros', () => {
     expect(screen.queryByText('Inativa')).toBeNull();
     await user.selectOptions(screen.getByLabelText('Equipe'), 't1');
     expect(screen.queryByText('Pendente')).toBeNull();
-    expect(screen.getByText('1–2 de 2 registros (3 sem filtro)')).toBeTruthy();
+    expect(screen.getByText('2 de 2 registros (3 sem filtro)')).toBeTruthy();
   });
 
   it('avisa quando os filtros zeram a lista', async () => {

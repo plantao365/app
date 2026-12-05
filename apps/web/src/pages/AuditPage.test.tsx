@@ -143,7 +143,7 @@ describe('tela de auditoria', () => {
     const ui = userEvent.setup();
     renderAudit();
     await screen.findByText('1 de 5 páginas');
-    expect(screen.getByText('1–25 de 120 registros')).toBeTruthy();
+    expect(screen.getByText('25 de 120 registros')).toBeTruthy();
     expect(auditCalls(fetchMock)[0]!.searchParams.get('limit')).toBe('25');
     expect((screen.getByRole('button', { name: 'Anterior' }) as HTMLButtonElement).disabled).toBe(
       true,

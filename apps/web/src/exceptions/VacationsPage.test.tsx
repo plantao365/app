@@ -130,7 +130,7 @@ describe('férias: listagem', () => {
     expect(within(table).getAllByRole('row')).toHaveLength(3); // cabeçalho + 2
     expect(table.textContent).toContain('Todo o time');
     expect(await within(table).findByText('Ana')).toBeTruthy();
-    expect(screen.getByText('1–2 de 2 registros')).toBeTruthy();
+    expect(screen.getByText('2 de 2 registros')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Remover|Excluir/ })).toBeNull();
   });
 

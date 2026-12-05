@@ -84,7 +84,7 @@ describe('exceções de horário: listagem', () => {
     const user = userEvent.setup();
     renderApp('/schedule-admin?tab=exceptions');
     expect(await screen.findByText('24/12/2026')).toBeTruthy();
-    expect(screen.getByText('1–2 de 2 registros')).toBeTruthy();
+    expect(screen.getByText('2 de 2 registros')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Excluir' })).toBeNull();
 
     await user.type(screen.getByRole('searchbox'), 'natal');

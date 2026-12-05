@@ -106,7 +106,7 @@ describe('listagem de equipes', () => {
     expect(screen.getByRole('link', { name: 'Nova equipe' }).getAttribute('href')).toBe(
       '/teams/new',
     );
-    expect(screen.getByText('1–2 de 2 registros')).toBeTruthy();
+    expect(screen.getByText('2 de 2 registros')).toBeTruthy();
     expect(within(table).getByText('Ana Souza, Caio Dias')).toBeTruthy();
     expect(within(table).getByText('Sem gestor')).toBeTruthy();
   });
@@ -135,7 +135,7 @@ describe('listagem de equipes', () => {
     await userEvent.type(screen.getByRole('searchbox'), 'zzz');
     expect(screen.getByText('Nenhum registro encontrado para os filtros aplicados.')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Limpar filtros' }));
-    expect(screen.getByText('1–3 de 3 registros')).toBeTruthy();
+    expect(screen.getByText('3 de 3 registros')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Limpar filtros' })).toBeNull();
   });
 
@@ -305,7 +305,7 @@ describe('listagem de membros da equipe', () => {
     expect(screen.getByRole('link', { name: 'Vincular membro' }).getAttribute('href')).toBe(
       '/teams/t1/members/new',
     );
-    expect(screen.getByText('1–2 de 2 registros')).toBeTruthy();
+    expect(screen.getByText('2 de 2 registros')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Desvincular/ })).toBeNull();
   });
 
@@ -348,7 +348,7 @@ describe('listagem de membros da equipe', () => {
     await userEvent.selectOptions(screen.getByLabelText('Rodízio'), 'in');
     expect(screen.getByText('Nenhum registro encontrado para os filtros aplicados.')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Limpar filtros' }));
-    expect(screen.getByText('1–2 de 2 registros')).toBeTruthy();
+    expect(screen.getByText('2 de 2 registros')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Limpar filtros' })).toBeNull();
   });
 
