@@ -238,7 +238,7 @@ describe('formulário de papel', () => {
     expect(rows()[0]!.textContent).toContain('Ver o calendário.');
     expect(rows()[0]!.textContent).toContain('Core');
     expect(rows()[2]!.textContent).toContain('Plugin contacts');
-    expect(screen.getByText(/3 de 3 permissões/)).toBeTruthy();
+    expect(screen.getByText(/1–3 de 3 permissões/)).toBeTruthy();
 
     await user.selectOptions(screen.getByLabelText('Origem'), 'contacts');
     expect(rows()).toHaveLength(1);

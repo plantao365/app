@@ -84,12 +84,12 @@ describe('exceções de horário: listagem', () => {
     const user = userEvent.setup();
     renderApp('/schedule-admin?tab=exceptions');
     expect(await screen.findByText('24/12/2026')).toBeTruthy();
-    expect(screen.getByText('2 de 2 registros')).toBeTruthy();
+    expect(screen.getByText('1–2 de 2 registros')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Excluir' })).toBeNull();
 
     await user.type(screen.getByRole('searchbox'), 'natal');
     expect(screen.queryByText('01/01/2027')).toBeNull();
-    expect(screen.getByText('1 de 2 registros')).toBeTruthy();
+    expect(screen.getByText('1 de 1 registro (2 sem filtro)')).toBeTruthy();
 
     await user.click(screen.getByRole('button', { name: 'Limpar filtros' }));
     await user.selectOptions(screen.getByLabelText('Ano'), '2027');

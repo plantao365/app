@@ -121,7 +121,7 @@ describe('exceções do membro: listagem', () => {
     await user.click(screen.getByRole('button', { name: 'Limpar filtros' }));
     await user.selectOptions(screen.getByLabelText('Tipo'), 'other');
     expect(screen.queryByText('Médico')).toBeNull();
-    expect(screen.getByText('1 de 2 registros')).toBeTruthy();
+    expect(screen.getByText('1 de 1 registro (2 sem filtro)')).toBeTruthy();
   });
 
   it('mostra estado vazio com CTA e erro de carregamento', async () => {

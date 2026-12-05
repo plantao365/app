@@ -85,7 +85,7 @@ describe('listagem de feriados', () => {
     expect(rows[1]!.textContent).toContain('sexta-feira, 25 de dezembro');
     expect(String(fetchMock.mock.calls[0]![0])).toBe('/api/holidays');
     expect(formatHolidayDate('2026-12-25')).toBe('sexta-feira, 25 de dezembro');
-    expect(screen.getByText('2 de 2 registros')).toBeTruthy();
+    expect(screen.getByText('1–2 de 2 registros')).toBeTruthy();
     expect(screen.getByText(/plantão de 24h/)).toBeTruthy();
   });
 
@@ -98,7 +98,7 @@ describe('listagem de feriados', () => {
     await ui.type(search, 'sao joao');
     expect(screen.getByText('São João')).toBeTruthy();
     expect(screen.queryByText('Natal')).toBeNull();
-    expect(screen.getByText('1 de 3 registros')).toBeTruthy();
+    expect(screen.getByText('1 de 1 registro (3 sem filtro)')).toBeTruthy();
     await ui.clear(search);
     await ui.type(search, '25 de dezembro');
     expect(screen.getByText('Natal')).toBeTruthy();
@@ -107,7 +107,7 @@ describe('listagem de feriados', () => {
     await ui.type(search, 'zzz');
     expect(screen.getByText('Nenhum registro encontrado para os filtros aplicados.')).toBeTruthy();
     await ui.click(screen.getByRole('button', { name: 'Limpar filtros' }));
-    expect(screen.getByText('3 de 3 registros')).toBeTruthy();
+    expect(screen.getByText('1–3 de 3 registros')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Limpar filtros' })).toBeNull();
   });
 
@@ -119,7 +119,7 @@ describe('listagem de feriados', () => {
     await ui.selectOptions(screen.getByLabelText('Abrangência'), 'state');
     expect(screen.getByText('São João')).toBeTruthy();
     expect(screen.queryByText('Natal')).toBeNull();
-    expect(screen.getByText('1 de 2 registros')).toBeTruthy();
+    expect(screen.getByText('1 de 1 registro (2 sem filtro)')).toBeTruthy();
   });
 
   it('filtra por ano no cliente, com opção para todos', async () => {
@@ -132,7 +132,7 @@ describe('listagem de feriados', () => {
     await ui.selectOptions(screen.getByLabelText('Ano'), '2027');
     expect(screen.getByText('Tiradentes')).toBeTruthy();
     expect(screen.queryByText('Natal')).toBeNull();
-    expect(screen.getByText('1 de 2 registros')).toBeTruthy();
+    expect(screen.getByText('1 de 1 registro (2 sem filtro)')).toBeTruthy();
     await ui.click(screen.getByRole('button', { name: 'Limpar filtros' }));
     expect(screen.getByText('Natal')).toBeTruthy();
     expect(fetchMock.mock.calls).toHaveLength(1);

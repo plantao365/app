@@ -211,12 +211,12 @@ describe('ajustes de saldo', () => {
     mockApi('manager');
     const user = await openList();
     expect(screen.getAllByTestId('bal-adjustment')).toHaveLength(2);
-    expect(screen.getByText('2 de 2 registros')).toBeTruthy();
+    expect(screen.getByText('1–2 de 2 registros')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Limpar filtros' })).toBeNull();
 
     await user.type(screen.getByLabelText('Buscar por membro ou motivo'), 'ATRASO');
     expect(screen.getAllByTestId('bal-adjustment')).toHaveLength(1);
-    expect(screen.getByText('1 de 2 registros')).toBeTruthy();
+    expect(screen.getByText('1 de 1 registro (2 sem filtro)')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Limpar filtros' }));
 
     await user.selectOptions(screen.getByLabelText('Sinal'), 'positive');

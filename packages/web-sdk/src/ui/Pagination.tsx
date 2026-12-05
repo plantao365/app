@@ -59,10 +59,14 @@ export function Pagination({
   onPageSize: (size: number) => void;
   noun?: [string, string];
 }) {
+  const from = filtered === 0 ? 0 : (page - 1) * pageSize + 1;
+  const to = Math.min(page * pageSize, filtered);
+  const range = from === to ? String(to) : `${from}–${to}`;
   return (
     <div className="ui-pagination">
       <p className="ui-count">
-        {filtered} de {total} {total === 1 ? noun[0] : noun[1]}
+        {range} de {filtered} {filtered === 1 ? noun[0] : noun[1]}
+        {filtered !== total && ` (${total} sem filtro)`}
       </p>
       <div className="ui-pagination-controls">
         <label className="ui-pagination-size">
