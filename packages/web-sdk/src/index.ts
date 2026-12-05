@@ -14,6 +14,7 @@ export { EmptyState } from './ui/EmptyState.js';
 export { FilterBar, normalizeSearch } from './ui/FilterBar.js';
 export { Breadcrumb, FormActions, FormPage, FormSection, type Crumb } from './ui/FormPage.js';
 export { InfoDialog } from './ui/InfoDialog.js';
+export { InfoHint } from './ui/InfoHint.js';
 export { PageHeader } from './ui/PageHeader.js';
 export {
   DEFAULT_PAGE_SIZE,
