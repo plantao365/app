@@ -18,7 +18,7 @@ export { checkPluginStyles, type StyleViolation } from './style-check.js';
  * Acessos do core que o plugin pode pedir em `requires` no manifesto. O administrador revisa e
  * autoriza cada um na instalação; sem autorização, `ctx.core` não expõe o recurso.
  */
-export const CORE_SCOPES = ['schedule:read', 'members:read'] as const;
+export const CORE_SCOPES = ['schedule:read', 'members:read', 'members:email'] as const;
 export type CoreScope = (typeof CORE_SCOPES)[number];
 
 /** Item de `requires` no `plantao365.plugin.json`. */
@@ -48,6 +48,10 @@ export interface CoreMember {
   participatesInRotation: boolean;
   /** Convite: `pending`, `accepted` ou `declined`. */
   status: string;
+  /** Primeiro dia na equipe (AAAA-MM-DD); `null` = desde sempre. */
+  joinedAt: string | null;
+  /** Só com `members:email` autorizado (além de `members:read`). */
+  email?: string;
 }
 
 export type PluginSql = postgres.Sql;
@@ -270,8 +274,15 @@ export interface PluginContext {
         userId?: string;
       }): Promise<CoreShift[]>;
     };
-    /** `members:read`: membros da equipe (sem e-mail ou telefone). */
-    members?: { list(teamId: string): Promise<CoreMember[]> };
+    /**
+     * `members:read`: membros da equipe (sem telefone; o e-mail só com `members:email`).
+     * `listOnRotation` aplica a regra do core: ativo, convite aceito (ou pendente, se a equipe
+     * considera pendentes), participa do rodízio e já ingressou em `date` (AAAA-MM-DD).
+     */
+    members?: {
+      list(teamId: string): Promise<CoreMember[]>;
+      listOnRotation(teamId: string, date: string): Promise<CoreMember[]>;
+    };
   };
   auth: {
     requireAuth(): MiddlewareHandler<PluginEnv>;
