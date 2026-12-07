@@ -280,6 +280,12 @@ export const CORE_PERMISSIONS = [
     'Ver avisos do sistema',
     'Ver os avisos de configuração do sistema.',
   ),
+  permission(
+    'system-version:view',
+    MANAGERS,
+    'Ver versão do sistema',
+    'Ver a versão e a compilação (build) em execução.',
+  ),
 ];
 
 /** Chave de uma permissão do core. */

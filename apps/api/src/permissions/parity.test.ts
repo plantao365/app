@@ -158,6 +158,7 @@ describe.skipIf(!TEST_DATABASE_URL)('paridade da matriz com as rotas', () => {
     'plugin:edit': ['PUT', '/api/plugins/demo/settings'],
     'plugin:delete': ['DELETE', '/api/plugins/demo'],
     'system-warning:view': ['GET', '/api/system/warnings'],
+    'system-version:view': ['GET', '/api/system/version'],
   });
 
   it('quem é barrado em cada rota é quem não recebe a permissão', async () => {

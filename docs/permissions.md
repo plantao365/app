@@ -99,6 +99,7 @@ código fica inativa. Permissão de plugin não tem concessão padrão: só o Ad
 | `role:edit`                     | Alterar um papel e suas permissões.                      |   ✔   |   —    |   —    |     —     |
 | `role:delete`                   | Excluir um papel.                                        |   ✔   |   —    |   —    |     —     |
 | `system-warning:view`           | Ver os avisos de configuração do sistema.                |   ✔   |   ✔    |   —    |     —     |
+| `system-version:view`           | Ver a versão e a compilação (build) em execução.         |   ✔   |   ✔    |   —    |     —     |
 
 ## Como a API decide
 

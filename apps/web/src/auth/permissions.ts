@@ -73,6 +73,7 @@ export const CORE_PERMISSIONS = [
   'role:edit',
   'role:delete',
   'system-warning:view',
+  'system-version:view',
 ] as const;
 
 export type CorePermission = (typeof CORE_PERMISSIONS)[number];
