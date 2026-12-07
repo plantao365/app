@@ -25,6 +25,10 @@ export const CORE_ACCESS: Record<CoreScope, { label: string; description: string
     description:
       'Ler nome e situação (ativo, convite, participa da escala) dos membros das equipes.',
   },
+  'members:email': {
+    label: 'Consultar e-mail dos membros',
+    description: 'Ler o e-mail dos membros das equipes (exige também Consultar membros).',
+  },
 };
 
 export const isCoreScope = (v: string): v is CoreScope =>
@@ -56,6 +60,7 @@ export function describeRequires(
 
 const shiftQuery = z.object({ teamId: z.uuid(), userId: z.uuid().optional() });
 const teamId = z.uuid();
+const localDate = z.iso.date();
 
 /**
  * `ctx.core` do plugin: só ganha o recurso cujo acesso o administrador autorizou. Leituras
@@ -90,14 +95,31 @@ export function createCoreContext(sql: Sql, granted: readonly CoreScope[]): Plug
     };
   }
   if (has.has('members:read')) {
+    const withEmail = has.has('members:email');
+    const columns = () => sql`u.id, u.name, u.active,
+      m.participates_in_rotation as "participatesInRotation", m.status, m.joined_at::text as "joinedAt"
+      ${withEmail ? sql`, u.email` : sql``}`;
     core.members = {
       async list(id): Promise<CoreMember[]> {
+        const team = teamId.parse(id);
         return sql<CoreMember[]>`
-          select u.id, u.name, u.active, m.participates_in_rotation as "participatesInRotation",
-            m.status
+          select ${columns()}
           from users u
-          join team_members m on m.user_id = u.id and m.team_id = ${teamId.parse(id)}
+          join team_members m on m.user_id = u.id and m.team_id = ${team}
           where not u.is_master
+          order by lower(u.name), u.id`;
+      },
+      async listOnRotation(id, date): Promise<CoreMember[]> {
+        const team = teamId.parse(id);
+        const day = localDate.parse(date);
+        return sql<CoreMember[]>`
+          select ${columns()}
+          from users u
+          join team_members m on m.user_id = u.id and m.team_id = ${team}
+          where not u.is_master and u.active and m.participates_in_rotation
+            and (m.status = 'accepted' or (m.status = 'pending' and coalesce(
+              (select include_pending_members from team_parameters where team_id = ${team}), false)))
+            and (m.joined_at is null or m.joined_at <= ${day}::date)
           order by lower(u.name), u.id`;
       },
     };
