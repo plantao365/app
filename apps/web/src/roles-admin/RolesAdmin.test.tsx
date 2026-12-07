@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
@@ -443,75 +443,172 @@ describe('formulário de papel', () => {
 
 describe('consulta de permissões', () => {
   const ROLES = [ADMIN, GUEST, COORD];
+  const CORE_ACCESS = {
+    access: [
+      {
+        scope: 'schedule:read',
+        label: 'Consultar a escala',
+        description: 'Ler os plantões publicados.',
+        plugins: [
+          { id: 'contacts', name: 'Contatos', granted: true, status: 'enabled' },
+          { id: 'extra', name: 'Extra', granted: false, status: 'installed' },
+        ],
+      },
+      { scope: 'members:read', label: 'Consultar membros', description: 'Ler.', plugins: [] },
+    ],
+  };
+  const grants = (row: HTMLElement) =>
+    within(row)
+      .getAllByRole('img')
+      .map((i) => i.getAttribute('aria-label'));
+  const withCoreAccess = (url: string) =>
+    url === '/api/roles'
+      ? json(ROLES)
+      : url === '/api/plugins/core-access'
+        ? json(CORE_ACCESS)
+        : undefined;
 
-  it('lista recurso, ação, origem e os papéis que usam cada permissão', async () => {
+  beforeEach(() => localStorage.clear());
+
+  it('agrupa por recurso e mostra, por papel, quem concede cada permissão', async () => {
     mockApi((url) => (url === '/api/roles' ? json(ROLES) : undefined));
     renderApp('/permissions');
-    const table = await screen.findByRole('table', { name: 'Permissões' });
+    const table = await screen.findByRole('table', { name: 'Permissões por papel' });
+    const head = within(table)
+      .getAllByRole('columnheader')
+      .map((c) => c.textContent);
+    expect(head[0]).toBe('Permissão');
+    expect(head.join('|')).toContain('Admin');
+    expect(head.join('|')).toContain('Coordenação');
     const rows = within(table).getAllByRole('row').slice(1);
-    expect(rows).toHaveLength(3);
+    expect(rows).toHaveLength(5);
     expect(rows[0]!.textContent).toContain('schedule');
     expect(rows[0]!.textContent).toContain('Core');
-    expect(rows[0]!.textContent).toContain('Admin, Convidado, Coordenação');
-    expect(rows[1]!.textContent).toContain('Admin');
-    expect(rows[2]!.textContent).toContain('Plugin contacts');
+    expect(rows[0]!.textContent).toContain('2/21/21/2');
+    expect(rows[1]!.textContent).toContain('schedule:view');
+    expect(grants(rows[1]!)).toEqual(['Concede', 'Concede', 'Concede']);
+    expect(grants(rows[2]!)).toEqual(['Concede', 'Não concede', 'Não concede']);
+    expect(rows[3]!.textContent).toContain('contacts.contact');
+    expect(rows[3]!.textContent).toContain('Plugin contacts');
+    expect(screen.getByText('3 de 3 registros')).toBeTruthy();
     expect(screen.queryByRole('link', { name: /Editar/ })).toBeNull();
   });
 
-  it('lista os plugins que usam cada acesso ao core', async () => {
-    mockApi((url) => {
-      if (url === '/api/roles') return json(ROLES);
-      if (url === '/api/plugins/core-access') {
-        return json({
-          access: [
-            {
-              scope: 'schedule:read',
-              label: 'Consultar a escala',
-              description: 'Ler os plantões publicados.',
-              plugins: [
-                { id: 'contacts', name: 'Contatos', granted: true, status: 'enabled' },
-                { id: 'extra', name: 'Extra', granted: false, status: 'installed' },
-              ],
-            },
-            { scope: 'members:read', label: 'Consultar membros', description: 'Ler.', plugins: [] },
-          ],
-        });
-      }
-      return undefined;
-    });
-    renderApp('/permissions');
-    const table = await screen.findByRole('table', { name: 'Acesso de plugins ao core' });
-    const rows = within(table).getAllByRole('row').slice(1);
-    expect(rows).toHaveLength(2);
-    expect(rows[0]!.textContent).toContain('Consultar a escala');
-    expect(rows[0]!.textContent).toContain('Contatos · autorizado');
-    expect(rows[0]!.textContent).toContain('Extra · negado');
-    expect(rows[1]!.textContent).toContain('—');
-  });
-
-  it('sem a lista de acessos ao core, o catálogo de permissões continua', async () => {
-    mockApi((url) => (url === '/api/roles' ? json(ROLES) : undefined));
-    renderApp('/permissions');
-    await screen.findByRole('table', { name: 'Permissões' });
-    expect(screen.queryByRole('table', { name: 'Acesso de plugins ao core' })).toBeNull();
-  });
-
-  it('filtra por recurso, origem e busca', async () => {
+  it('recolhe e expande os grupos', async () => {
     mockApi((url) => (url === '/api/roles' ? json(ROLES) : undefined));
     const user = userEvent.setup();
     renderApp('/permissions');
-    const table = await screen.findByRole('table', { name: 'Permissões' });
+    const table = await screen.findByRole('table', { name: 'Permissões por papel' });
+    const count = () => within(table).getAllByRole('row').length - 1;
+    expect(count()).toBe(5);
+    await user.click(screen.getByRole('button', { name: /^schedule/ }));
+    expect(count()).toBe(3);
+    await user.click(screen.getByRole('button', { name: 'Recolher tudo' }));
+    expect(count()).toBe(2);
+    await user.click(screen.getByRole('button', { name: 'Expandir tudo' }));
+    expect(count()).toBe(5);
+  });
+
+  it('filtra por recurso, origem, papel e busca', async () => {
+    mockApi((url) => (url === '/api/roles' ? json(ROLES) : undefined));
+    const user = userEvent.setup();
+    renderApp('/permissions');
+    const table = await screen.findByRole('table', { name: 'Permissões por papel' });
     const count = () => within(table).queryAllByRole('row').length - 1;
 
     await user.selectOptions(screen.getByLabelText('Origem'), 'contacts');
-    expect(count()).toBe(1);
+    expect(count()).toBe(2);
+    await user.click(screen.getByRole('button', { name: 'Limpar filtros' }));
+
+    await user.selectOptions(screen.getByLabelText('Papel'), GUEST.id);
+    expect(screen.getByText('1 de 3 registros')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Limpar filtros' }));
 
     await user.selectOptions(screen.getByLabelText('Recurso'), 'schedule');
-    expect(count()).toBe(2);
+    expect(count()).toBe(3);
     await user.type(screen.getByPlaceholderText('Buscar por permissão ou descrição'), 'alterar');
-    expect(count()).toBe(1);
+    expect(count()).toBe(2);
     await user.selectOptions(screen.getByLabelText('Origem'), 'contacts');
     expect(screen.getByText('Nenhum registro encontrado para os filtros aplicados.')).toBeTruthy();
+  });
+
+  it('clicar no papel do cabeçalho mostra só o que ele concede', async () => {
+    mockApi((url) => (url === '/api/roles' ? json(ROLES) : undefined));
+    const user = userEvent.setup();
+    renderApp('/permissions');
+    await screen.findByRole('table', { name: 'Permissões por papel' });
+    await user.click(screen.getByRole('button', { name: /Convidado/ }));
+    expect(screen.getByText('1 de 3 registros')).toBeTruthy();
+    expect((screen.getByLabelText('Papel') as HTMLSelectElement).value).toBe(GUEST.id);
+    await user.click(screen.getByRole('button', { name: /Convidado/ }));
+    expect(screen.getByText('3 de 3 registros')).toBeTruthy();
+  });
+
+  it('escolhe os papéis exibidos e lembra a escolha', async () => {
+    mockApi((url) => (url === '/api/roles' ? json(ROLES) : undefined));
+    const user = userEvent.setup();
+    renderApp('/permissions');
+    const table = await screen.findByRole('table', { name: 'Permissões por papel' });
+    expect(within(table).getAllByRole('columnheader')).toHaveLength(5);
+
+    await user.click(screen.getByRole('button', { name: /Papéis exibidos \(3\/3\)/ }));
+    await user.click(screen.getByRole('checkbox', { name: /Coordenação/ }));
+    expect(within(table).getAllByRole('columnheader')).toHaveLength(4);
+    expect(screen.getByRole('button', { name: /Papéis exibidos \(2\/3\)/ })).toBeTruthy();
+    const saved = JSON.parse(
+      localStorage.getItem('plantao365.permissions.roleColumns') ?? '[]',
+    ) as string[];
+    expect([...saved].sort()).toEqual([ADMIN.id, GUEST.id].sort());
+
+    await user.click(screen.getByRole('button', { name: 'Limpar' }));
+    expect(screen.getByText(/Nenhum papel exibido/)).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Todos' }));
+    expect(within(table).getAllByRole('columnheader')).toHaveLength(5);
+  });
+
+  it('exibe só 5 papéis por padrão quando há muitos', async () => {
+    const many = Array.from({ length: 8 }, (_, i) =>
+      role({ id: `20000000-0000-4000-8000-0000000001${i}0`, name: `Papel ${i}`, usageCount: i }),
+    );
+    mockApi((url) => (url === '/api/roles' ? json([ADMIN, GUEST, ...many]) : undefined));
+    renderApp('/permissions');
+    const table = await screen.findByRole('table', { name: 'Permissões por papel' });
+    expect(within(table).getAllByRole('columnheader')).toHaveLength(7);
+    expect(screen.getByRole('button', { name: /Papéis exibidos \(5\/10\)/ })).toBeTruthy();
+    expect(within(table).getByRole('button', { name: /Papel 7/ })).toBeTruthy();
+    expect(within(table).queryByRole('button', { name: /Papel 0/ })).toBeNull();
+  });
+
+  it('lista os plugins que usam cada acesso ao core, em outra aba', async () => {
+    mockApi(withCoreAccess);
+    const user = userEvent.setup();
+    renderApp('/permissions');
+    await screen.findByRole('table', { name: 'Permissões por papel' });
+    expect(screen.queryByRole('region', { name: 'Acesso de plugins ao core' })).toBeNull();
+
+    await user.click(await screen.findByRole('tab', { name: /Acesso de plugins ao core/ }));
+    const section = await screen.findByRole('region', { name: 'Acesso de plugins ao core' });
+    const cards = within(section)
+      .getAllByRole('listitem')
+      .filter((li) => li.className.includes('roles-card') && !li.className.includes('plugins'));
+    expect(cards).toHaveLength(2);
+    expect(cards[0]!.textContent).toContain('Consultar a escala');
+    expect(cards[0]!.textContent).toContain('Contatosautorizado');
+    expect(cards[0]!.textContent).toContain('Extranegado');
+    expect(cards[1]!.textContent).toContain('Nenhum plugin usa este acesso.');
+    expect(screen.queryByRole('table', { name: 'Permissões por papel' })).toBeNull();
+  });
+
+  it('abre direto na aba do acesso ao core por ?tab=', async () => {
+    mockApi(withCoreAccess);
+    renderApp('/permissions?tab=core-access');
+    expect(await screen.findByRole('region', { name: 'Acesso de plugins ao core' })).toBeTruthy();
+  });
+
+  it('sem a lista de acessos ao core, só a matriz aparece, sem abas', async () => {
+    mockApi((url) => (url === '/api/roles' ? json(ROLES) : undefined));
+    renderApp('/permissions?tab=core-access');
+    await screen.findByRole('table', { name: 'Permissões por papel' });
+    expect(screen.queryByRole('tab')).toBeNull();
   });
 });
