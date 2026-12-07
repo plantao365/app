@@ -9,6 +9,7 @@ import { effectiveTheme, setTheme, type Theme } from '../theme';
 import { Avatar } from './Avatar';
 import { ConfigWarningsBanner } from './ConfigWarningsBanner';
 import { BrandMark, Icon } from './icons';
+import { VersionInfo } from './VersionInfo';
 import { PROFILE_PATH, navGroupsFor, navItemsFor, pluginNavItems, type NavGroup } from './nav';
 import { PluginProvider, usePlugins } from '../plugins/PluginContext';
 
@@ -211,6 +212,7 @@ function LayoutShell() {
               Sair
             </button>
           </div>
+          {!loading && can('system-version:view') && <VersionInfo />}
         </aside>
         {open && <div className="scrim" aria-hidden="true" onClick={() => setOpen(false)} />}
         <div className="main-col">

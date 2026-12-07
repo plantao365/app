@@ -39,6 +39,13 @@ COPY apps/api/migrations apps/api/migrations
 RUN mkdir -p node_modules/@plantao365 \
   && { test -e node_modules/@plantao365/shared || ln -s ../../packages/shared node_modules/@plantao365/shared; } \
   && { test -e node_modules/@plantao365/plugin-sdk || ln -s ../../packages/plugin-sdk node_modules/@plantao365/plugin-sdk; }
+# Versão e compilação exibidas no menu (o release.yml informa; vazio fora do CI).
+ARG APP_VERSION=
+ARG APP_COMMIT=
+ARG APP_BUILT_AT=
+ENV APP_VERSION=$APP_VERSION \
+  APP_COMMIT=$APP_COMMIT \
+  APP_BUILT_AT=$APP_BUILT_AT
 USER node
 WORKDIR /repo/apps/api
 EXPOSE 3000

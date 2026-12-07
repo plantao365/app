@@ -73,6 +73,7 @@ const MANAGER = [
   'plugin:edit',
   'plugin:delete',
   'system-warning:view',
+  'system-version:view',
 ] as const;
 
 /** Permissões dos papéis iniciais (matriz de docs/permissions.md); o Admin tem todas. */
