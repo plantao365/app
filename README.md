@@ -1,4 +1,4 @@
-<p align="center"><img src="apps/web/public/favicon.svg" width="56" alt="Plantão365" /></p>
+<p align="center"><img src="apps/web/public/favicon.svg" width="96" alt="Plantão365" /></p>
 
 # Plantão365
 
