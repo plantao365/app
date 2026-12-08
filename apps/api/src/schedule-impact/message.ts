@@ -5,6 +5,7 @@ const plural = (n: number) => (n === 1 ? '1 plantão publicado' : `${n} plantõe
 const BY_SOURCE: Record<ScheduleImpactSource, (n: number) => string> = {
   member_exception: (n) => `${plural(n)} em conflito com esta exceção de disponibilidade.`,
   collective_vacation: (n) => `${plural(n)} no período destas férias coletivas.`,
+  member_rotation: (n) => `${plural(n)} de quem está saindo do rodízio da equipe.`,
   holiday: (n) => `${plural(n)} em datas afetadas por este feriado.`,
   shift_times: (n) => `${plural(n)} com horário diferente do novo horário configurado.`,
   shift_exception: (n) => `${plural(n)} com horário diferente desta exceção de horário.`,
@@ -14,6 +15,7 @@ const BY_SOURCE: Record<ScheduleImpactSource, (n: number) => string> = {
 const BY_SOURCE_REMOVED: Record<ScheduleImpactSource, (n: number) => string> = {
   member_exception: (n) => `${plural(n)} no período desta exceção de disponibilidade.`,
   collective_vacation: (n) => `${plural(n)} no período destas férias coletivas.`,
+  member_rotation: (n) => `${plural(n)} de quem saiu do rodízio da equipe.`,
   holiday: (n) => `${plural(n)} em datas afetadas por este feriado.`,
   shift_times: (n) =>
     `${plural(n)} com horário diferente do horário configurado depois da exclusão.`,

@@ -7,6 +7,8 @@ export const SCHEDULE_IMPACT_SOURCES = [
   'holiday',
   'shift_times',
   'shift_exception',
+  /** Membro saiu do rodízio da equipe (continua com plantões publicados). */
+  'member_rotation',
   /** Mutação de plugin que afeta a escala (via `ctx.scheduleImpact.run`). */
   'plugin',
 ] as const;
@@ -39,6 +41,13 @@ export type ScheduleImpactTrigger =
       start: string;
       end: string;
     }
+  | {
+      source: 'member_rotation';
+      actorId: string;
+      teamId: string;
+      userId: string;
+      removed?: boolean;
+    }
   | { source: 'holiday'; actorId: string; dates: string[]; removed?: boolean }
   | {
       source: 'shift_times' | 'shift_exception';
@@ -66,7 +75,7 @@ export interface ScheduleConflicts {
 
 /** Motivo pelo qual um plantão está em conflito (tela da escala, só gestor). */
 export interface ShiftConflict {
-  code: 'member_unavailable' | 'collective_vacation' | 'outdated';
+  code: 'member_unavailable' | 'collective_vacation' | 'outdated' | 'out_of_rotation';
   /** Texto pt-BR exibido ao gestor. */
   message: string;
 }

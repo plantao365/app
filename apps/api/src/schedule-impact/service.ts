@@ -46,6 +46,16 @@ async function memberShifts(sql: Sql, userId: string, start: string, end: string
     order by s.date`;
 }
 
+/** Plantões publicados de um membro numa equipe, de hoje em diante. */
+async function rotationShifts(sql: Sql, teamId: string, userId: string) {
+  return sql<TeamDateRow[]>`
+    select sc.team_id, s.date::text as date
+    from shifts s join schedules sc on sc.id = s.schedule_id
+    where sc.status = 'published' and sc.team_id = ${teamId} and s.user_id = ${userId}
+      and s.hours > 0 and s.date >= (now() at time zone 'America/Sao_Paulo')::date
+    order by s.date`;
+}
+
 /** Plantões publicados (de todos os membros) no período, opcionalmente de uma só equipe. */
 async function periodShifts(sql: Sql, start: string, end: string, teamId: string | null) {
   return sql<TeamDateRow[]>`
@@ -152,11 +162,16 @@ export async function assessScheduleConflicts(
     from shifts s join schedules sc on sc.id = s.schedule_id
     where sc.id = any(${scheduleIds}::uuid[]) and sc.team_id = ${teamId} and s.hours > 0
       and s.date >= (now() at time zone 'America/Sao_Paulo')::date
-      and exists (
-        select 1 from unavailabilities u
-        where s.date between u.start_date and u.end_date
-          and ((u.user_id is not null and u.user_id = s.user_id)
-            or (u.user_id is null and (u.team_id is null or u.team_id = sc.team_id))))
+      and (
+        exists (
+          select 1 from unavailabilities u
+          where s.date between u.start_date and u.end_date
+            and ((u.user_id is not null and u.user_id = s.user_id)
+              or (u.user_id is null and (u.team_id is null or u.team_id = sc.team_id))))
+        or exists (
+          select 1 from team_members tm
+          where tm.team_id = sc.team_id and tm.user_id = s.user_id
+            and not tm.participates_in_rotation))
     group by s.schedule_id`;
   for (const r of unavailable) result.get(r.schedule_id)!.unavailable = r.n;
   for (const r of await outdatedShifts(sql, teamId, scheduleIds)) {
@@ -222,6 +237,21 @@ export async function assessShiftConflicts(
       });
     }
   }
+  const outOfRotation = await sql<{ id: string; user_name: string }[]>`
+    select s.id, m.name as user_name
+    from shifts s
+    join schedules sc on sc.id = s.schedule_id
+    join team_members tm on tm.team_id = sc.team_id and tm.user_id = s.user_id
+    join users m on m.id = s.user_id
+    where sc.id = ${scheduleId} and sc.team_id = ${teamId} and s.hours > 0
+      and not tm.participates_in_rotation
+      and s.date >= (now() at time zone 'America/Sao_Paulo')::date`;
+  for (const r of outOfRotation) {
+    add(r.id, {
+      code: 'out_of_rotation',
+      message: `${r.user_name} não participa mais do rodízio da equipe.`,
+    });
+  }
   for (const r of await outdatedShifts(sql, teamId, [scheduleId])) {
     const diffs: string[] = [];
     if (r.current.dayType !== r.next.dayType) {
@@ -251,6 +281,8 @@ export async function assessScheduleImpact(
       return groupByTeam(await memberShifts(sql, trigger.userId, trigger.start, trigger.end));
     case 'collective_vacation':
       return groupByTeam(await periodShifts(sql, trigger.start, trigger.end, trigger.teamId));
+    case 'member_rotation':
+      return groupByTeam(await rotationShifts(sql, trigger.teamId, trigger.userId));
     case 'holiday':
       return groupByTeam(await datesShifts(sql, [...new Set(trigger.dates)].sort()));
     case 'shift_times':
@@ -273,6 +305,7 @@ function payloadFor(trigger: ScheduleImpactTrigger, teams: TeamImpact[]): Schedu
   if (trigger.source === 'member_exception') {
     return { ...base, userId: trigger.userId, start: trigger.start, end: trigger.end };
   }
+  if (trigger.source === 'member_rotation') return { ...base, userId: trigger.userId };
   if (trigger.source === 'collective_vacation') {
     return { ...base, start: trigger.start, end: trigger.end };
   }

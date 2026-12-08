@@ -18,7 +18,7 @@ export interface ShiftDto {
 }
 
 export interface ShiftConflictDto {
-  code: 'member_unavailable' | 'collective_vacation' | 'outdated';
+  code: 'member_unavailable' | 'collective_vacation' | 'outdated' | 'out_of_rotation';
   message: string;
 }
 
