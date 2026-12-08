@@ -156,8 +156,9 @@ test.describe('papéis e permissões', () => {
     await page.goto('/permissions');
     await page.getByPlaceholder('Buscar por permissão ou descrição').fill('contact');
     await expect(page.getByText(PLUGIN_VIEW, { exact: true })).toBeVisible();
-    const row = page.locator('tr').filter({ has: page.getByText(PLUGIN_VIEW, { exact: true }) });
-    await expect(row).toContainText(`Plugin ${env.PLUGIN_ID}`);
+    // Na matriz, a origem aparece no cabeçalho do grupo do recurso, não em cada permissão.
+    const group = page.locator('tr.roles-group').filter({ hasText: `Plugin ${env.PLUGIN_ID}` });
+    await expect(group).toBeVisible();
 
     // O papel tem plugin:use, mas não a permissão do plugin: a tela e a API continuam fechadas.
     const mine = await member.newPage();
