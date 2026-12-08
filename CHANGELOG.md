@@ -1,3 +1,8 @@
+# [v2.3.0](https://github.com/plantao365/app/compare/v2.2.0...v2.3.0) (2026-12-08)
+
+## ✨ New Features
+- [`04eda54`](https://github.com/plantao365/app/commit/04eda54)  feat(web-sdk): datas sempre em dd/MM/yyyy via formatDate/formatDateTime
+
 # [v2.2.0](https://github.com/plantao365/app/compare/v2.1.2...v2.2.0) (2026-12-08)
 
 ## ✨ New Features
