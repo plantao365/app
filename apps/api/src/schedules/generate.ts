@@ -19,6 +19,7 @@ import { listActualHoursByUser } from '../balance/index.js';
 import type { Sql } from '../db.js';
 import { listHolidayDates } from '../holidays/service.js';
 import { getTeamParameters } from '../parameters/index.js';
+import { formatDateShort, localIsoDate } from '../email/format.js';
 import { listPreferences } from '../preferences/service.js';
 import { listUnavailableByDate } from '../unavailability/service.js';
 import { MAX_RANGE_DAYS, getSchedule, listShiftsOfSchedule } from './service.js';
@@ -65,6 +66,15 @@ export interface GenerateResult {
 export class ScheduleOverlapError extends Error {
   constructor(readonly scheduleId: string) {
     super('O período se sobrepõe a um rascunho existente');
+  }
+}
+
+export class GenerationWindowExceededError extends Error {
+  constructor(
+    readonly windowDays: number,
+    readonly maxDate: LocalDate,
+  ) {
+    super(`A escala só pode ser gerada até ${windowDays} dias à frente`);
   }
 }
 
@@ -151,6 +161,9 @@ export async function generateDraft(
   // Só quem aceitou o convite entra no rodízio (e só a partir da data de ingresso); com o
   // parâmetro includePendingMembers, convites pendentes também entram. Recusados nunca.
   const parameters = await getTeamParameters(tx, teamId);
+  const maxDate = addDays(localIsoDate(input.now), parameters.generationWindowDays);
+  if (to > maxDate)
+    throw new GenerationWindowExceededError(parameters.generationWindowDays, maxDate);
   const statuses = parameters.includePendingMembers ? ['accepted', 'pending'] : ['accepted'];
   const users = await tx<
     { id: string; name: string; active: boolean; participates: boolean; joinedAt: string | null }[]
@@ -315,6 +328,17 @@ export function registerGenerateRoute(
             scheduleId: err.scheduleId,
           },
           409,
+        );
+      }
+      if (err instanceof GenerationWindowExceededError) {
+        return c.json(
+          {
+            error: 'generation_window_exceeded',
+            message: `A data final excede a janela de geração de ${err.windowDays} dias (limite: ${formatDateShort(err.maxDate)}). Ajuste o período ou altere o parâmetro em Configurações > Parâmetros.`,
+            windowDays: err.windowDays,
+            maxDate: err.maxDate,
+          },
+          422,
         );
       }
       if (err instanceof NoEligibleMembersError) {

@@ -1,7 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Sql } from '../db.js';
 import { createSchedulesRouter } from '../schedules/router.js';
-import { buildTestApp, csrfHeaders, loginAs, type TestUser } from '../test-app.js';
+import {
+  buildTestApp,
+  csrfHeaders,
+  loginAs,
+  setGenerationWindow,
+  type TestUser,
+} from '../test-app.js';
 import { createTestDb, type TestDb } from '../test-utils.js';
 import { createParametersRouter } from './router.js';
 
@@ -46,6 +52,7 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('parameters (PostgreSQL)', ()
     expect(await res.json()).toEqual({
       allowConsecutiveShifts: true,
       includePendingMembers: false,
+      generationWindowDays: 30,
     });
   });
 
@@ -60,6 +67,7 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('parameters (PostgreSQL)', ()
     expect(await (await call('GET', '/parameters', manager)).json()).toEqual({
       ...off,
       includePendingMembers: false,
+      generationWindowDays: 30,
     });
     expect((await call('PUT', '/parameters', manager, {})).status).toBe(400);
     const audits = await sql<{ action: string; before: unknown; after: unknown }[]>`
@@ -67,10 +75,36 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('parameters (PostgreSQL)', ()
     expect(audits).toEqual([
       {
         action: 'parameters.update',
-        before: { allowConsecutiveShifts: true, includePendingMembers: false },
-        after: { ...off, includePendingMembers: false },
+        before: {
+          allowConsecutiveShifts: true,
+          includePendingMembers: false,
+          generationWindowDays: 30,
+        },
+        after: { ...off, includePendingMembers: false, generationWindowDays: 30 },
       },
     ]);
+  });
+
+  it('janela de geração: 1 a 365 dias inteiros, só gestor altera, audita', async () => {
+    expect((await call('PUT', '/parameters', member, { generationWindowDays: 60 })).status).toBe(
+      403,
+    );
+    for (const bad of [0, 366, 1.5, '30', null]) {
+      expect(
+        (await call('PUT', '/parameters', manager, { generationWindowDays: bad })).status,
+      ).toBe(400);
+    }
+    for (const ok of [1, 365]) {
+      const res = await call('PUT', '/parameters', manager, { generationWindowDays: ok });
+      expect(res.status).toBe(200);
+      expect(((await res.json()) as { generationWindowDays: number }).generationWindowDays).toBe(
+        ok,
+      );
+    }
+    const [row] = await sql<{ n: number }[]>`
+      select count(*)::int as n from audit_log where action = 'parameters.update'`;
+    expect(row!.n).toBeGreaterThanOrEqual(2);
+    await call('PUT', '/parameters', manager, { generationWindowDays: 30 });
   });
 
   it('retenção da auditoria: padrão 90, exige as permissões de parâmetros, 1 a 365, audita', async () => {
@@ -147,6 +181,7 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('parameters na geração, ún
   beforeAll(async () => {
     t = await createTestDb();
     sql = t.sql;
+    await setGenerationWindow(sql, 365);
     app = buildTestApp(sql, (a) => {
       a.route('/', createParametersRouter({ db: sql }));
       a.route('/', createSchedulesRouter({ db: sql, now: () => new Date('2027-06-01T12:00:00Z') }));
@@ -204,6 +239,7 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])(
     beforeAll(async () => {
       t = await createTestDb();
       sql = t.sql;
+      await setGenerationWindow(sql, 365);
       app = buildTestApp(sql, (a) => {
         a.route('/', createParametersRouter({ db: sql }));
         a.route(

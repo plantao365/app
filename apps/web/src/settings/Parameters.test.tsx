@@ -11,11 +11,18 @@ import { ParameterForm } from './ParameterForm';
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
-function mockApi(allowConsecutiveShifts: boolean, auditDays = 90, includePendingMembers = false) {
+function mockApi(
+  allowConsecutiveShifts: boolean,
+  auditDays = 90,
+  includePendingMembers = false,
+  generationWindowDays = 45,
+) {
   const fetchMock = vi.fn((url: string, init: RequestInit = {}) => {
     const method = init.method ?? 'GET';
     if (url === '/api/parameters' && method === 'GET') {
-      return Promise.resolve(json({ allowConsecutiveShifts, includePendingMembers }));
+      return Promise.resolve(
+        json({ allowConsecutiveShifts, includePendingMembers, generationWindowDays }),
+      );
     }
     if (url === '/api/parameters/audit-retention' && method === 'GET') {
       return Promise.resolve(json({ days: auditDays }));
@@ -83,6 +90,40 @@ describe('configurações > parâmetros: listagem', () => {
     expect(
       screen.getByRole('link', { name: 'Editar Retenção do histórico de auditoria' }),
     ).toBeTruthy();
+  });
+});
+
+describe('configurações > parâmetros: janela de geração', () => {
+  it('lista o valor atual', async () => {
+    mockApi(true, 90, false, 45);
+    renderApp('/settings');
+    expect(await screen.findByText('45 dias')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Editar Janela de geração da escala' })).toBeTruthy();
+  });
+
+  it('salva o valor e bloqueia fora de 1 a 365', async () => {
+    const fetchMock = mockApi(true, 90, false, 45);
+    const user = userEvent.setup();
+    renderApp('/settings/parameters/generation-window');
+    const input = (await screen.findByLabelText(/Dias à frente/)) as HTMLInputElement;
+    expect(input.value).toBe('45');
+
+    await user.clear(input);
+    await user.type(input, '400');
+    expect(screen.getByRole('alert').textContent).toContain('entre 1 e 365');
+    expect((screen.getByRole('button', { name: 'Salvar' }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+
+    await user.clear(input);
+    await user.type(input, '60');
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Configurações' })).toBeTruthy(),
+    );
+    expect(JSON.parse((putCall(fetchMock)![1] as RequestInit).body as string)).toEqual({
+      generationWindowDays: 60,
+    });
   });
 });
 

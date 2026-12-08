@@ -23,6 +23,9 @@ import { PluginRegistry } from './registry.js';
 import { createPluginsRouter } from './router.js';
 import type { PluginManifest } from './types.js';
 
+const isoDay = (offsetDays: number) =>
+  new Date(Date.now() + offsetDays * 86_400_000).toISOString().slice(0, 10);
+
 const pkg = (id: string, server: string, extra: Partial<PluginManifest> = {}) => {
   const manifest: PluginManifest = {
     id,
@@ -124,8 +127,8 @@ describe.skipIf(!TEST_DATABASE_URL)('hooks de plugin no core', () => {
       } };`,
     );
     const res = await call('POST', '/api/schedules/generate', master, {
-      from: '2031-03-03',
-      to: '2031-03-16',
+      from: isoDay(1),
+      to: isoDay(14),
     });
     expect(res.status).toBe(201);
     const body = (await res.json()) as { shifts: { userId: string | null }[] };

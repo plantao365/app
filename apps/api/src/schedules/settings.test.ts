@@ -1,6 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Sql } from '../db.js';
-import { buildTestApp, csrfHeaders, loginAs, type TestUser } from '../test-app.js';
+import {
+  buildTestApp,
+  csrfHeaders,
+  loginAs,
+  setGenerationWindow,
+  type TestUser,
+} from '../test-app.js';
 import { createTestDb, type TestDb } from '../test-utils.js';
 import { createSchedulesRouter } from './router.js';
 
@@ -33,6 +39,7 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('shift settings (PostgreSQL)'
   beforeAll(async () => {
     t = await createTestDb();
     sql = t.sql;
+    await setGenerationWindow(sql, 365);
     app = buildTestApp(sql, (a) =>
       a.route('/', createSchedulesRouter({ db: sql, now: () => new Date('2027-06-01T12:00:00Z') })),
     );
