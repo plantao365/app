@@ -3,7 +3,7 @@ import { PageHeader } from '@plantao365/web-sdk';
 import { useLoad } from '../plugins-admin/useLoad';
 import type { CoreAccessUsage } from '../plugins-admin/types';
 import '../schedule-admin/schedule-admin.css';
-import { CoreAccessCards } from './CoreAccessCards';
+import { CoreAccessList } from './CoreAccessList';
 import { PermissionsMatrix } from './PermissionsMatrix';
 import type { PermissionsTab } from './paths';
 import { flattenCatalog, type PermissionGroup, type Role } from './types';
@@ -84,7 +84,7 @@ export function PermissionsList() {
             {tab === 'permissions' && (
               <PermissionsMatrix catalog={catalog.data} roles={roles.data} />
             )}
-            {tab === 'core-access' && access && <CoreAccessCards access={access} />}
+            {tab === 'core-access' && access && <CoreAccessList access={access} />}
           </div>
         </>
       )}
