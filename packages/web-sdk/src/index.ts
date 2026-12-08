@@ -9,6 +9,7 @@ import type { ComponentType, ReactNode } from 'react';
  * Host e plugins compartilham este módulo como singleton (Module Federation).
  */
 
+export { formatDate, formatDateRange, formatDateTime } from './dates.js';
 export { ConfirmDialog } from './ui/ConfirmDialog.js';
 export { EmptyState } from './ui/EmptyState.js';
 export { FilterBar, normalizeSearch } from './ui/FilterBar.js';

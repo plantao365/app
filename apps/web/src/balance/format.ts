@@ -1,3 +1,4 @@
+import { formatDate } from '@plantao365/web-sdk';
 const NUMBER = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
 
 const MONTHS_SHORT = [
@@ -35,9 +36,7 @@ export function formatMonth(month: string): string {
   return `${name}/${month.slice(0, 4)}`;
 }
 
-export function formatDate(date: string): string {
-  return `${date.slice(8, 10)}/${date.slice(5, 7)}/${date.slice(0, 4)}`;
-}
+export { formatDate };
 
 export function parseHours(raw: string): number | null {
   const text = raw.trim().replace(',', '.');

@@ -38,6 +38,7 @@ Convenções do Plantão365 para agentes e pessoas. Visão geral e setup no [REA
 ## Web (`apps/web/src`)
 
 - Uma pasta por funcionalidade (`balance/`, `schedule/`, `holidays/`, ...) com componentes, `types.ts` e CSS próprio; páginas roteáveis em `pages/`.
+- **Datas sempre em `dd/MM/yyyy`** (com hora, `dd/MM/yyyy HH:mm`), no app e nos plugins: use `formatDate`/`formatDateTime`/`formatDateRange` do `@plantao365/web-sdk` (fuso `America/Sao_Paulo`). Nunca `toLocale*String`, `Intl.DateTimeFormat` ou montagem manual de string.
 - Chamadas HTTP sempre por `api/client.ts` (trata CSRF, 401/403 e erros de rede).
 - Feedback de mutação (POST/PUT/PATCH/DELETE) é toast do interceptor de `api/client.ts`: texto de sucesso via `successMessage` (opções do `api.put/post/delete`), erro já tratado pelo interceptor. Não crie mensagem inline de sucesso/erro nem duplique o toast no `catch` (`catch { /* interceptor */ }`); use `silentError`/`errorMessage` só quando a tela precisar tratar o erro. Mensagem inline fica para erro de carregamento (GET) e validação de formulário no cliente.
 - **Padrão de telas** (componentes em `apps/web/src/ui/`; referência completa: aba Escala em `apps/web/src/schedule-admin/` — `ShiftExceptionsList`/`ShiftExceptionForm`, `WorkHoursList`/`WorkHoursForm`, `SchedulesList`, `paths.ts`). Vale para toda tela de cadastro, nova ou migrada.

@@ -1,3 +1,4 @@
+import { formatDate, formatDateRange } from '@plantao365/web-sdk';
 import { ApiError } from '../api/client';
 
 export type ExceptionKind = 'vacation' | 'time_off' | 'other' | 'collective_vacation';
@@ -84,14 +85,9 @@ export const WEEKDAYS = [
 
 export const MAX_CONSECUTIVE = 14;
 
-export function formatDate(iso: string): string {
-  const [y, m, d] = iso.split('-');
-  return `${d}/${m}/${y}`;
-}
+export { formatDate };
 
-export function formatPeriod(start: string, end: string): string {
-  return start === end ? formatDate(start) : `${formatDate(start)} a ${formatDate(end)}`;
-}
+export const formatPeriod = formatDateRange;
 
 export function errorMessage(err: unknown, fallback: string): string {
   if (err instanceof ApiError) return err.message;

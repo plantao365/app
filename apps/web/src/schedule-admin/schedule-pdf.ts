@@ -1,4 +1,4 @@
-import { TIME_ZONE } from '@plantao365/shared';
+import { formatDateTime } from '@plantao365/web-sdk';
 import type { jsPDF } from 'jspdf';
 import { formatHours, formatPeriod } from '../schedule/format';
 import {
@@ -22,13 +22,6 @@ const WEEKEND: Rgb = [243, 244, 246];
 const HOLIDAY: Rgb = [252, 244, 224];
 const DANGER: Rgb = [180, 35, 24];
 const MARGIN = 14;
-
-const formatDateTime = (iso: string) =>
-  new Intl.DateTimeFormat('pt-BR', {
-    timeZone: TIME_ZONE,
-    dateStyle: 'short',
-    timeStyle: 'short',
-  }).format(new Date(iso));
 
 /** Ícone do app (mesma geometria de public/favicon.svg, grade 32×32) desenhado em vetor. */
 function drawIcon(doc: jsPDF, x: number, y: number, size: number) {

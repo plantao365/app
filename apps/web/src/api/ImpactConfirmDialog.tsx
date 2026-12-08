@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { ConfirmDialog } from '@plantao365/web-sdk';
+import { ConfirmDialog, formatDate } from '@plantao365/web-sdk';
 import {
   answerImpactConfirmation,
   getImpactConfirmation,
@@ -7,7 +7,6 @@ import {
 } from './impact-confirm-store';
 
 const MAX_DATES = 10;
-const formatDate = (iso: string) => iso.split('-').reverse().join('/');
 
 /** Modal global: a alteração atinge escala publicada; o usuário escolhe continuar (Sim) ou não. */
 export function ImpactConfirmDialog() {

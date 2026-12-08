@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { formatDateTime } from '@plantao365/web-sdk';
 import { api } from '../api/client';
 
 interface VersionPayload {
@@ -10,7 +11,7 @@ function formatBuiltAt(iso: string | null): string | null {
   if (!iso) return null;
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return null;
-  return date.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+  return formatDateTime(date);
 }
 
 /** Rodapé do menu: versão do release e compilação (commit e data) que a API está rodando. */

@@ -1,3 +1,4 @@
+import { formatDate } from '@plantao365/web-sdk';
 import type { LocalDate } from '@plantao365/shared';
 import { ApiError } from '../api/client';
 import type { ShiftDto } from '../schedule/types';
@@ -54,9 +55,7 @@ export const VIOLATION_LABEL = {
   consecutive_day: 'mesma pessoa em dias seguidos (parâmetro da equipe)',
 } as const;
 
-export function formatDate(date: LocalDate): string {
-  return `${date.slice(8, 10)}/${date.slice(5, 7)}/${date.slice(0, 4)}`;
-}
+export { formatDate };
 
 export function errorCode(err: unknown): string {
   if (err instanceof ApiError && typeof err.body === 'object' && err.body !== null) {

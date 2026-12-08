@@ -1,3 +1,4 @@
+import { formatDate } from '@plantao365/web-sdk';
 import type { RoleOption } from '../members/RoleSelect';
 import { ROLE_OPTIONS } from '../members/types';
 import type { TeamRole } from '../members/types';
@@ -38,7 +39,7 @@ export const statusLabel = (status: InvitationStatus): string =>
 
 /** Data de ingresso como DD/MM/AAAA; "Desde o início" quando não há data. */
 export const formatJoinedAt = (iso: string | null): string =>
-  iso ? iso.split('-').reverse().join('/') : 'Desde o início';
+  iso ? formatDate(iso) : 'Desde o início';
 
 /** Hoje no formato AAAA-MM-DD (data local), padrão da data de ingresso de um novo convite. */
 export const todayIso = (): string => {
