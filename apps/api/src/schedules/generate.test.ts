@@ -1,10 +1,19 @@
+import { addDays } from '@plantao365/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Sql } from '../db.js';
-import { DEFAULT_TEAM_ID, buildTestApp, csrfHeaders, loginAs, type TestUser } from '../test-app.js';
+import {
+  DEFAULT_TEAM_ID,
+  buildTestApp,
+  csrfHeaders,
+  loginAs,
+  setGenerationWindow,
+  type TestUser,
+} from '../test-app.js';
 import { createTestDb, type TestDb } from '../test-utils.js';
 import { createSchedulesRouter } from './router.js';
 
 // 2027-06-07 é segunda; 06-09 feriado (quarta); 06-10 férias coletivas (quinta); 06-12/13 fim de semana.
+const DEFAULT_NOW = new Date('2027-06-01T12:00:00Z');
 const FROM = '2027-06-07';
 const TO = '2027-06-13';
 
@@ -28,8 +37,16 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('POST /schedules/generate (Po
   let inactive: TestUser;
   let observer: TestUser;
 
-  const generate = (body: unknown, user: TestUser | null = manager) =>
-    app.request('/schedules/generate', {
+  // Relógio da API: os testes com datas distantes avançam "hoje" para ficar dentro da janela.
+  let clock = DEFAULT_NOW;
+  const generate = (body: unknown, user: TestUser | null = manager, at?: Date) => {
+    const to = (body as { to?: unknown } | null)?.to;
+    clock =
+      at ??
+      (typeof to === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(to) && to > '2027-07-01'
+        ? new Date(`${addDays(to, -200)}T12:00:00Z`)
+        : DEFAULT_NOW);
+    return app.request('/schedules/generate', {
       method: 'POST',
       headers: {
         ...csrfHeaders,
@@ -38,12 +55,14 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('POST /schedules/generate (Po
       },
       body: JSON.stringify(body),
     });
+  };
 
   beforeAll(async () => {
     t = await createTestDb();
     sql = t.sql;
+    await setGenerationWindow(sql, 365);
     app = buildTestApp(sql, (a) =>
-      a.route('/', createSchedulesRouter({ db: sql, now: () => new Date('2027-06-01T12:00:00Z') })),
+      a.route('/', createSchedulesRouter({ db: sql, now: () => clock })),
     );
     manager = await loginAs(sql, { email: 'g@x.com', role: 'manager', name: 'Gestor' });
     ana = await loginAs(sql, { email: 'ana@x.com', name: 'Ana' });
@@ -244,6 +263,60 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('POST /schedules/generate (Po
     });
   });
 });
+
+describe.skipIf(!process.env['TEST_DATABASE_URL'])(
+  'POST /schedules/generate janela de geração',
+  () => {
+    let t: TestDb;
+    let sql: Sql;
+    let app: ReturnType<typeof buildTestApp>;
+    let manager: TestUser;
+
+    const generate = (from: string, to: string) =>
+      app.request('/schedules/generate', {
+        method: 'POST',
+        headers: { ...csrfHeaders, 'content-type': 'application/json', cookie: manager.cookie },
+        body: JSON.stringify({ from, to }),
+      });
+
+    beforeAll(async () => {
+      t = await createTestDb();
+      sql = t.sql;
+      app = buildTestApp(sql, (a) =>
+        a.route('/', createSchedulesRouter({ db: sql, now: () => DEFAULT_NOW })),
+      );
+      manager = await loginAs(sql, { email: 'g@x.com', role: 'manager', name: 'Gestor' });
+    });
+
+    afterAll(async () => {
+      await t.drop();
+    });
+
+    it('padrão de 30 dias: aceita até hoje + 30 e recusa (422) a data final além do limite', async () => {
+      // hoje (America/Sao_Paulo) = 2027-06-01; limite = 2027-07-01.
+      const over = await generate('2027-06-20', '2027-07-02');
+      expect(over.status).toBe(422);
+      expect(await over.json()).toMatchObject({
+        error: 'generation_window_exceeded',
+        windowDays: 30,
+        maxDate: '2027-07-01',
+      });
+      const [n] = await sql<{ n: number }[]>`select count(*)::int as n from schedules`;
+      expect(n!.n).toBe(0);
+      expect((await generate('2027-06-20', '2027-07-01')).status).toBe(201);
+    });
+
+    it('respeita o valor configurado na equipe', async () => {
+      await setGenerationWindow(sql, 60);
+      const res = await generate('2027-07-02', '2027-07-31');
+      expect(res.status).toBe(201);
+      await setGenerationWindow(sql, 1);
+      const blocked = await generate('2027-08-01', '2027-08-03');
+      expect(blocked.status).toBe(422);
+      expect(((await blocked.json()) as { maxDate: string }).maxDate).toBe('2027-06-02');
+    });
+  },
+);
 
 describe.skipIf(!process.env['TEST_DATABASE_URL'])(
   'POST /schedules/generate sem membros elegíveis',

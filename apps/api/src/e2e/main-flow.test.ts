@@ -16,7 +16,7 @@ import { createApp } from '../app.js';
 import { createMailer, startOutboxWorker, type OutboxWorker } from '../email/index.js';
 import { startTestSmtp, type CapturedEmail, type TestSmtp } from '../email/test-smtp.js';
 import { createLogger } from '../logger.js';
-import { createTestIdp, csrfHeaders, TEST_ORIGIN } from '../test-app.js';
+import { createTestIdp, csrfHeaders, setGenerationWindow, TEST_ORIGIN } from '../test-app.js';
 import { createEventHandlers } from '../notifications/handlers.js';
 import { processDomainEvents } from '../events/index.js';
 import { createTestDb, TEST_DATABASE_URL, type TestDb } from '../test-utils.js';
@@ -60,6 +60,7 @@ describe.skipIf(!TEST_DATABASE_URL)('E2E de API: fluxo principal', () => {
 
   beforeAll(async () => {
     t = await createTestDb();
+    await setGenerationWindow(t.sql, 365);
     smtp = await startTestSmtp();
     const mailer = createMailer(smtp.options, logger);
     worker = startOutboxWorker({ sql: t.sql, mailer, intervalMs: 3_600_000, logger });

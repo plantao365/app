@@ -1,7 +1,11 @@
 export interface TeamParameters {
   allowConsecutiveShifts: boolean;
   includePendingMembers: boolean;
+  generationWindowDays: number;
 }
+
+export const GENERATION_WINDOW_MIN_DAYS = 1;
+export const GENERATION_WINDOW_MAX_DAYS = 365;
 
 export const AUDIT_RETENTION_MIN_DAYS = 1;
 export const AUDIT_RETENTION_MAX_DAYS = 365;
@@ -14,6 +18,7 @@ export interface ParameterValues extends TeamParameters {
 
 export const CONSECUTIVE_SHIFTS_KEY = 'consecutive-shifts';
 export const PENDING_MEMBERS_KEY = 'pending-members';
+export const GENERATION_WINDOW_KEY = 'generation-window';
 export const AUDIT_RETENTION_KEY = 'audit-retention';
 
 /** Carrega todos os valores de parâmetros (equipe + retenção da auditoria). */
@@ -49,6 +54,13 @@ export const PARAMETER_DEFS: ParameterDef[] = [
     description:
       'Define se membros que ainda não aceitaram o convite para a equipe entram na geração da escala de plantão.',
     valueLabel: (p) => (p.includePendingMembers ? 'Sim' : 'Não'),
+  },
+  {
+    key: GENERATION_WINDOW_KEY,
+    name: 'Janela de geração da escala',
+    description:
+      'Quantos dias à frente, a partir de hoje, a escala pode ser gerada. A data final do período não pode passar desse limite.',
+    valueLabel: (p) => `${p.generationWindowDays} ${p.generationWindowDays === 1 ? 'dia' : 'dias'}`,
   },
   {
     key: AUDIT_RETENTION_KEY,
