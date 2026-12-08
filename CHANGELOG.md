@@ -1,3 +1,12 @@
+# [v2.2.0](https://github.com/plantao365/app/compare/v2.1.2...v2.2.0) (2026-12-08)
+
+## ✨ New Features
+- [`39549e9`](https://github.com/plantao365/app/commit/39549e9)  feat(api): parâmetro de janela de geração da escala 
+
+## 🐛 Bug Fixes
+- [`990cf78`](https://github.com/plantao365/app/commit/990cf78)  fix(test): e2e de papéis confere a origem do plugin no cabeçalho do grupo 
+- [`8088396`](https://github.com/plantao365/app/commit/8088396)  fix(deploy): compose repassa commit e data do build à imagem
+
 # [v2.1.2](https://github.com/plantao365/app/compare/v2.1.1...v2.1.2) (2026-12-08)
 
 ## 🐛 Bug Fixes
