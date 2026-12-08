@@ -1,3 +1,8 @@
+# [v2.1.0](https://github.com/plantao365/app/compare/v2.0.0...v2.1.0) (2026-12-08)
+
+## ✨ New Features
+- [`6624b48`](https://github.com/plantao365/app/commit/6624b48)  feat(api): avisa escala publicada ao tirar membro do rodízio
+
 # [v2.0.0](https://github.com/plantao365/app/compare/v1.32.0...v2.0.0) (2026-12-08)
 
 ## ✨ New Features
