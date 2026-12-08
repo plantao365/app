@@ -1,3 +1,8 @@
+# [v2.1.2](https://github.com/plantao365/app/compare/v2.1.1...v2.1.2) (2026-12-08)
+
+## 🐛 Bug Fixes
+- [`4754eae`](https://github.com/plantao365/app/commit/4754eae)  fix(web): só o botão da linha abre o registro nas listagens
+
 # [v2.1.1](https://github.com/plantao365/app/compare/v2.1.0...v2.1.1) (2026-12-08)
 
 ## 🐛 Bug Fixes

@@ -1,6 +1,6 @@
 {
   "name": "@plantao365/shared",
-  "version": "2.1.1",
+  "version": "2.1.2",
   "description": "Regras de domínio compartilhadas do Plantão365: datas, turnos e motor de rodízio",
   "license": "AGPL-3.0-only",
   "repository": {

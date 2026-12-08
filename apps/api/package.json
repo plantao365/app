@@ -1,6 +1,6 @@
 {
   "name": "@plantao365/api",
-  "version": "2.1.1",
+  "version": "2.1.2",
   "description": "API do Plantão365 (Hono + PostgreSQL), distribuída como pacote Node",
   "license": "AGPL-3.0-only",
   "repository": {
