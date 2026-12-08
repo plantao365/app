@@ -262,7 +262,7 @@ function TeamMemberFields({ team }: { team: Team }) {
               />
               <span className="muted">Escalas de datas anteriores não consideram esta pessoa.</span>
             </label>
-            <label className="ui-choice">
+            <label className="ui-choice ui-choice--field">
               <input
                 type="checkbox"
                 checked={participates}

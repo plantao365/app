@@ -196,7 +196,17 @@ export class PluginRegistry implements DeliveryTarget {
   }
 
   handlerFor(pluginId: string, type: string): PluginEventHandler | undefined {
-    return this.active.get(pluginId)?.subscribers.get(type);
+    const handler = this.active.get(pluginId)?.subscribers.get(type);
+    if (!handler) return undefined;
+    const schema = pluginSchema(pluginId);
+    // O handler enxerga as tabelas do plugin sem prefixo, como em `withSchema`. O `search_path`
+    // volta ao anterior ao fim, antes de a entrega gravar o próprio status nas tabelas do core.
+    return async (tx, event) => {
+      const [row] = await tx<{ path: string }[]>`select current_setting('search_path') as path`;
+      await tx`select set_config('search_path', ${`"${schema}", public`}, true)`;
+      await handler(tx, event);
+      await tx`select set_config('search_path', ${row!.path}, true)`;
+    };
   }
 
   /** Rotas de plugin que quem não tem `plugin:use` (ex.: convidado) pode ler. */

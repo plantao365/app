@@ -96,5 +96,13 @@ describe('ctx.core', () => {
       }),
     ).rejects.toThrow();
     await expect(core.members!.list('x')).rejects.toThrow();
+    await expect(core.members!.listOnRotation('x', '2026-01-01')).rejects.toThrow();
+    await expect(
+      core.members!.listOnRotation('8d1c0b1e-5e55-4f3f-9a35-6e2a2f3d4a10', 'hoje'),
+    ).rejects.toThrow();
+  });
+
+  it('members:email sozinho não libera membros', () => {
+    expect(createCoreContext(sql, ['members:email']).members).toBeUndefined();
   });
 });

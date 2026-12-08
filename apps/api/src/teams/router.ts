@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { requireAuth, requirePermission } from '../auth/authz.js';
 import type { AuthEnv } from '../auth/types.js';
 import type { Sql } from '../db.js';
+import type { Logger } from '../logger.js';
+import { isImpactConfirmed, type ScheduleImpactNotifier } from '../schedule-impact/index.js';
 import { RolesError } from '../roles/index.js';
 import {
   TeamsError,
@@ -57,7 +59,15 @@ const memberInputSchema = z
   });
 const memberParams = z.object({ id: uuid, userId: uuid });
 
-export function createTeamsRouter({ db }: { db: Sql }): Hono<AuthEnv> {
+export function createTeamsRouter({
+  db,
+  scheduleImpactNotifier,
+  logger,
+}: {
+  db: Sql;
+  scheduleImpactNotifier?: ScheduleImpactNotifier | undefined;
+  logger?: Logger | undefined;
+}): Hono<AuthEnv> {
   const router = new Hono<AuthEnv>();
 
   router.onError((err, c) => {
@@ -148,7 +158,11 @@ export function createTeamsRouter({ db }: { db: Sql }): Hono<AuthEnv> {
       );
     }
     return c.json(
-      await setTeamMember(db, c.get('user')!, ids.data.id, ids.data.userId, input.data),
+      await setTeamMember(db, c.get('user')!, ids.data.id, ids.data.userId, input.data, {
+        notifier: scheduleImpactNotifier,
+        confirmed: isImpactConfirmed(c),
+        ...(logger && { logger }),
+      }),
     );
   });
 

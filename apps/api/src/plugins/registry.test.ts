@@ -42,7 +42,7 @@ export default {
     ctx.router.get('/whoami', ctx.auth.requireAuth(), (c) => c.json({ user: c.get('user') }));
     ctx.router.get('/boom', () => { throw new Error('kaboom'); });
     ctx.events.subscribe('demo.note.created', async (tx, event) => {
-      await tx\`insert into plugin_demo.notes (body) values (\${'echo:' + event.payload.body})\`;
+      await tx\`insert into notes (body) values (\${'echo:' + event.payload.body})\`;
     });
     ctx.jobs.register({ name: 'tick', intervalMs: 60000, run: async () => {} });
   },

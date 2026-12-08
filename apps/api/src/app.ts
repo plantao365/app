@@ -143,7 +143,8 @@ export function createApp({
       );
       app.route('/', createPluginAssetsRouter({ registry: plugins }));
     }
-    app.route('/api', createTeamsRouter({ db }));
+    const scheduleImpactNotifier = createScheduleImpactNotifier();
+    app.route('/api', createTeamsRouter({ db, scheduleImpactNotifier, logger }));
     app.route('/api', createSystemRouter({ warnings: configWarnings }));
     app.route('/api', createRolesRouter({ db }));
     app.route('/api', createAuditRouter({ db, guard: requirePermission('audit:view') }));
@@ -156,7 +157,6 @@ export function createApp({
       }),
     );
     const notifyDeps = { db, appBaseUrl: authOptions.appBaseUrl, logger };
-    const scheduleImpactNotifier = createScheduleImpactNotifier();
     app.route(
       '/api',
       createHolidaysRouter({

@@ -9,6 +9,7 @@ describe('aviso de impacto em escala publicada', () => {
     for (const s of [
       'member_exception',
       'collective_vacation',
+      'member_rotation',
       'holiday',
       'shift_times',
       'shift_exception',
@@ -25,6 +26,7 @@ describe('aviso de impacto em escala publicada', () => {
     expect(before).toContain('serão avisados por e-mail');
     expect(before).not.toContain('foram avisados');
     expect(impactConfirmMessage('member_exception', 1, true)).toContain('no período desta exceção');
+    expect(impactConfirmMessage('member_rotation', 1)).toContain('1 plantão publicado de quem');
     expect(impactMessage('shift_exception', 1, true)).toContain('depois da exclusão');
   });
 

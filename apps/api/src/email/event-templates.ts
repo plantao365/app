@@ -150,6 +150,7 @@ export interface ScheduleImpactEmailInput {
   source:
     | 'member_exception'
     | 'collective_vacation'
+    | 'member_rotation'
     | 'holiday'
     | 'shift_times'
     | 'shift_exception'
@@ -182,6 +183,8 @@ function impactCause(i: ScheduleImpactEmailInput): string {
       return i.removed
         ? `${i.actorName} removeu férias coletivas${period}.`
         : `${i.actorName} cadastrou ou alterou férias coletivas${period}.`;
+    case 'member_rotation':
+      return `${i.actorName} tirou ${i.memberName ?? 'um membro'} do rodízio da equipe, mas ${i.memberName ?? 'o membro'} ainda tem plantões publicados.`;
     case 'holiday':
       return `${i.actorName} cadastrou, alterou ou removeu um feriado.`;
     case 'shift_times':

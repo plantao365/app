@@ -1,6 +1,6 @@
 # Plugins
 
-Guia do autor de plugins do Plantão365: como criar, o que o kernel oferece e como o contrato evolui. A decisão de arquitetura está na [ADR 0001](adr/0001-microkernel-plugins.md). O plugin de referência fica em repositório próprio: [plugin-emergency-contacts](https://github.com/plantao365/plugin-emergency-contacts).
+Guia do autor de plugins do Plantão365: como criar, o que o kernel oferece e como o contrato evolui. A decisão de arquitetura está na [ADR 0001](adr/0001-microkernel-plugins.md). O plugin de referência fica em repositório próprio: [emergency-contacts-plugin](https://github.com/plantao365/emergency-contacts-plugin).
 
 ## Quando é plugin
 
@@ -117,10 +117,11 @@ Plugin que precisa consultar dados do core declara em `requires` o que quer; o a
 ]
 ```
 
-| `scope`         | Libera em `ctx.core`                                                                 |
-| --------------- | ------------------------------------------------------------------------------------ |
-| `schedule:read` | `schedule.listShifts({ teamId, from, to, userId? })`: plantões publicados (366 dias) |
-| `members:read`  | `members.list(teamId)`: id, nome, ativo, participa da escala e convite (sem e-mail)  |
+| `scope`         | Libera em `ctx.core`                                                                                                                                                                                                                                                                    |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `schedule:read` | `schedule.listShifts({ teamId, from, to, userId? })`: plantões publicados (366 dias)                                                                                                                                                                                                    |
+| `members:read`  | `members.list(teamId)`: id, nome, ativo, participa da escala, convite e `joinedAt` (sem e-mail); `members.listOnRotation(teamId, date)`: quem está no rodízio em `date` pela regra do core (ativo, convite aceito ou pendente se a equipe considera pendentes, participa, já ingressou) |
+| `members:email` | Com `members:read`, acrescenta `email` aos membros devolvidos. Sem `members:read` não libera nada                                                                                                                                                                                       |
 
 - `reason` é obrigatório e aparece na revisão. Escopo desconhecido ou repetido reprova o pacote.
 - **Sem autorização o recurso não existe no `ctx.core`** (`ctx.core.schedule` é `undefined`); `ctx.core.granted` lista o que foi concedido. Trate a ausência no `setup`.

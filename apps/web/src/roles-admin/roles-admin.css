@@ -174,28 +174,6 @@
   margin: 0 0 var(--space);
   font-size: 13px;
 }
-.roles-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-  gap: 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.roles-card {
-  margin: 0;
-}
-.roles-card code {
-  font-size: 12px;
-}
-.roles-card > p {
-  margin: 8px 0 12px;
-}
-.roles-card-empty {
-  margin: 0;
-  padding-top: 8px;
-  border-top: 1px solid var(--border);
-}
 .roles-card-plugins {
   margin: 0;
   padding: 0;
@@ -204,8 +182,7 @@
 .roles-card-plugins li {
   display: flex;
   justify-content: space-between;
-  padding-top: 8px;
-  border-top: 1px solid var(--border);
+  gap: 12px;
   font-size: 13px;
 }
 .roles-granted {

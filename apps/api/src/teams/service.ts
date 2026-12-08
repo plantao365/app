@@ -3,6 +3,12 @@ import { publishEvent } from '../events/publisher.js';
 import type { AuthUser } from '../auth/types.js';
 import type { Sql } from '../db.js';
 import { localIsoDate } from '../email/format.js';
+import type { Logger } from '../logger.js';
+import {
+  runScheduleImpact,
+  type ScheduleImpact,
+  type ScheduleImpactNotifier,
+} from '../schedule-impact/index.js';
 import {
   compatRole,
   defaultRoleId,
@@ -422,9 +428,10 @@ export async function setTeamMember(
   teamId: string,
   userId: string,
   input: TeamMemberInput = {},
-): Promise<TeamMemberDto> {
+  impact?: { notifier?: ScheduleImpactNotifier | undefined; confirmed?: boolean; logger?: Logger },
+): Promise<TeamMemberDto & { scheduleImpact?: ScheduleImpact }> {
   return db.begin(async (txRaw) =>
-    setTeamMemberTx(txRaw as unknown as Sql, actor, teamId, userId, input),
+    setTeamMemberTx(txRaw as unknown as Sql, actor, teamId, userId, input, impact && { impact }),
   );
 }
 
@@ -435,9 +442,18 @@ export async function setTeamMemberTx(
   teamId: string,
   userId: string,
   input: TeamMemberInput = {},
-  opts: { notify?: boolean } = {},
-): Promise<TeamMemberDto> {
+  opts: {
+    notify?: boolean;
+    /** Avisa escala publicada quando o membro sai do rodízio (409 sem `confirmed`). */
+    impact?: {
+      notifier?: ScheduleImpactNotifier | undefined;
+      confirmed?: boolean;
+      logger?: Logger;
+    };
+  } = {},
+): Promise<TeamMemberDto & { scheduleImpact?: ScheduleImpact }> {
   const notify = opts.notify ?? true;
+  let scheduleImpact: ScheduleImpact | null = null;
   const { permissions: actorPermissions } = await assertCanManage(
     tx,
     actor,
@@ -545,6 +561,14 @@ export async function setTeamMemberTx(
       },
       after: { userId, role, roleId, participatesInRotation: participates, joinedAt },
     });
+    if (before.status === 'accepted' && before.participatesInRotation && !participates) {
+      scheduleImpact = await runScheduleImpact(
+        tx,
+        opts.impact?.notifier,
+        { source: 'member_rotation', actorId: actor.id, teamId, userId },
+        { logger: opts.impact?.logger, confirmed: opts.impact?.confirmed ?? false },
+      );
+    }
     if (notify && before.status === 'accepted') {
       await publishEvent(tx, 'team.member_updated', {
         teamId,
@@ -566,6 +590,7 @@ export async function setTeamMemberTx(
     participatesInRotation: participates,
     status,
     joinedAt,
+    ...(scheduleImpact && { scheduleImpact }),
   };
 }
 

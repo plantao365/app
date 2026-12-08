@@ -587,16 +587,55 @@ describe('consulta de permissões', () => {
     expect(screen.queryByRole('region', { name: 'Acesso de plugins ao core' })).toBeNull();
 
     await user.click(await screen.findByRole('tab', { name: /Acesso de plugins ao core/ }));
-    const section = await screen.findByRole('region', { name: 'Acesso de plugins ao core' });
-    const cards = within(section)
-      .getAllByRole('listitem')
-      .filter((li) => li.className.includes('roles-card') && !li.className.includes('plugins'));
-    expect(cards).toHaveLength(2);
-    expect(cards[0]!.textContent).toContain('Consultar a escala');
-    expect(cards[0]!.textContent).toContain('Contatosautorizado');
-    expect(cards[0]!.textContent).toContain('Extranegado');
-    expect(cards[1]!.textContent).toContain('Nenhum plugin usa este acesso.');
+    const table = await screen.findByRole('table', { name: 'Acessos ao core' });
+    const rows = within(table).getAllByRole('row').slice(1);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]!.textContent).toContain('Consultar a escala');
+    expect(rows[0]!.textContent).toContain('schedule:read');
+    expect(rows[0]!.textContent).toContain('Contatosautorizado');
+    expect(rows[0]!.textContent).toContain('Extranegado');
+    expect(rows[1]!.textContent).toContain('Nenhum plugin usa este acesso.');
+    expect(screen.getByText('2 de 2 registros')).toBeTruthy();
     expect(screen.queryByRole('table', { name: 'Permissões por papel' })).toBeNull();
+  });
+
+  it('filtra os acessos ao core por busca, plugin e situação', async () => {
+    mockApi(withCoreAccess);
+    const user = userEvent.setup();
+    renderApp('/permissions?tab=core-access');
+    const table = await screen.findByRole('table', { name: 'Acessos ao core' });
+    const count = () => within(table).queryAllByRole('row').length - 1;
+
+    await user.type(screen.getByPlaceholderText('Buscar por acesso ou descrição'), 'MEMBROS');
+    expect(count()).toBe(1);
+    expect(screen.getByText('1 de 1 registro (2 sem filtro)')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Limpar filtros' }));
+
+    await user.selectOptions(screen.getByLabelText('Plugin'), 'contacts');
+    expect(count()).toBe(1);
+    await user.click(screen.getByRole('button', { name: 'Limpar filtros' }));
+
+    await user.selectOptions(screen.getByLabelText('Situação'), 'unused');
+    expect(count()).toBe(1);
+    expect(within(table).getByText('Consultar membros')).toBeTruthy();
+
+    await user.selectOptions(screen.getByLabelText('Plugin'), 'contacts');
+    expect(screen.getByText('Nenhum registro encontrado para os filtros aplicados.')).toBeTruthy();
+  });
+
+  it('sem acessos ao core cadastrados, mostra o estado vazio', async () => {
+    mockApi((url) =>
+      url === '/api/roles'
+        ? json(ROLES)
+        : url === '/api/plugins/core-access'
+          ? json({ access: [] })
+          : undefined,
+    );
+    renderApp('/permissions?tab=core-access');
+    expect(
+      await screen.findByText('Nenhum plugin pede acesso a recursos do sistema.'),
+    ).toBeTruthy();
+    expect(screen.queryByRole('table', { name: 'Acessos ao core' })).toBeNull();
   });
 
   it('abre direto na aba do acesso ao core por ?tab=', async () => {

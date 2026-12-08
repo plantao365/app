@@ -173,6 +173,39 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])(
       );
     });
 
+    it('rodízio: só plantões futuros do membro na equipe contam e há e-mail ao gestor', async () => {
+      await published(['2000-01-03', '2099-06-01', '2099-06-02'], ana);
+      const trigger = {
+        source: 'member_rotation' as const,
+        actorId: gestor,
+        teamId: TEAM,
+        userId: ana,
+      };
+      expect(await assessScheduleImpact(sql, trigger)).toEqual([
+        { teamId: TEAM, dates: ['2099-06-01', '2099-06-02'], shifts: 2 },
+      ]);
+      expect(await assessScheduleImpact(sql, { ...trigger, userId: gestor })).toEqual([]);
+      const impact = await notify(sql, trigger);
+      expect(impact?.source).toBe('member_rotation');
+      expect(impact?.shifts).toBe(2);
+      expect(impact?.message).toContain('rodízio');
+      expect(await events()).toEqual([{ type: 'schedule.impact' }]);
+    });
+
+    it('conflitos: plantão de quem saiu do rodízio é conflito da escala e do plantão', async () => {
+      await published(['2099-06-01', '2099-06-02'], ana);
+      const [{ id: scheduleId }] = await sql<{ id: string }[]>`select id from schedules`;
+      expect((await assessShiftConflicts(sql, TEAM, scheduleId!)).size).toBe(0);
+      await sql`update team_members set participates_in_rotation = false
+        where team_id = ${TEAM} and user_id = ${ana}`;
+      const [conflicts] = [...(await assessScheduleConflicts(sql, TEAM, [scheduleId!])).values()];
+      expect(conflicts).toEqual({ unavailable: 2, outdated: 0 });
+      const byShift = await assessShiftConflicts(sql, TEAM, scheduleId!);
+      const [first] = [...byShift.values()];
+      expect(first![0]!.code).toBe('out_of_rotation');
+      expect(first![0]!.message).toBe('Ana não participa mais do rodízio da equipe.');
+    });
+
     it('falha do notificador não derruba a mutação (savepoint)', async () => {
       await sql.begin(async (tx) => {
         const out = await runScheduleImpact(

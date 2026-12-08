@@ -1,6 +1,6 @@
 {
   "name": "@plantao365/plugin-sdk",
-  "version": "1.30.0",
+  "version": "2.1.1",
   "description": "Contrato (tipos e helpers) para escrever plugins do Plantão365",
   "license": "AGPL-3.0-only",
   "repository": {
