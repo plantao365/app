@@ -1,7 +1,7 @@
 import { usePermissions } from '../auth/usePermissions';
 import { useEffect, useMemo, useState } from 'react';
 import { MemberName } from '../layout/Avatar';
-import { Link, useNavigate } from 'react-router';
+import { Link } from 'react-router';
 import { api } from '../api/client';
 import { useManageableTeams } from '../team/TeamContext';
 import {
@@ -22,7 +22,6 @@ type AccessFilter = '' | 'pending' | 'linked';
 
 /** Listagem de membros; pré-cadastro, edição e desativação ficam no formulário. */
 export function MembersList() {
-  const navigate = useNavigate();
   const teams = useManageableTeams();
   const [items, setItems] = useState<Member[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -147,12 +146,7 @@ export function MembersList() {
                 </thead>
                 <tbody>
                   {pager.slice.map((m) => (
-                    <tr
-                      key={m.id}
-                      className={m.active ? undefined : 'members-inactive'}
-                      onClick={() => void navigate(memberPath(m.id))}
-                      style={{ cursor: 'pointer' }}
-                    >
+                    <tr key={m.id} className={m.active ? undefined : 'members-inactive'}>
                       <td>
                         <MemberName userId={m.id} name={m.name} />
                         {!m.linked && (
@@ -169,7 +163,6 @@ export function MembersList() {
                           to={memberPath(m.id)}
                           className="btn sm"
                           aria-label={`Editar ${m.name}`}
-                          onClick={(ev) => ev.stopPropagation()}
                         >
                           Editar
                         </Link>

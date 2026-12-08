@@ -206,11 +206,13 @@ describe('listagem de membros', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('falhou');
   });
 
-  it('o CTA e a linha levam ao formulário', async () => {
+  it('o botão Editar leva ao formulário e clicar na linha não', async () => {
     mockApi([member('1', { name: 'Ana' })]);
     const user = userEvent.setup();
     renderApp('/members');
     await user.click(await screen.findByText('Ana'));
+    expect(screen.queryByRole('heading', { name: 'Editar membro' })).toBeNull();
+    await user.click(await screen.findByRole('link', { name: 'Editar Ana' }));
     expect(await screen.findByRole('heading', { name: 'Editar membro' })).toBeTruthy();
   });
 });

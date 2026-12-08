@@ -1,6 +1,6 @@
 import { usePermissions } from '../auth/usePermissions';
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link } from 'react-router';
 import { api } from '../api/client';
 import {
   EmptyState,
@@ -25,7 +25,6 @@ const STATUS_LABEL: Record<ScheduleDto['status'], string> = {
 
 /** Listagem das escalas; gerar e abrir (editar, publicar, descartar) ficam em rotas próprias. */
 export function SchedulesList() {
-  const navigate = useNavigate();
   const [schedules, setSchedules] = useState<ScheduleDto[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
@@ -139,11 +138,7 @@ export function SchedulesList() {
                   {pager.slice.map((s) => {
                     const period = `${formatDate(s.startDate)} a ${formatDate(s.endDate)}`;
                     return (
-                      <tr
-                        key={s.id}
-                        onClick={() => void navigate(schedulePath(s.id))}
-                        style={{ cursor: 'pointer' }}
-                      >
+                      <tr key={s.id}>
                         <td>{period}</td>
                         <td>
                           <StatusPill status={s.status} />
@@ -156,7 +151,6 @@ export function SchedulesList() {
                             to={schedulePath(s.id)}
                             className="btn sm"
                             aria-label={`Abrir escala de ${period}`}
-                            onClick={(e) => e.stopPropagation()}
                           >
                             Abrir
                           </Link>

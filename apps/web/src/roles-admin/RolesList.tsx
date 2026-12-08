@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link } from 'react-router';
 import {
   EmptyState,
   FilterBar,
@@ -18,7 +18,6 @@ type Kind = '' | 'system' | 'custom';
 
 /** Papéis cadastrados: busca por nome ou descrição, tipo e uso. O cadastro fica no formulário. */
 export function RolesList() {
-  const navigate = useNavigate();
   const { can } = usePermissions();
   const { data, error } = useLoad<Role[]>('/api/roles');
   const [search, setSearch] = useState('');
@@ -100,11 +99,7 @@ export function RolesList() {
                 </thead>
                 <tbody>
                   {pager.slice.map((r) => (
-                    <tr
-                      key={r.id}
-                      onClick={() => void navigate(rolePath(r.id))}
-                      style={{ cursor: 'pointer' }}
-                    >
+                    <tr key={r.id}>
                       <td>
                         {r.name}
                         {r.systemKey && <span className="roles-badge">Sistema</span>}
@@ -118,7 +113,6 @@ export function RolesList() {
                           to={rolePath(r.id)}
                           className="btn sm"
                           aria-label={`Editar ${r.name}`}
-                          onClick={(ev) => ev.stopPropagation()}
                         >
                           Editar
                         </Link>

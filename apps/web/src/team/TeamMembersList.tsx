@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link } from 'react-router';
 import {
   Breadcrumb,
   EmptyState,
@@ -33,7 +33,6 @@ export function TeamMembersList() {
 }
 
 function TeamMembersTable({ team }: { team: Team }) {
-  const navigate = useNavigate();
   const [items, setItems] = useState<TeamMember[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
@@ -186,12 +185,7 @@ function TeamMembersTable({ team }: { team: Team }) {
                 </thead>
                 <tbody>
                   {pager.slice.map((m) => (
-                    <tr
-                      key={m.id}
-                      className={m.active ? undefined : 'members-inactive'}
-                      onClick={() => void navigate(teamMemberPath(team.id, m.id))}
-                      style={{ cursor: 'pointer' }}
-                    >
+                    <tr key={m.id} className={m.active ? undefined : 'members-inactive'}>
                       <th scope="row">
                         <span className="teams-name-cell">
                           <Avatar userId={m.id} name={m.name} />
@@ -213,10 +207,7 @@ function TeamMembersTable({ team }: { team: Team }) {
                             className="btn sm"
                             disabled={busyId === m.id}
                             aria-label={`Reenviar convite para ${m.name}`}
-                            onClick={(ev) => {
-                              ev.stopPropagation();
-                              void resend(m);
-                            }}
+                            onClick={() => void resend(m)}
                           >
                             Reenviar convite
                           </button>
@@ -225,7 +216,6 @@ function TeamMembersTable({ team }: { team: Team }) {
                           to={teamMemberPath(team.id, m.id)}
                           className="btn sm"
                           aria-label={`${action} ${m.name}`}
-                          onClick={(ev) => ev.stopPropagation()}
                         >
                           {action}
                         </Link>

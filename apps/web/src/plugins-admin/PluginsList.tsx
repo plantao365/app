@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link } from 'react-router';
 import {
   EmptyState,
   FilterBar,
@@ -15,7 +15,6 @@ import { STATUS_LABELS, type PluginStatus, type PluginSummary } from './types';
 
 /** Plugins instalados: versão e situação. A gestão fica no formulário. */
 export function PluginsList() {
-  const navigate = useNavigate();
   const { can } = usePermissions();
   const cta = can('plugin:install') ? (
     <Link to={PLUGIN_UPLOAD_PATH} className="btn primary">
@@ -114,11 +113,7 @@ export function PluginsList() {
                 </thead>
                 <tbody>
                   {pager.slice.map((p) => (
-                    <tr
-                      key={p.id}
-                      onClick={() => void navigate(pluginAdminPath(p.id))}
-                      style={{ cursor: 'pointer' }}
-                    >
+                    <tr key={p.id}>
                       <td>
                         {p.name}
                         <span className="muted block">{p.id}</span>
@@ -149,7 +144,6 @@ export function PluginsList() {
                             to={pluginUpdatePath(p.id)}
                             className="btn sm"
                             aria-label={`Atualizar ${p.name}`}
-                            onClick={(ev) => ev.stopPropagation()}
                           >
                             Atualizar
                           </Link>
@@ -158,7 +152,6 @@ export function PluginsList() {
                           to={pluginAdminPath(p.id)}
                           className="btn sm"
                           aria-label={`Editar ${p.name}`}
-                          onClick={(ev) => ev.stopPropagation()}
                         >
                           Editar
                         </Link>

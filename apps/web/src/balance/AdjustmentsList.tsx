@@ -1,7 +1,7 @@
 import { usePermissions } from '../auth/usePermissions';
 import { useEffect, useMemo, useState } from 'react';
 import { MemberName } from '../layout/Avatar';
-import { Link, useNavigate } from 'react-router';
+import { Link } from 'react-router';
 import { api } from '../api/client';
 import {
   EmptyState,
@@ -41,7 +41,6 @@ interface Loaded {
 
 /** Listagem dos ajustes manuais de horas do ano; cadastro e exclusão ficam no formulário. */
 export function AdjustmentsList({ year }: { year: number }) {
-  const navigate = useNavigate();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [failed, setFailed] = useState<{ year: number; message: string } | null>(null);
   const [search, setSearch] = useState('');
@@ -192,12 +191,7 @@ export function AdjustmentsList({ year }: { year: number }) {
                 </thead>
                 <tbody>
                   {pager.slice.map((a) => (
-                    <tr
-                      key={a.id}
-                      data-testid="bal-adjustment"
-                      onClick={() => void navigate(adjustmentPath(a.id))}
-                      style={{ cursor: 'pointer' }}
-                    >
+                    <tr key={a.id} data-testid="bal-adjustment">
                       <td>{formatDate(a.date)}</td>
                       <td>
                         <MemberName userId={a.userId} name={nameOf(a.userId) ?? 'Membro'} />
@@ -214,7 +208,6 @@ export function AdjustmentsList({ year }: { year: number }) {
                           to={adjustmentPath(a.id)}
                           className="btn sm"
                           aria-label={`Abrir ajuste de ${nameOf(a.userId)} em ${formatDate(a.date)}`}
-                          onClick={(ev) => ev.stopPropagation()}
                         >
                           Abrir
                         </Link>

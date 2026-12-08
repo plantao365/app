@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link } from 'react-router';
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { usePermissions } from '../auth/usePermissions';
@@ -55,7 +55,6 @@ const statusOf = (i: Unavailability, now: string): Exclude<Status, ''> =>
 export function UnavailabilityList({ mode }: { mode: UnavailabilityMode }) {
   const { user } = useAuth();
   const { can } = usePermissions();
-  const navigate = useNavigate();
   const vacations = mode === 'vacations';
   // No Perfil (mode 'member') a tela é só da própria conta, mesmo para quem vê a da equipe.
   const showMembers = vacations && can('unavailability:view-team') && can('member:view');
@@ -254,15 +253,7 @@ export function UnavailabilityList({ mode }: { mode: UnavailabilityMode }) {
                 </thead>
                 <tbody>
                   {pager.slice.map((i) => (
-                    <tr
-                      key={i.id}
-                      {...(canEdit
-                        ? {
-                            onClick: () => void navigate(scope.itemPath(i.id)),
-                            style: { cursor: 'pointer' },
-                          }
-                        : {})}
-                    >
+                    <tr key={i.id}>
                       {showMembers && (
                         <td>
                           {i.userId ? (
@@ -281,7 +272,6 @@ export function UnavailabilityList({ mode }: { mode: UnavailabilityMode }) {
                             to={scope.itemPath(i.id)}
                             className="btn sm"
                             aria-label={`Editar ${label(i)}`}
-                            onClick={(ev) => ev.stopPropagation()}
                           >
                             Editar
                           </Link>
