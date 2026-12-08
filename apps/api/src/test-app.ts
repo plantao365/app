@@ -22,6 +22,14 @@ export interface TestUser {
 /** Equipe criada pela migração 0015; os usuários de teste entram nela. */
 export const DEFAULT_TEAM_ID = '00000000-0000-0000-0000-000000000001';
 
+/** Ajusta a janela de geração da equipe padrão (testes que geram escalas em datas distantes). */
+export async function setGenerationWindow(sql: Sql, days: number): Promise<void> {
+  await sql`
+    insert into team_parameters (team_id, generation_window_days)
+    values (${DEFAULT_TEAM_ID}, ${days})
+    on conflict (team_id) do update set generation_window_days = excluded.generation_window_days`;
+}
+
 export async function loginAs(
   sql: Sql,
   opts: {

@@ -9,6 +9,9 @@ import {
   AUDIT_RETENTION_MAX_DAYS,
   AUDIT_RETENTION_MIN_DAYS,
   CONSECUTIVE_SHIFTS_KEY,
+  GENERATION_WINDOW_KEY,
+  GENERATION_WINDOW_MAX_DAYS,
+  GENERATION_WINDOW_MIN_DAYS,
   fetchParameterValues,
   PARAMETER_DEFS,
   PENDING_MEMBERS_KEY,
@@ -16,10 +19,10 @@ import {
 } from './types';
 
 /** Valor digitado válido: inteiro entre o mínimo e o máximo de dias. */
-const parseDays = (text: string): number | null => {
+const parseDays = (text: string, min: number, max: number): number | null => {
   if (!/^\d+$/.test(text.trim())) return null;
   const n = Number(text);
-  return n >= AUDIT_RETENTION_MIN_DAYS && n <= AUDIT_RETENTION_MAX_DAYS ? n : null;
+  return n >= min && n <= max ? n : null;
 };
 
 /** Edição de um parâmetro da equipe; salvar e cancelar voltam à listagem. */
@@ -30,6 +33,7 @@ export function ParameterForm() {
   const [allow, setAllow] = useState<boolean | null>(null);
   const [includePending, setIncludePending] = useState<boolean | null>(null);
   const [days, setDays] = useState<string | null>(null);
+  const [windowDays, setWindowDays] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -41,6 +45,7 @@ export function ParameterForm() {
         setAllow(p.allowConsecutiveShifts);
         setIncludePending(p.includePendingMembers);
         setDays(String(p.auditRetentionDays));
+        setWindowDays(String(p.generationWindowDays));
       })
       .catch((err: unknown) => {
         if (!controller.signal.aborted) {
@@ -70,7 +75,7 @@ export function ParameterForm() {
       </FormPage>
     );
   }
-  if (allow === null || includePending === null || days === null) {
+  if (allow === null || includePending === null || days === null || windowDays === null) {
     return (
       <p className="status" role="status">
         Carregando…
@@ -79,11 +84,19 @@ export function ParameterForm() {
   }
 
   const isRetention = def!.key === AUDIT_RETENTION_KEY;
-  const parsedDays = parseDays(days);
+  const isWindow = def!.key === GENERATION_WINDOW_KEY;
+  const parsedDays = parseDays(days, AUDIT_RETENTION_MIN_DAYS, AUDIT_RETENTION_MAX_DAYS);
+  const parsedWindow = parseDays(
+    windowDays,
+    GENERATION_WINDOW_MIN_DAYS,
+    GENERATION_WINDOW_MAX_DAYS,
+  );
   const daysError =
     isRetention && parsedDays === null
       ? `Informe um número inteiro de dias entre ${AUDIT_RETENTION_MIN_DAYS} e ${AUDIT_RETENTION_MAX_DAYS}.`
-      : null;
+      : isWindow && parsedWindow === null
+        ? `Informe um número inteiro de dias entre ${GENERATION_WINDOW_MIN_DAYS} e ${GENERATION_WINDOW_MAX_DAYS}.`
+        : null;
 
   const save = async () => {
     if (daysError) return;
@@ -97,6 +110,12 @@ export function ParameterForm() {
             successMessage:
               'Parâmetro atualizado. Registros mais antigos são excluídos no próximo login.',
           },
+        );
+      } else if (isWindow) {
+        await api.put(
+          '/api/parameters',
+          { generationWindowDays: parsedWindow },
+          { successMessage: 'Parâmetro atualizado. Vale para as próximas escalas geradas.' },
         );
       } else if (def!.key === PENDING_MEMBERS_KEY) {
         await api.put(
@@ -188,6 +207,31 @@ export function ParameterForm() {
               </label>
             </div>
           </fieldset>
+        </FormSection>
+      )}
+      {isWindow && (
+        <FormSection
+          title="Janela de geração"
+          description="A escala só pode ser gerada até hoje mais esse número de dias. Se a data final do período passar do limite, a geração é bloqueada com um aviso. Padrão: 30 dias."
+        >
+          <label className="ui-field">
+            Dias à frente ({GENERATION_WINDOW_MIN_DAYS} a {GENERATION_WINDOW_MAX_DAYS})
+            <input
+              type="number"
+              inputMode="numeric"
+              min={GENERATION_WINDOW_MIN_DAYS}
+              max={GENERATION_WINDOW_MAX_DAYS}
+              step={1}
+              value={windowDays}
+              onChange={(e) => setWindowDays(e.target.value)}
+              aria-invalid={daysError !== null}
+            />
+          </label>
+          {daysError && (
+            <p className="alert" role="alert">
+              {daysError}
+            </p>
+          )}
         </FormSection>
       )}
       {isRetention && (

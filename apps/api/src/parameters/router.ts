@@ -12,7 +12,11 @@ import type { AuthEnv } from '../auth/index.js';
 import type { Sql } from '../db.js';
 import { requireTeam } from '../teams/middleware.js';
 import { getTeamParameters, saveTeamParameters } from './service.js';
-import type { TeamParameters } from './types.js';
+import {
+  GENERATION_WINDOW_MAX_DAYS,
+  GENERATION_WINDOW_MIN_DAYS,
+  type TeamParameters,
+} from './types.js';
 
 export interface ParametersRouterDeps {
   db: Sql;
@@ -22,9 +26,15 @@ const putBody = z
   .object({
     allowConsecutiveShifts: z.boolean({ error: 'Valor inválido' }).optional(),
     includePendingMembers: z.boolean({ error: 'Valor inválido' }).optional(),
+    generationWindowDays: z
+      .number({ error: 'Informe um número de dias' })
+      .int('Informe um número inteiro de dias')
+      .min(GENERATION_WINDOW_MIN_DAYS, `O mínimo é ${GENERATION_WINDOW_MIN_DAYS} dia`)
+      .max(GENERATION_WINDOW_MAX_DAYS, `O máximo é ${GENERATION_WINDOW_MAX_DAYS} dias`)
+      .optional(),
   })
   .strict()
-  .refine((b) => b.allowConsecutiveShifts !== undefined || b.includePendingMembers !== undefined, {
+  .refine((b) => Object.values(b).some((v) => v !== undefined), {
     message: 'Informe ao menos um parâmetro',
   });
 
@@ -64,6 +74,7 @@ export function createParametersRouter({ db }: ParametersRouterDeps): Hono<AuthE
       const next: TeamParameters = {
         allowConsecutiveShifts: parsed.data.allowConsecutiveShifts ?? before.allowConsecutiveShifts,
         includePendingMembers: parsed.data.includePendingMembers ?? before.includePendingMembers,
+        generationWindowDays: parsed.data.generationWindowDays ?? before.generationWindowDays,
       };
       await saveTeamParameters(tx, teamId, next);
       await recordAudit(tx, {
