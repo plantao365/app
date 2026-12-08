@@ -1,3 +1,4 @@
+import { formatDate } from '@plantao365/web-sdk';
 import { ApiError } from '../api/client';
 
 export type MemberRole = 'manager' | 'member' | 'guest';
@@ -108,8 +109,6 @@ export function blockingShifts(err: unknown): FutureShift[] {
   if (body.error !== 'has_future_published_shifts' || !Array.isArray(body.shifts)) return [];
   return body.shifts as FutureShift[];
 }
-
-const formatDate = (iso: string): string => iso.split('-').reverse().join('/');
 
 export const describeShift = (s: FutureShift): string =>
   `${formatDate(s.date)} (escala de ${formatDate(s.scheduleStart)} a ${formatDate(s.scheduleEnd)})`;

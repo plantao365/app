@@ -57,6 +57,7 @@ A loja é um `catalog.json` estático com os pacotes ao lado, servido por CDN so
 - **Menu**: `nav` com grupo (`schedule`, `admin` ou uma seção que o plugin declara em `navGroups`, ver abaixo), permissão (`permission`) e ícone como dados `d` de paths SVG 24x24 em traço.
 - **Slots**: `home` (kernel `1.2.0`), `schedule.toolbar`, `my-schedule.aside` e `profile.sections`. O host dá a moldura e o isolamento de erro. O conteúdo de `home` aparece abaixo da marca do app na tela inicial, para todos os papéis (use `<Can>` para restringir).
 - **Componentes e serviços**: só do `web-sdk` (`PluginPage`, `PageHeader`, `FilterBar`, `ui-table`, `FormPage`/`FormSection`/`FormActions`, `ConfirmDialog`, `EmptyState`, `Pagination`, `api`, `toast`, `usePermissions`/`<Can>`, `useActiveTeam`). Siga o padrão de telas do [CLAUDE.md](../CLAUDE.md) e o [checklist visual](../packages/web-sdk/README.md#checklist-visual-do-plugin).
+- **Datas**: sempre `dd/MM/yyyy` (com hora, `dd/MM/yyyy HH:mm`), via `formatDate`, `formatDateTime` e `formatDateRange` do `web-sdk`. Não use `toLocale*String`, `Intl.DateTimeFormat` nem `split('-').reverse()`.
 - **CSS**: todo seletor sob `.plg-<id>` (o host aplica essa classe), só tokens semânticos. A CLI reprova no build e o kernel reprova no install o que fugir disso.
 
 ### Manifesto (`plantao365.plugin.json`)

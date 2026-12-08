@@ -1,3 +1,4 @@
+import { formatDateTime as formatDateTimeSdk } from '@plantao365/web-sdk';
 export type AuditJson =
   string | number | boolean | null | AuditJson[] | { [key: string]: AuditJson };
 
@@ -59,12 +60,6 @@ export function buildAuditQuery(filters: AuditFilterValues, offset: number, limi
   return params.toString();
 }
 
-const dateTime = new Intl.DateTimeFormat('pt-BR', {
-  timeZone: 'America/Sao_Paulo',
-  dateStyle: 'short',
-  timeStyle: 'medium',
-});
-
 export function formatDateTime(iso: string): string {
-  return dateTime.format(new Date(iso));
+  return formatDateTimeSdk(iso, { seconds: true });
 }
