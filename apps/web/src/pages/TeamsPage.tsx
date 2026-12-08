@@ -1,12 +1,17 @@
+import { usePermissions } from '../auth/usePermissions';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useTeam } from '../team/TeamContext';
 import { TeamAvatar } from '../team/TeamAvatar';
 import { TEAMS_NEW_PATH, teamMembersPath, teamPath } from '../team/paths';
-import { EmptyState } from '../ui/EmptyState';
-import { FilterBar, normalizeSearch } from '../ui/FilterBar';
-import { PageHeader } from '../ui/PageHeader';
-import { Pagination, usePagination } from '../ui/Pagination';
+import {
+  EmptyState,
+  FilterBar,
+  normalizeSearch,
+  PageHeader,
+  Pagination,
+  usePagination,
+} from '@plantao365/web-sdk';
 import '../team/teams.css';
 
 type DashboardFilter = '' | 'with' | 'without';
@@ -33,11 +38,13 @@ export function TeamsPage() {
     setDashboard('');
   };
 
-  const cta = (
+  const { can } = usePermissions();
+  const canEdit = can('team:edit');
+  const cta = can('team:create') ? (
     <Link to={TEAMS_NEW_PATH} className="btn primary">
       Nova equipe
     </Link>
-  );
+  ) : undefined;
 
   return (
     <section>
@@ -92,8 +99,12 @@ export function TeamsPage() {
                   {pager.slice.map((t) => (
                     <tr
                       key={t.id}
-                      onClick={() => void navigate(teamPath(t.id))}
-                      style={{ cursor: 'pointer' }}
+                      {...(canEdit
+                        ? {
+                            onClick: () => void navigate(teamPath(t.id)),
+                            style: { cursor: 'pointer' },
+                          }
+                        : {})}
                     >
                       <th scope="row">
                         <span className="teams-name-cell">
@@ -127,22 +138,26 @@ export function TeamsPage() {
                         )}
                       </td>
                       <td className="ui-col-actions">
-                        <Link
-                          to={teamMembersPath(t.id)}
-                          className="btn sm"
-                          aria-label={`Membros de ${t.name}`}
-                          onClick={(ev) => ev.stopPropagation()}
-                        >
-                          Membros
-                        </Link>{' '}
-                        <Link
-                          to={teamPath(t.id)}
-                          className="btn sm"
-                          aria-label={`Editar ${t.name}`}
-                          onClick={(ev) => ev.stopPropagation()}
-                        >
-                          Editar
-                        </Link>
+                        {can('team-member:view') && (
+                          <Link
+                            to={teamMembersPath(t.id)}
+                            className="btn sm"
+                            aria-label={`Membros de ${t.name}`}
+                            onClick={(ev) => ev.stopPropagation()}
+                          >
+                            Membros
+                          </Link>
+                        )}{' '}
+                        {canEdit && (
+                          <Link
+                            to={teamPath(t.id)}
+                            className="btn sm"
+                            aria-label={`Editar ${t.name}`}
+                            onClick={(ev) => ev.stopPropagation()}
+                          >
+                            Editar
+                          </Link>
+                        )}
                       </td>
                     </tr>
                   ))}

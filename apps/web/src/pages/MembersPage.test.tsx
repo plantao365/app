@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { permissionsFor } from '../test/permissions';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
@@ -31,7 +32,8 @@ const ME = {
   id: '1',
   email: 'a@b.c',
   name: 'Ana',
-  role: 'manager',
+  activeRole: { id: 'r', name: 'Gestor' },
+  permissions: permissionsFor('manager'),
   phone: null,
   participatesInRotation: true,
   remindersEnabled: true,
@@ -95,13 +97,7 @@ function renderApp(path: string, withTeams = false) {
   );
   return render(
     <MemoryRouter initialEntries={[path]}>
-      {withTeams ? (
-        <AuthProvider>
-          <TeamProvider>{routes}</TeamProvider>
-        </AuthProvider>
-      ) : (
-        routes
-      )}
+      <AuthProvider>{withTeams ? <TeamProvider>{routes}</TeamProvider> : routes}</AuthProvider>
     </MemoryRouter>,
   );
 }
@@ -147,7 +143,7 @@ describe('listagem de membros', () => {
     await user.type(search, 'jose alvares');
     expect(screen.getByText('José Álvares')).toBeTruthy();
     expect(screen.queryByText('Ana')).toBeNull();
-    expect(screen.getByText('1 de 2 registros')).toBeTruthy();
+    expect(screen.getByText('1 de 1 registro (2 sem filtro)')).toBeTruthy();
     await user.clear(search);
     await user.type(search, 'CORP.com');
     expect(screen.getByText('Ana')).toBeTruthy();
@@ -180,7 +176,7 @@ describe('listagem de membros', () => {
     expect(screen.queryByText('Inativa')).toBeNull();
     await user.selectOptions(screen.getByLabelText('Equipe'), 't1');
     expect(screen.queryByText('Pendente')).toBeNull();
-    expect(screen.getByText('2 de 3 registros')).toBeTruthy();
+    expect(screen.getByText('2 de 2 registros (3 sem filtro)')).toBeTruthy();
   });
 
   it('avisa quando os filtros zeram a lista', async () => {
@@ -499,7 +495,11 @@ describe('formulário de membro: edição', () => {
 
 describe('guarda de rota', () => {
   it('membro comum não vê a página', async () => {
-    const me: AuthUser = { ...ME, role: 'member', name: 'Membro' } as AuthUser;
+    const me: AuthUser = {
+      ...ME,
+      permissions: permissionsFor('member'),
+      name: 'Membro',
+    } as AuthUser;
     const fetchMock = vi.fn((url: string) =>
       Promise.resolve(url === '/auth/me' ? json(me) : json([])),
     );

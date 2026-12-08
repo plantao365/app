@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { permissionsFor } from '../test/permissions';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { AuthProvider } from '../auth/AuthContext';
+import type { ReactNode } from 'react';
+import { AuthProvider, useAuth } from '../auth/AuthContext';
 import { TeamSchedulePage } from '../pages/TeamSchedulePage';
 import type { ShiftDto } from './types';
 
@@ -13,7 +15,8 @@ const me = {
   id: 'u1',
   email: 'a@b.c',
   name: 'Ana Souza',
-  role: 'member',
+  activeRole: { id: 'r', name: 'Membro' },
+  permissions: permissionsFor('member'),
   phone: null,
   participatesInRotation: true,
   remindersEnabled: true,
@@ -85,10 +88,18 @@ const rangesOf = (fetchMock: ReturnType<typeof vi.fn>, prefix: string) =>
       return `${p.get('from')}..${p.get('to')}`;
     });
 
+/** No app o Layout só renderiza a tela com as permissões já carregadas; aqui o portão faz o mesmo. */
+function LoadedOnly({ children }: { children: ReactNode }) {
+  const { status } = useAuth();
+  return status === 'authenticated' ? children : null;
+}
+
 function renderPage(today: string) {
   return render(
     <AuthProvider>
-      <TeamSchedulePage today={today} />
+      <LoadedOnly>
+        <TeamSchedulePage today={today} />
+      </LoadedOnly>
     </AuthProvider>,
   );
 }

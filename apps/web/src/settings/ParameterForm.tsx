@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { api } from '../api/client';
 import { describe } from '../schedule-admin/types';
-import { FormActions, FormPage, FormSection } from '../ui/FormPage';
+import { FormActions, FormPage, FormSection } from '@plantao365/web-sdk';
 import { SETTINGS_PATH } from './paths';
 import {
   AUDIT_RETENTION_KEY,

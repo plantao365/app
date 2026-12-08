@@ -8,6 +8,10 @@ import { ToastViewport } from '../toast/ToastViewport';
 import { toast } from '../toast/toast-store';
 import { ShiftExceptionForm } from './ShiftExceptionForm';
 
+vi.mock('../auth/AuthContext', () =>
+  import('../test/mock-auth').then((m) => m.authModule('manager')),
+);
+
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
@@ -85,7 +89,7 @@ describe('exceções de horário: listagem', () => {
 
     await user.type(screen.getByRole('searchbox'), 'natal');
     expect(screen.queryByText('01/01/2027')).toBeNull();
-    expect(screen.getByText('1 de 2 registros')).toBeTruthy();
+    expect(screen.getByText('1 de 1 registro (2 sem filtro)')).toBeTruthy();
 
     await user.click(screen.getByRole('button', { name: 'Limpar filtros' }));
     await user.selectOptions(screen.getByLabelText('Ano'), '2027');

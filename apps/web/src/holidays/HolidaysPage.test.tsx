@@ -10,6 +10,10 @@ import { HolidayForm } from './HolidayForm';
 import type { Holiday } from './types';
 import { formatHolidayDate, warningMessage } from './types';
 
+vi.mock('../auth/AuthContext', () =>
+  import('../test/mock-auth').then((m) => m.authModule('manager')),
+);
+
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
@@ -94,7 +98,7 @@ describe('listagem de feriados', () => {
     await ui.type(search, 'sao joao');
     expect(screen.getByText('São João')).toBeTruthy();
     expect(screen.queryByText('Natal')).toBeNull();
-    expect(screen.getByText('1 de 3 registros')).toBeTruthy();
+    expect(screen.getByText('1 de 1 registro (3 sem filtro)')).toBeTruthy();
     await ui.clear(search);
     await ui.type(search, '25 de dezembro');
     expect(screen.getByText('Natal')).toBeTruthy();
@@ -115,7 +119,7 @@ describe('listagem de feriados', () => {
     await ui.selectOptions(screen.getByLabelText('Abrangência'), 'state');
     expect(screen.getByText('São João')).toBeTruthy();
     expect(screen.queryByText('Natal')).toBeNull();
-    expect(screen.getByText('1 de 2 registros')).toBeTruthy();
+    expect(screen.getByText('1 de 1 registro (2 sem filtro)')).toBeTruthy();
   });
 
   it('filtra por ano no cliente, com opção para todos', async () => {
@@ -128,7 +132,7 @@ describe('listagem de feriados', () => {
     await ui.selectOptions(screen.getByLabelText('Ano'), '2027');
     expect(screen.getByText('Tiradentes')).toBeTruthy();
     expect(screen.queryByText('Natal')).toBeNull();
-    expect(screen.getByText('1 de 2 registros')).toBeTruthy();
+    expect(screen.getByText('1 de 1 registro (2 sem filtro)')).toBeTruthy();
     await ui.click(screen.getByRole('button', { name: 'Limpar filtros' }));
     expect(screen.getByText('Natal')).toBeTruthy();
     expect(fetchMock.mock.calls).toHaveLength(1);

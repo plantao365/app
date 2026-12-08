@@ -3,6 +3,7 @@ import type { Sql } from '../db.js';
 import type { Logger } from '../logger.js';
 import { publishEvent } from '../events/publisher.js';
 import type { UnavailabilityConflictEvent } from '../unavailability/index.js';
+import { rolesGrant } from '../permissions/index.js';
 
 export interface UnavailabilityEventsDeps {
   db: Sql;
@@ -13,7 +14,7 @@ export interface UnavailabilityEventsDeps {
 }
 
 /**
- * Req. 5.6: avisa os gestores ativos por e-mail (outbox) que uma exceção de membro conflita com
+ * Req. 5.6: avisa por e-mail (outbox) quem altera plantões que uma exceção de membro conflita com
  * plantão publicado. O e-mail traz membro, período e datas em conflito, sem tipo nem observação.
  * dedupe_key por exceção + conjunto de datas + gestor: reenvio idêntico não duplica; se uma edição
  * ampliar os conflitos, os gestores recebem um novo aviso. Retorna quantos e-mails foram enfileirados.
@@ -28,14 +29,16 @@ export async function notifyUnavailabilityConflict(
     select name from users where id = ${event.userId}`;
   if (!member) return 0;
   const managers = await sql<{ id: string; email: string }[]>`
-    select id, email from users
-    where active and not is_master
-      and id in (
-        select user_id from team_members where role = 'manager' and status = 'accepted'
-          and team_id in (
+    select u.id, u.email from users u
+    where u.active and not u.is_master
+      and exists (
+        select 1 from team_members m
+        where m.user_id = u.id and m.status = 'accepted'
+          and m.team_id in (
             select team_id from team_members
-            where user_id = ${event.userId} and status = 'accepted'))
-    order by id`;
+            where user_id = ${event.userId} and status = 'accepted')
+          and ${rolesGrant(sql, 'schedule:edit', sql`m.role_id, u.role_id`)})
+    order by u.id`;
   const appUrl = opts.appBaseUrl ? new URL('/schedule', opts.appBaseUrl).href : undefined;
   const dates = [...new Set(event.dates)].sort();
   const rendered = renderUnavailabilityConflictEmail({

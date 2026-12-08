@@ -6,6 +6,12 @@ import { createSchedulesRouter } from '../schedules/index.js';
 import { createUsersRouter } from '../users/index.js';
 import { createSession, SESSION_COOKIE } from '../auth/sessions.js';
 import { createTeamsRouter } from './router.js';
+import {
+  compatRole,
+  MANAGER_ROLE_ID,
+  MEMBER_ROLE_ID,
+  permissionsOfUser,
+} from '../permissions/index.js';
 
 describe.skipIf(!process.env['TEST_DATABASE_URL'])('equipes (PostgreSQL)', () => {
   let t: TestDb;
@@ -38,7 +44,7 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('equipes (PostgreSQL)', () =>
     await t.drop();
   });
 
-  it('lista só as equipes do usuário e recusa equipe alheia', async () => {
+  it('lista todas as equipes (seletor livre); sem vínculo vale o papel padrão', async () => {
     const gestor = await loginAs(sql, { email: 'g@x.com', role: 'manager' });
     const created = await call('POST', '/teams', gestor.cookie, undefined, { name: 'Infra' });
     expect(created.status).toBe(201);
@@ -46,11 +52,14 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('equipes (PostgreSQL)', () =>
 
     const outro = await loginAs(sql, { email: 'o@x.com', role: 'manager' });
     const list = (await (await call('GET', '/teams', outro.cookie)).json()) as { id: string }[];
-    expect(list.map((x) => x.id)).toEqual([DEFAULT_TEAM_ID]);
-
+    expect(list.map((x) => x.id).sort()).toEqual([DEFAULT_TEAM_ID, infra.id].sort());
+    // Na equipe sem vínculo, o outro gestor vale como Convidado: lê, mas não administra.
     expect(
       (await call('GET', '/shifts?from=2026-01-01&to=2026-01-02', outro.cookie, infra.id)).status,
-    ).toBe(403);
+    ).toBe(200);
+    expect((await call('GET', `/teams/${infra.id}/members`, outro.cookie, infra.id)).status).toBe(
+      403,
+    );
     expect(
       (await call('GET', '/shifts?from=2026-01-01&to=2026-01-02', gestor.cookie, infra.id)).status,
     ).toBe(200);
@@ -207,8 +216,8 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('equipes (PostgreSQL)', () =>
       await call('POST', '/teams', gestor.cookie, undefined, { name: 'Papéis' })
     ).json()) as { id: string };
     const [pre] = await sql<{ id: string }[]>`
-      insert into users (name, email, role, participates_in_rotation)
-      values ('Pré', 'pre7@x.com', 'guest', false) returning id`;
+      insert into users (name, email, participates_in_rotation)
+      values ('Pré', 'pre7@x.com', false) returning id`;
     const linked = await call('PUT', `/teams/${id}/members/${pre!.id}`, gestor.cookie, undefined, {
       role: 'manager',
       participatesInRotation: false,
@@ -218,10 +227,8 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('equipes (PostgreSQL)', () =>
       participatesInRotation: false,
       status: 'pending',
     });
-    // convite pendente não promove: continua convidado até aceitar
-    const [{ role: before }] = await sql<{ role: string }[]>`
-      select role from users where id = ${pre!.id}`;
-    expect(before).toBe('guest');
+    // convite pendente não dá acesso: continua convidado até aceitar
+    expect(compatRole(await permissionsOfUser(sql, pre!.id))).toBe('guest');
     const { token } = await createSession(sql, pre!.id, 3600);
     const accepted = await call(
       'POST',
@@ -229,13 +236,13 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('equipes (PostgreSQL)', () =>
       `${SESSION_COOKIE}=${token}`,
     );
     expect(accepted.status).toBe(200);
-    const [{ role }] = await sql<{ role: string }[]>`select role from users where id = ${pre!.id}`;
-    expect(role).toBe('manager');
+    expect(compatRole(await permissionsOfUser(sql, pre!.id))).toBe('manager');
 
     // gestor numa equipe, membro na outra
-    const [{ role: inDefault }] = await sql<{ role: string }[]>`
-      select role from team_members where team_id = ${DEFAULT_TEAM_ID} and user_id = ${gestor.id}`;
-    expect(inDefault).toBe('manager');
+    const [inDefault] = await sql<{ roleId: string }[]>`
+      select role_id as "roleId" from team_members
+      where team_id = ${DEFAULT_TEAM_ID} and user_id = ${gestor.id}`;
+    expect(inDefault!.roleId).toBe(MANAGER_ROLE_ID);
     const demoted = await call('PUT', `/teams/${id}/members/${pre!.id}`, gestor.cookie, undefined, {
       role: 'member',
     });
@@ -267,7 +274,7 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('equipes (PostgreSQL)', () =>
     await sql`update team_members set status = 'accepted'
       where team_id = ${id} and user_id = ${alvo.id}`;
     // gestor em Ativa, membro na equipe principal
-    await sql`update team_members set role = 'member'
+    await sql`update team_members set role_id = ${MEMBER_ROLE_ID}
       where team_id = ${DEFAULT_TEAM_ID} and user_id = ${alvo.id}`;
     expect((await call('GET', '/users', alvo.cookie, id)).status).toBe(200);
     expect((await call('GET', '/users', alvo.cookie, DEFAULT_TEAM_ID)).status).toBe(403);

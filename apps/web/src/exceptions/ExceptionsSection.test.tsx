@@ -12,9 +12,14 @@ import { formatPeriod } from './types';
 
 const auth = vi.hoisted(() => ({ role: 'member' as 'member' | 'manager' }));
 
-vi.mock('../auth/AuthContext', () => ({
-  useAuth: () => ({ user: { id: 'u1', name: 'Ana', role: auth.role }, status: 'authenticated' }),
-}));
+vi.mock('../auth/AuthContext', async () => {
+  const { permissionsFor } = await import('../test/permissions');
+  const users = {
+    member: { id: 'u1', name: 'Ana', permissions: permissionsFor('member') },
+    manager: { id: 'u1', name: 'Ana', permissions: permissionsFor('manager') },
+  };
+  return { useAuth: () => ({ user: users[auth.role], status: 'authenticated' }) };
+});
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -116,7 +121,7 @@ describe('exceções do membro: listagem', () => {
     await user.click(screen.getByRole('button', { name: 'Limpar filtros' }));
     await user.selectOptions(screen.getByLabelText('Tipo'), 'other');
     expect(screen.queryByText('Médico')).toBeNull();
-    expect(screen.getByText('1 de 2 registros')).toBeTruthy();
+    expect(screen.getByText('1 de 1 registro (2 sem filtro)')).toBeTruthy();
   });
 
   it('mostra estado vazio com CTA e erro de carregamento', async () => {

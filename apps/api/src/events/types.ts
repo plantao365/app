@@ -1,4 +1,4 @@
-import type { PublishedEvent, ShiftChange } from '../schedules/index.js';
+import type { PublishedEvent, ScheduleDeletedEvent, ShiftChange } from '../schedules/index.js';
 import type { SwapEvent } from '../swaps/index.js';
 import type { ScheduleImpactPayload } from '../schedule-impact/types.js';
 import type { UnavailabilityConflictEvent } from '../unavailability/index.js';
@@ -30,6 +30,21 @@ export interface ScheduleGeneratedPayload {
   unassignedDates: number;
 }
 
+/**
+ * Plantões de uma escala publicada mudaram (edição do gestor, troca aprovada ou recálculo por
+ * feriado). É o evento que plugins de escala (ex.: Splunk On-Call) assinam para ressincronizar:
+ * férias, exceções e feriados não chegam ao plugin, o core os converte em críticas e, quando a
+ * escala de fato muda, publica este evento.
+ */
+export interface ScheduleChangedPayload {
+  scheduleId: string;
+  teamId: string;
+  cause: 'shift_edit' | 'swap' | 'holiday_recalc';
+  shiftIds: string[];
+  /** Nulo quando não há ator humano. */
+  actorId: string | null;
+}
+
 export interface BalanceAdjustedPayload {
   adjustmentId: string;
   userId: string;
@@ -48,6 +63,38 @@ export interface TeamMemberPayload {
   actorId: string;
 }
 
+/** Exceção de membro (férias, folga, outros) ou férias coletiva criada, alterada ou removida. */
+export interface UnavailabilityChangedPayload {
+  unavailabilityId: string;
+  change: 'created' | 'updated' | 'deleted';
+  /** Nulo nas férias coletivas. */
+  userId: string | null;
+  /** Só nas férias coletivas (nulo = legada, vale para todas as equipes); exceção de membro vem nula. */
+  teamId: string | null;
+  kind: 'vacation' | 'time_off' | 'other' | 'collective_vacation';
+  /** Período vigente (em `deleted`, o que foi removido). Datas locais AAAA-MM-DD. */
+  startDate: string;
+  endDate: string;
+  /** Período antes da alteração; só em `updated`. */
+  previous?: { startDate: string; endDate: string } | undefined;
+  actorId: string;
+}
+
+/** Jornada de trabalho padrão da equipe regravada. */
+export interface WorkHoursChangedPayload {
+  teamId: string;
+  actorId: string;
+}
+
+/** Exceção de horário por data (plantão e/ou jornada do dia) criada, alterada ou removida. */
+export interface ShiftExceptionChangedPayload {
+  teamId: string;
+  /** Data local AAAA-MM-DD. */
+  date: string;
+  change: 'created' | 'updated' | 'deleted';
+  actorId: string;
+}
+
 export interface UserPayload {
   userId: string;
   actorId: string | null;
@@ -60,6 +107,8 @@ export interface UserPayload {
 export interface DomainEventMap {
   'schedule.generated': ScheduleGeneratedPayload;
   'schedule.published': PublishedEvent;
+  'schedule.deleted': ScheduleDeletedEvent;
+  'schedule.changed': ScheduleChangedPayload;
   'shift.changed': ShiftChange;
   'shifts.recalculated': { notices: ShiftChangeNotice[] };
   'swap.requested': SwapEvent;
@@ -69,6 +118,9 @@ export interface DomainEventMap {
   'swap.approved': SwapEvent;
   'swap.rejected': SwapEvent;
   'unavailability.conflict': UnavailabilityConflictEvent;
+  'unavailability.changed': UnavailabilityChangedPayload;
+  'work_hours.changed': WorkHoursChangedPayload;
+  'shift_exception.changed': ShiftExceptionChangedPayload;
   'schedule.impact': ScheduleImpactPayload;
   'balance.adjusted': BalanceAdjustedPayload;
   'team.member_invited': TeamMemberPayload;

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { permissionsFor } from '../test/permissions';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
@@ -13,7 +14,8 @@ const me = {
   id: '1',
   email: 'a@b.c',
   name: 'Ana Souza',
-  role: 'manager',
+  activeRole: { id: 'r', name: 'Gestor' },
+  permissions: permissionsFor('manager'),
   phone: null,
   participatesInRotation: true,
   remindersEnabled: true,
@@ -113,7 +115,7 @@ describe('listagem de equipes', () => {
     renderAt('/teams', [infra, dados]);
     await screen.findByRole('table', { name: 'Equipes' });
     await userEvent.type(screen.getByRole('searchbox'), 'caio');
-    expect(screen.getByText('1 de 2 registros')).toBeTruthy();
+    expect(screen.getByText('1 de 1 registro (2 sem filtro)')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Editar Infra' })).toBeTruthy();
   });
 
@@ -122,12 +124,12 @@ describe('listagem de equipes', () => {
     await screen.findByRole('table', { name: 'Equipes' });
 
     await userEvent.type(screen.getByRole('searchbox'), 'OPERACOES');
-    expect(screen.getByText('1 de 3 registros')).toBeTruthy();
+    expect(screen.getByText('1 de 1 registro (3 sem filtro)')).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Editar Infra' })).toBeNull();
 
     await userEvent.click(screen.getByRole('button', { name: 'Limpar filtros' }));
     await userEvent.selectOptions(screen.getByLabelText('Dashboard'), 'with');
-    expect(screen.getByText('1 de 3 registros')).toBeTruthy();
+    expect(screen.getByText('1 de 1 registro (3 sem filtro)')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Editar Infra' })).toBeTruthy();
 
     await userEvent.type(screen.getByRole('searchbox'), 'zzz');
@@ -335,12 +337,12 @@ describe('listagem de membros da equipe', () => {
     await screen.findByRole('table', { name: 'Membros de Infra' });
 
     await userEvent.type(screen.getByRole('searchbox'), 'BIA');
-    expect(screen.getByText('1 de 2 registros')).toBeTruthy();
+    expect(screen.getByText('1 de 1 registro (2 sem filtro)')).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Editar Ana Souza' })).toBeNull();
 
     await userEvent.click(screen.getByRole('button', { name: 'Limpar filtros' }));
     await userEvent.selectOptions(screen.getByLabelText('Papel'), 'manager');
-    expect(screen.getByText('1 de 2 registros')).toBeTruthy();
+    expect(screen.getByText('1 de 1 registro (2 sem filtro)')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Editar Ana Souza' })).toBeTruthy();
 
     await userEvent.selectOptions(screen.getByLabelText('Rodízio'), 'in');

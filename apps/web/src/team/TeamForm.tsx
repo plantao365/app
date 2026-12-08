@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
+import { usePermissions } from '../auth/usePermissions';
 import { useTeam } from './TeamContext';
 import type { TeamInput } from './TeamContext';
 import { AVATAR_OPTIONS, TeamAvatar } from './TeamAvatar';
 import { TEAMS_PATH, teamMembersPath } from './paths';
-import { ConfirmDialog } from '../ui/ConfirmDialog';
-import { FormActions, FormPage, FormSection } from '../ui/FormPage';
+import { ConfirmDialog, FormActions, FormPage, FormSection } from '@plantao365/web-sdk';
 import './teams.css';
 
 const URL_PATTERN = /^https?:\/\/\S+$/i;
@@ -58,6 +58,7 @@ function TeamFormFields({
   initial: { name: string; dashboardUrl: string; avatar: string | null };
 }) {
   const navigate = useNavigate();
+  const { can } = usePermissions();
   const { create, update, remove } = useTeam();
   const [name, setName] = useState(initial.name);
   const [dashboardUrl, setDashboardUrl] = useState(initial.dashboardUrl);
@@ -181,7 +182,9 @@ function TeamFormFields({
           busy={busy}
           saveDisabled={urlInvalid}
           onCancel={back}
-          onDelete={teamId === undefined ? undefined : () => setConfirming(true)}
+          onDelete={
+            teamId === undefined || !can('team:delete') ? undefined : () => setConfirming(true)
+          }
         />
       </FormPage>
       {confirming && (

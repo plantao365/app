@@ -1,10 +1,12 @@
 import type { Hono } from 'hono';
 import { z } from 'zod';
-import { addDays, localToInstant, shiftDuration } from '@diovanibmotta/plantao365-shared';
+import { addDays, localToInstant, shiftDuration } from '@plantao365/shared';
 import { recordAudit } from '../audit/index.js';
-import { requireRole } from '../auth/authz.js';
+import { requirePermission } from '../auth/authz.js';
+import { getTeamParameters } from '../parameters/index.js';
 import type { AuthEnv } from '../auth/index.js';
 import type { Sql } from '../db.js';
+import { publishEvent } from '../events/publisher.js';
 import { listUnavailableByDate } from '../unavailability/service.js';
 import { runHookInSavepoint } from './hook.js';
 import { getSchedule, listShiftsOfSchedule, lockSchedulesThenShifts } from './service.js';
@@ -67,13 +69,17 @@ export async function validateAssignment(
   input: { date: string; hours: number; userId: string | null; teamId?: string },
 ): Promise<ShiftWarning[]> {
   const warnings: ShiftWarning[] = [];
+  const includePending = input.teamId
+    ? (await getTeamParameters(sql, input.teamId)).includePendingMembers
+    : false;
   if (input.userId === null) {
     if (input.hours > 0) warnings.push({ code: 'unassigned', message: 'Dia sem responsável' });
     return warnings;
   }
   const [user] = await sql<{ active: boolean; participates: boolean; joinedAt: string | null }[]>`
     select u.active,
-      coalesce(m.participates_in_rotation and m.status = 'accepted', false) as participates,
+      coalesce(m.participates_in_rotation
+        and (m.status = 'accepted' or (${includePending} and m.status = 'pending')), false) as participates,
       m.joined_at::text as "joinedAt"
     from users u
     left join team_members m on m.user_id = u.id and m.team_id = ${input.teamId ?? null}
@@ -121,7 +127,7 @@ export function registerEditRoutes(
   deps: { db: Sql; onShiftChanged?: ShiftChangedHook | undefined },
 ): void {
   /** PATCH /schedules/:id/shifts/:shiftId — troca responsável e/ou horário (rascunho ou publicada). */
-  router.patch('/schedules/:id/shifts/:shiftId', requireRole('manager'), async (c) => {
+  router.patch('/schedules/:id/shifts/:shiftId', requirePermission('schedule:edit'), async (c) => {
     const { id, shiftId } = c.req.param();
     const parsed = editShiftBodySchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) {
@@ -179,9 +185,11 @@ export function registerEditRoutes(
         };
       }
       if (userId !== null && userId !== shift.user_id) {
+        const { includePendingMembers } = await getTeamParameters(tx, teamId);
+        const statuses = includePendingMembers ? ['accepted', 'pending'] : ['accepted'];
         const [u] = await tx<{ id: string }[]>`
           select user_id as id from team_members
-          where user_id = ${userId} and team_id = ${teamId} and status = 'accepted'`;
+          where user_id = ${userId} and team_id = ${teamId} and status in ${tx(statuses)}`;
         if (!u) {
           return {
             kind: 'error',
@@ -244,6 +252,15 @@ export function registerEditRoutes(
       const { onShiftChanged } = deps;
       if (published && onShiftChanged) {
         await runHookInSavepoint(tx, (sp) => onShiftChanged(change, sp));
+      }
+      if (published) {
+        await publishEvent(tx, 'schedule.changed', {
+          scheduleId: id,
+          teamId,
+          cause: 'shift_edit',
+          shiftIds: [shiftId],
+          actorId,
+        });
       }
       return { kind: 'ok', warnings, published, change };
     });

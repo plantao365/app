@@ -163,7 +163,7 @@ describe('runReminders', () => {
     expect(mail!.text).toContain('sábado, 14 de março de 2026');
     expect(mail!.text).toContain('das 20:00 às 10:00 (dia seguinte)');
     expect(mail!.text).toContain('14 h');
-    expect(mail!.text).toContain('https://plantao.example.com');
+    expect(mail!.text).toContain('https://plantao.example.com/my-schedule');
   });
 
   it('entrega o lembrete fim a fim pelo SMTP de teste', async () => {

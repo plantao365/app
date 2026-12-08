@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
-import { DEFAULT_SHIFT_TIMES } from '@diovanibmotta/plantao365-shared';
+import { DEFAULT_SHIFT_TIMES } from '@plantao365/shared';
 import { ScheduleAdminPage } from '../pages/ScheduleAdminPage';
 import type { ShiftDto } from '../schedule/types';
 import { ToastViewport } from '../toast/ToastViewport';
@@ -13,6 +13,10 @@ import { ScheduleGenerateForm } from './ScheduleGenerateForm';
 import { ShiftEditForm } from './ShiftEditForm';
 import { ShiftTimeForm } from './ShiftTimeForm';
 import { WorkHoursForm } from './WorkHoursForm';
+
+vi.mock('../auth/AuthContext', () =>
+  import('../test/mock-auth').then((m) => m.authModule('manager')),
+);
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -62,7 +66,8 @@ function mockApi(
     const custom = handler(url, init);
     if (custom) return Promise.resolve(custom);
     const method = init.method ?? 'GET';
-    if (url === '/api/users') return Promise.resolve(json(users));
+    if (url === '/api/users' || url === '/api/users/assignable')
+      return Promise.resolve(json(users));
     if (url === '/api/shift-settings' && method === 'GET') {
       return Promise.resolve(json(DEFAULT_SHIFT_TIMES));
     }
@@ -186,7 +191,7 @@ describe('horários dos plantões', () => {
     await user.selectOptions(screen.getByLabelText('Tipo de dia'), '');
     await user.selectOptions(screen.getByLabelText('Horário'), 'custom');
     expect(names()).toEqual(['Segunda', 'Feriado']);
-    expect(screen.getByText('2 de 8 registros')).toBeTruthy();
+    expect(screen.getByText('2 de 2 registros (8 sem filtro)')).toBeTruthy();
     await user.type(screen.getByRole('searchbox'), 'zzz');
     expect(screen.getByText(/Nenhum registro encontrado/)).toBeTruthy();
   });
@@ -324,7 +329,7 @@ describe('jornada de trabalho', () => {
     await user.selectOptions(screen.getByLabelText('Turno'), 'evening');
     expect(names()).toEqual(['Plantão noturno']);
     expect(screen.getByRole('link', { name: 'Editar período 3' })).toBeTruthy();
-    expect(screen.getByText(/1 de 3 períodos/)).toBeTruthy();
+    expect(screen.getByText(/1 de 1 período \(3 sem filtro\)/)).toBeTruthy();
   });
 
   it('mostra estado vazio com CTA quando não há jornada', async () => {
@@ -577,10 +582,11 @@ describe('escalas: editor', () => {
     it('pagina os plantões e navega entre as páginas', async () => {
       const user = await openMany(manyShifts());
       expect(rowsOf()).toHaveLength(25);
-      expect(screen.getByText('30 de 30 plantões')).toBeTruthy();
+      expect(screen.getByText('25 de 30 plantões')).toBeTruthy();
       await user.click(screen.getByRole('button', { name: 'Próxima' }));
       expect(rowsOf()).toHaveLength(5);
       expect(screen.getByText('2 de 2 páginas')).toBeTruthy();
+      expect(screen.getByText('5 de 30 plantões')).toBeTruthy();
       await user.selectOptions(screen.getByLabelText('Registros por página'), '10');
       expect(rowsOf()).toHaveLength(10);
       expect(screen.getByText('1 de 3 páginas')).toBeTruthy();
@@ -647,6 +653,21 @@ describe('escalas: editor', () => {
       endHour: 9,
     });
     expect(await screen.findByRole('table', { name: 'Plantões da escala' })).toBeTruthy();
+  });
+
+  it('lista no seletor só os membros elegíveis da equipe, mantendo o responsável atual', async () => {
+    const fetchMock = mockApi('draft', (url) =>
+      url === '/api/users/assignable'
+        ? json([{ id: 'u2', name: 'Bruno Lima', active: true }])
+        : undefined,
+    );
+    renderApp('/schedule-admin/schedules/s1/shifts/sh-2026-03-02');
+    await screen.findByRole('heading', { name: 'Editar plantão de 02/03/2026' });
+    const select = screen.getByRole('combobox', { name: 'Responsável' });
+    const labels = Array.from(select.querySelectorAll('option')).map((o) => o.textContent);
+    expect(labels).toContain('Bruno Lima');
+    expect(labels.filter((l) => l?.startsWith('Ana'))).toHaveLength(1);
+    expect(fetchMock.mock.calls.map((c) => c[0])).not.toContain('/api/users');
   });
 
   it('envia só o que mudou: horário sem trocar o responsável', async () => {

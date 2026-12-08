@@ -4,6 +4,7 @@ import { createDb, type Sql } from './db.js';
 import { processDomainEvents } from './events/consumer.js';
 import { loadMigrations, migrateUp } from './migrator.js';
 import { createEventHandlers } from './notifications/handlers.js';
+import { syncCorePermissions } from './permissions/index.js';
 
 export const TEST_DATABASE_URL = process.env['TEST_DATABASE_URL'];
 
@@ -17,9 +18,12 @@ const migrationsDir = path.resolve(import.meta.dirname, '../migrations');
 
 /**
  * Cria um banco temporário isolado (nome aleatório) a partir do servidor de TEST_DATABASE_URL,
- * aplica todas as migrações e devolve a conexão. Seguro para testes em paralelo.
+ * aplica todas as migrações, sincroniza o catálogo de permissões (como o boot da API) e devolve a
+ * conexão. Seguro para testes em paralelo.
  */
-export async function createTestDb(options: { migrate?: boolean } = {}): Promise<TestDb> {
+export async function createTestDb(
+  options: { migrate?: boolean; permissions?: boolean } = {},
+): Promise<TestDb> {
   if (!TEST_DATABASE_URL) throw new Error('TEST_DATABASE_URL não definida');
   const name = `t_${randomBytes(6).toString('hex')}`;
   const admin = createDb(TEST_DATABASE_URL, { max: 1 });
@@ -30,7 +34,10 @@ export async function createTestDb(options: { migrate?: boolean } = {}): Promise
   u.pathname = `/${name}`;
   const url = u.toString();
   const sql = createDb(url, { max: 4 });
-  if (options.migrate !== false) await migrateUp(sql, await loadMigrations(migrationsDir));
+  if (options.migrate !== false) {
+    await migrateUp(sql, await loadMigrations(migrationsDir));
+    if (options.permissions !== false) await syncCorePermissions(sql);
+  }
 
   return {
     sql,

@@ -20,3 +20,5 @@ data:
   SMTP_PORT: '587'
   SMTP_SECURE: 'false'
   SMTP_FROM: ''
+  # Cache dos pacotes extraídos; padrão: diretório temporário do container.
+  # PLUGINS_DIR: /tmp/plantao365-plugins

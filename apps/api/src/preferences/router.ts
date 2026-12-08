@@ -1,7 +1,7 @@
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { recordAudit } from '../audit/index.js';
-import { requireAuth } from '../auth/authz.js';
+import { requirePermission } from '../auth/authz.js';
 import type { AuthEnv } from '../auth/types.js';
 import type { Sql } from '../db.js';
 import { getPreferences, upsertPreferences } from './service.js';
@@ -51,15 +51,12 @@ const dto = (userId: string, prefs: PreferencesDto): UserPreferencesDto => ({ us
 
 export function createPreferencesRouter({ db }: PreferencesRouterDeps): Hono<AuthEnv> {
   const router = new Hono<AuthEnv>();
-  router.use('/me/preferences', requireAuth());
-  router.use('/users/:id/preferences', requireAuth());
-
-  router.get('/me/preferences', async (c) => {
+  router.get('/me/preferences', requirePermission('preference:view-own'), async (c) => {
     const user = c.get('user')!;
     return c.json({ preferences: dto(user.id, await getPreferences(db, user.id)) });
   });
 
-  router.put('/me/preferences', async (c) => {
+  router.put('/me/preferences', requirePermission('preference:edit-own'), async (c) => {
     const user = c.get('user')!;
     const parsed = putBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return invalid(c, parsed.error);
@@ -80,14 +77,7 @@ export function createPreferencesRouter({ db }: PreferencesRouterDeps): Hono<Aut
     return c.json({ preferences: dto(user.id, after) });
   });
 
-  router.get('/users/:id/preferences', async (c) => {
-    const user = c.get('user')!;
-    if (user.role !== 'manager') {
-      return c.json(
-        { error: 'forbidden', message: 'Apenas o gestor consulta preferências de outros membros' },
-        403,
-      );
-    }
+  router.get('/users/:id/preferences', requirePermission('preference:view-team'), async (c) => {
     const notFound = () => c.json({ error: 'not_found', message: 'Usuário não encontrado' }, 404);
     const id = z.uuid().safeParse(c.req.param('id'));
     if (!id.success) return notFound();

@@ -1,6 +1,7 @@
-import type { LocalDate } from '@diovanibmotta/plantao365-shared';
+import type { LocalDate } from '@plantao365/shared';
 import { recordAudit, type AuditJson, type SqlOrTx } from '../audit/index.js';
 import type { Sql } from '../db.js';
+import { publishEvent } from '../events/publisher.js';
 import { lockSchedulesThenShifts } from '../schedules/service.js';
 import type { SwapDto, SwapEventType, SwapKind, SwapShiftInfo, SwapStatus } from './types.js';
 
@@ -218,7 +219,9 @@ export async function checkFeasibility(
     { id: string; active: boolean; participates: boolean; joinedAt: string | null }[]
   >`
     select u.id, u.active,
-      coalesce(m.participates_in_rotation and m.status = 'accepted', false) as participates,
+      coalesce(m.participates_in_rotation and (m.status = 'accepted' or (m.status = 'pending'
+        and coalesce((select p.include_pending_members from team_parameters p
+          where p.team_id = m.team_id), false))), false) as participates,
       m.joined_at::text as "joinedAt"
     from users u
     left join team_members m on m.user_id = u.id
@@ -279,8 +282,11 @@ export async function createSwap(tx: Sql, i: CreateInput): Promise<Result<SwapDt
     return fail(422, 'invalid_counterpart', 'Escolha outro membro para a troca');
   }
   const [cp] = i.teamId
-    ? await tx`select 1 from team_members
-        where user_id = ${i.counterpartId} and team_id = ${i.teamId} and status = 'accepted'`
+    ? await tx`select 1 from team_members m
+        where m.user_id = ${i.counterpartId} and m.team_id = ${i.teamId}
+          and (m.status = 'accepted' or (m.status = 'pending'
+            and coalesce((select p.include_pending_members from team_parameters p
+              where p.team_id = m.team_id), false)))`
     : await tx`select 1 from users where id = ${i.counterpartId}`;
   if (!cp) return fail(404, 'user_not_found', 'Colega não encontrado');
   if (i.teamId) {
@@ -336,7 +342,10 @@ export interface ActionInput {
   action: SwapAction;
   swapId: string;
   actorId: string;
-  actorRole: 'manager' | 'member';
+  /** Alcança trocas em que o autor não é parte. */
+  seesTeam: boolean;
+  /** Pode aprovar e rejeitar. */
+  canDecide: boolean;
   reason: string | null;
   now: Date;
 }
@@ -357,7 +366,7 @@ const nextStatus: Record<SwapAction, SwapStatus> = {
   reject: 'rejected',
 };
 
-/** Estado de origem exigido por ação (gestor só decide após o aceite do colega). */
+/** Estado de origem exigido por ação (a decisão só vem após o aceite do colega). */
 const fromStatuses: Record<SwapAction, SwapStatus[]> = {
   accept: ['pending'],
   decline: ['pending'],
@@ -382,15 +391,14 @@ export async function transitionSwap(
   >`select kind, status, requester_id, counterpart_id, requester_shift_id, counterpart_shift_id
     from swaps where id = ${i.swapId} for update`;
   const visible =
-    locked &&
-    (i.actorRole === 'manager' || [locked.requester_id, locked.counterpart_id].includes(i.actorId));
+    locked && (i.seesTeam || [locked.requester_id, locked.counterpart_id].includes(i.actorId));
   if (!locked || !visible) return fail(404, 'not_found', 'Solicitação não encontrada');
 
   let allowed: boolean;
   if (i.action === 'accept' || i.action === 'decline')
     allowed = locked.counterpart_id === i.actorId;
   else if (i.action === 'cancel') allowed = locked.requester_id === i.actorId;
-  else allowed = i.actorRole === 'manager';
+  else allowed = i.canDecide;
   if (!allowed) return fail(403, 'forbidden', 'Você não pode executar esta ação na solicitação');
   if (!fromStatuses[i.action].includes(locked.status)) {
     return fail(409, 'invalid_state', 'A solicitação não está em um estado que permita esta ação');
@@ -453,6 +461,22 @@ export async function transitionSwap(
       after: { date: c.date, userId: c.to },
       reason: `Troca de plantão aprovada (solicitação ${swap.id})`,
     });
+  }
+  if (shiftsChanged.length > 0) {
+    const schedules = await tx<{ schedule_id: string; team_id: string; shift_ids: string[] }[]>`
+      select s.schedule_id, sc.team_id, array_agg(s.id::text order by s.id) as shift_ids
+      from shifts s join schedules sc on sc.id = s.schedule_id
+      where s.id in ${tx(shiftsChanged.map((c) => c.id))} and sc.status = 'published'
+      group by s.schedule_id, sc.team_id`;
+    for (const sc of schedules) {
+      await publishEvent(tx, 'schedule.changed', {
+        scheduleId: sc.schedule_id,
+        teamId: sc.team_id,
+        cause: 'swap',
+        shiftIds: sc.shift_ids,
+        actorId: i.actorId,
+      });
+    }
   }
   await recordAudit(tx, {
     actorId: i.actorId,

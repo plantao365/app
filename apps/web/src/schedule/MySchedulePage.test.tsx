@@ -5,6 +5,12 @@ import userEvent from '@testing-library/user-event';
 import { MySchedulePage } from '../pages/MySchedulePage';
 import type { ShiftDto } from './types';
 
+vi.mock('../auth/AuthContext', async () => {
+  const { permissionsFor } = await import('../test/permissions');
+  const user = { id: 'u1', name: 'Ana', permissions: permissionsFor('member') };
+  return { useAuth: () => ({ user, status: 'authenticated' }) };
+});
+
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 

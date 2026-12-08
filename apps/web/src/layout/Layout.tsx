@@ -1,15 +1,43 @@
 import { useEffect, useState } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router';
-import { APP_NAME } from '@diovanibmotta/plantao365-shared';
+import { Link, NavLink, Outlet, useLocation } from 'react-router';
+import { APP_NAME } from '@plantao365/shared';
 import { useAuth } from '../auth/AuthContext';
-import { TeamProvider, useRole, useTeam } from '../team/TeamContext';
+import { ACCESS } from '../auth/access';
+import { usePermissions } from '../auth/usePermissions';
+import { TeamProvider, useTeam } from '../team/TeamContext';
 import { effectiveTheme, setTheme, type Theme } from '../theme';
 import { Avatar } from './Avatar';
 import { ConfigWarningsBanner } from './ConfigWarningsBanner';
 import { BrandMark, Icon } from './icons';
-import { NAV_GROUP_LABELS, PROFILE_PATH, navItemsFor, type NavGroup } from './nav';
+import { VersionInfo } from './VersionInfo';
+import { PROFILE_PATH, navGroupsFor, navItemsFor, pluginNavItems, type NavGroup } from './nav';
+import { PluginProvider, usePlugins } from '../plugins/PluginContext';
 
-const GROUP_ORDER: NavGroup[] = ['schedule', 'admin'];
+const COLLAPSED_KEY = 'plantao365-nav-collapsed';
+
+/** Seções recolhidas do menu, lembradas neste navegador. */
+function useCollapsedGroups() {
+  const [collapsed, setCollapsed] = useState<string[]>(() => {
+    try {
+      const saved: unknown = JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? '[]');
+      return Array.isArray(saved) ? saved : [];
+    } catch {
+      return [];
+    }
+  });
+  const toggle = (group: NavGroup) => {
+    const next = collapsed.includes(group)
+      ? collapsed.filter((g) => g !== group)
+      : [...collapsed, group];
+    setCollapsed(next);
+    try {
+      localStorage.setItem(COLLAPSED_KEY, JSON.stringify(next));
+    } catch {
+      // Sem armazenamento (modo privado): vale só nesta sessão.
+    }
+  };
+  return [collapsed, toggle] as const;
+}
 
 function ThemeToggle() {
   const [theme, setCurrent] = useState<Theme>(effectiveTheme);
@@ -69,7 +97,9 @@ function TeamSwitcher() {
 export function Layout() {
   return (
     <TeamProvider>
-      <LayoutShell />
+      <PluginProvider>
+        <LayoutShell />
+      </PluginProvider>
     </TeamProvider>
   );
 }
@@ -77,9 +107,11 @@ export function Layout() {
 function LayoutShell() {
   const { user, logout } = useAuth();
   const { activeTeam, loading } = useTeam();
-  const role = useRole();
+  const { can, activeRole } = usePermissions();
+  const { plugins, navGroups } = usePlugins();
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
+  const [collapsed, toggleGroup] = useCollapsedGroups();
 
   // Esc fecha o drawer no mobile.
   useEffect(() => {
@@ -89,28 +121,29 @@ function LayoutShell() {
     return () => document.removeEventListener('keydown', onKey);
   }, [open]);
 
-  if (!user || !role) return null;
-  const items = navItemsFor(role);
-  const roleLabel = user.isMaster
-    ? 'Master'
-    : { manager: 'Gestor', member: 'Membro', guest: 'Convidado' }[role];
+  if (!user) return null;
+  // Sem as permissões da equipe ativa (carga inicial ou troca de equipe) não há menu: nenhum item
+  // proibido pisca na tela.
+  const items = loading ? [] : navItemsFor(can, pluginNavItems(plugins, navGroups));
+  const roleLabel = loading ? '' : user.isMaster ? 'Master' : (activeRole?.name ?? 'Convidado');
+  const hasProfile = can(ACCESS.profile);
   const current = pathname.startsWith(PROFILE_PATH)
     ? { label: 'Perfil' }
     : items.find((item) => pathname === item.to || pathname.startsWith(`${item.to}/`));
 
   return (
     <>
-      {role === 'manager' && <ConfigWarningsBanner />}
+      {!loading && can('system-warning:view') && <ConfigWarningsBanner />}
       <div className="app">
         <a className="skip-link" href="#conteudo">
           Ir para o conteúdo
         </a>
         <aside id="sidebar" className={open ? 'sidebar open' : 'sidebar'}>
           <div className="sidebar-head">
-            <span className="brand">
+            <Link to="/home" className="brand" onClick={() => setOpen(false)}>
               <BrandMark />
               {APP_NAME}
-            </span>
+            </Link>
             <button
               type="button"
               className="icon-btn sidebar-close"
@@ -120,35 +153,52 @@ function LayoutShell() {
               <Icon name="close" />
             </button>
           </div>
-          <nav aria-label="Principal" className="sidebar-nav" onClick={() => setOpen(false)}>
-            {GROUP_ORDER.map((group) => {
-              const groupItems = items.filter((item) => item.group === group);
-              if (groupItems.length === 0) return null;
-              return (
-                <div key={group} className="nav-group">
-                  <p className="nav-group-label" aria-hidden="true">
-                    {NAV_GROUP_LABELS[group]}
-                  </p>
-                  <ul>
-                    {groupItems.map((item) => (
-                      <li key={item.to}>
-                        <NavLink to={item.to}>
-                          <Icon name={item.icon} />
-                          {item.label}
-                        </NavLink>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              );
-            })}
-          </nav>
+          {loading ? (
+            <div className="sidebar-nav" aria-busy="true" />
+          ) : (
+            <nav
+              aria-label="Principal"
+              className="sidebar-nav"
+              // Só navegar fecha o drawer no mobile; recolher seção mantém aberto.
+              onClick={(e) => (e.target as Element).closest('a') && setOpen(false)}
+            >
+              {navGroupsFor(navGroups).map(({ id: group, label: groupLabel }) => {
+                const groupItems = items.filter((item) => item.group === group);
+                if (groupItems.length === 0) return null;
+                const expanded = !collapsed.includes(group);
+                return (
+                  <div key={group} className="nav-group">
+                    <button
+                      type="button"
+                      className="nav-group-toggle"
+                      aria-expanded={expanded}
+                      aria-controls={`nav-${group}`}
+                      onClick={() => toggleGroup(group)}
+                    >
+                      {groupLabel}
+                      <Icon name="chevron" size={14} />
+                    </button>
+                    <ul id={`nav-${group}`} hidden={!expanded}>
+                      {groupItems.map((item) => (
+                        <li key={item.to}>
+                          <NavLink to={item.to}>
+                            <Icon name={item.icon} paths={item.iconPaths} />
+                            {item.label}
+                          </NavLink>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                );
+              })}
+            </nav>
+          )}
           <TeamSwitcher />
           <div className="sidebar-foot">
             <NavLink
-              to={role === 'guest' ? '/schedule' : PROFILE_PATH}
+              to={hasProfile ? PROFILE_PATH : (items[0]?.to ?? '/home')}
               className="who-link"
-              title={role === 'guest' ? user.email : 'Meu perfil'}
+              title={hasProfile ? 'Meu perfil' : user.email}
               onClick={() => setOpen(false)}
             >
               <Avatar userId={user.id} name={user.name} />
@@ -162,6 +212,7 @@ function LayoutShell() {
               Sair
             </button>
           </div>
+          {!loading && can('system-version:view') && <VersionInfo />}
         </aside>
         {open && <div className="scrim" aria-hidden="true" onClick={() => setOpen(false)} />}
         <div className="main-col">

@@ -1,13 +1,19 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
+import {
+  Breadcrumb,
+  EmptyState,
+  FilterBar,
+  normalizeSearch,
+  PageHeader,
+  Pagination,
+  usePagination,
+} from '@plantao365/web-sdk';
 import { api } from '../api/client';
+import { usePermissions } from '../auth/usePermissions';
 import { Avatar } from '../layout/Avatar';
+import { useRoleOptions } from '../members/RoleSelect';
 import { describeError, ROLE_OPTIONS } from '../members/types';
-import { EmptyState } from '../ui/EmptyState';
-import { FilterBar, normalizeSearch } from '../ui/FilterBar';
-import { Breadcrumb } from '../ui/FormPage';
-import { PageHeader } from '../ui/PageHeader';
-import { Pagination, usePagination } from '../ui/Pagination';
 import type { Team } from './TeamContext';
 import { TeamScope, membersCrumbs } from './TeamMembersPage';
 import { teamMemberPath, teamMembersNewPath } from './paths';
@@ -16,7 +22,6 @@ import { STATUS_OPTIONS, formatJoinedAt, roleLabel, sortTeamMembers } from './te
 import type { InvitationStatus, TeamMember } from './team-member-types';
 import './teams.css';
 
-type RoleFilter = '' | 'manager' | 'member';
 type RotationFilter = '' | 'in' | 'out';
 type StatusFilter = '' | InvitationStatus;
 
@@ -32,10 +37,16 @@ function TeamMembersTable({ team }: { team: Team }) {
   const [items, setItems] = useState<TeamMember[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
-  const [role, setRole] = useState<RoleFilter>('');
+  // Id do papel cadastrado ou, sem acesso à lista de papéis, 'manager'/'member'.
+  const [role, setRole] = useState('');
   const [rotation, setRotation] = useState<RotationFilter>('');
   const [status, setStatus] = useState<StatusFilter>('');
   const [busyId, setBusyId] = useState<string | null>(null);
+  const roles = useRoleOptions();
+  const { can } = usePermissions();
+  const canLink = can('team-member:edit');
+  const action = can(['team-member:edit', 'team-member:delete']) ? 'Editar' : 'Ver';
+  const roleOptions = roles ? roles.map((r) => ({ value: r.id, label: r.name })) : ROLE_OPTIONS;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -55,7 +66,7 @@ function TeamMembersTable({ team }: { team: Team }) {
     return (items ?? []).filter(
       (m) =>
         (!term || normalizeSearch(`${m.name} ${m.email}`).includes(term)) &&
-        (!role || m.role === role) &&
+        (!role || m.roleId === role || m.role === role) &&
         (!rotation || (rotation === 'in') === m.participatesInRotation) &&
         (!status || m.status === status),
     );
@@ -87,11 +98,11 @@ function TeamMembersTable({ team }: { team: Team }) {
     }
   };
 
-  const cta = (
+  const cta = canLink ? (
     <Link to={teamMembersNewPath(team.id)} className="btn primary">
       Vincular membro
     </Link>
-  );
+  ) : undefined;
 
   return (
     <section>
@@ -125,13 +136,9 @@ function TeamMembersTable({ team }: { team: Team }) {
             onClear={clear}
             clearable={Boolean(search || role || rotation || status)}
           >
-            <select
-              aria-label="Papel"
-              value={role}
-              onChange={(e) => setRole(e.target.value as RoleFilter)}
-            >
+            <select aria-label="Papel" value={role} onChange={(e) => setRole(e.target.value)}>
               <option value="">Qualquer papel</option>
-              {ROLE_OPTIONS.map((o) => (
+              {roleOptions.map((o) => (
                 <option key={o.value} value={o.value}>
                   {o.label}
                 </option>
@@ -193,14 +200,14 @@ function TeamMembersTable({ team }: { team: Team }) {
                         </span>
                       </th>
                       <td>{m.email}</td>
-                      <td>{roleLabel(m.role)}</td>
+                      <td>{roleLabel(m, roles)}</td>
                       <td>{m.participatesInRotation ? 'Participa' : 'Fora do rodízio'}</td>
                       <td>
                         <InvitationStatusBadge status={m.status} />
                       </td>
                       <td>{formatJoinedAt(m.joinedAt)}</td>
                       <td className="ui-col-actions">
-                        {m.status !== 'accepted' && (
+                        {canLink && m.status !== 'accepted' && (
                           <button
                             type="button"
                             className="btn sm"
@@ -217,10 +224,10 @@ function TeamMembersTable({ team }: { team: Team }) {
                         <Link
                           to={teamMemberPath(team.id, m.id)}
                           className="btn sm"
-                          aria-label={`Editar ${m.name}`}
+                          aria-label={`${action} ${m.name}`}
                           onClick={(ev) => ev.stopPropagation()}
                         >
-                          Editar
+                          {action}
                         </Link>
                       </td>
                     </tr>

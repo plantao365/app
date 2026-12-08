@@ -7,7 +7,7 @@ import {
   recordAudit,
   saveAuditRetentionDays,
 } from '../audit/index.js';
-import { requireAuth, requireRole } from '../auth/authz.js';
+import { requirePermission } from '../auth/authz.js';
 import type { AuthEnv } from '../auth/index.js';
 import type { Sql } from '../db.js';
 import { requireTeam } from '../teams/middleware.js';
@@ -41,11 +41,11 @@ const retentionBody = z
 /** GET/PUT /parameters: parâmetros da equipe ativa. Valem para as próximas escalas geradas. */
 export function createParametersRouter({ db }: ParametersRouterDeps): Hono<AuthEnv> {
   const router = new Hono<AuthEnv>();
-  router.use('*', requireAuth(), requireTeam());
+  router.get('/parameters', requirePermission('parameter:view'), requireTeam(), async (c) =>
+    c.json(await getTeamParameters(db, c.get('teamId')!)),
+  );
 
-  router.get('/parameters', async (c) => c.json(await getTeamParameters(db, c.get('teamId')!)));
-
-  router.put('/parameters', requireRole('manager'), async (c) => {
+  router.put('/parameters', requirePermission('parameter:edit'), requireTeam(), async (c) => {
     const parsed = putBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) {
       return c.json(
@@ -79,12 +79,13 @@ export function createParametersRouter({ db }: ParametersRouterDeps): Hono<AuthE
     return c.json(after);
   });
 
-  // Retenção da auditoria é global (audit_log não é separado por equipe); só gestor altera.
-  router.get('/parameters/audit-retention', async (c) =>
+  // Retenção da auditoria é global (audit_log não é separado por equipe), mas segue as mesmas
+  // permissões dos demais parâmetros.
+  router.get('/parameters/audit-retention', requirePermission('parameter:view'), async (c) =>
     c.json({ days: await getAuditRetentionDays(db) }),
   );
 
-  router.put('/parameters/audit-retention', requireRole('manager'), async (c) => {
+  router.put('/parameters/audit-retention', requirePermission('parameter:edit'), async (c) => {
     const parsed = retentionBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) {
       return c.json(

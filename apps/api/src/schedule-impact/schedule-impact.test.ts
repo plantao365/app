@@ -8,6 +8,7 @@ import {
   assessShiftConflicts,
   createScheduleImpactNotifier,
 } from './service.js';
+import { memberRoleId } from '../permissions/index.js';
 
 const TEAM = '00000000-0000-0000-0000-000000000001';
 const BASE = 'https://plantao.example';
@@ -22,10 +23,10 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])(
 
     async function user(name: string, role: 'manager' | 'member'): Promise<string> {
       const [r] = await sql<{ id: string }[]>`
-        insert into users (name, email, role)
-        values (${name}, ${`${name.toLowerCase()}@example.com`}, ${role}) returning id`;
-      await sql`insert into team_members (team_id, user_id, role)
-        values (${TEAM}, ${r!.id}, ${role})`;
+        insert into users (name, email)
+        values (${name}, ${`${name.toLowerCase()}@example.com`}) returning id`;
+      await sql`insert into team_members (team_id, user_id, role_id)
+        values (${TEAM}, ${r!.id}, ${memberRoleId(role)})`;
       return r!.id;
     }
 

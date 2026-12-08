@@ -2,7 +2,6 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import type { ReactNode } from 'react';
 import { api, setActiveTeamId } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
-import type { Role } from '../auth/AuthContext';
 
 export interface Team {
   id: string;
@@ -11,8 +10,11 @@ export interface Team {
   avatar?: string | null;
   /** Nomes dos gestores da equipe. */
   managers?: string[];
-  /** Papel do usuário nesta equipe (o do usuário, para master e convidado). */
-  role?: Role;
+  /**
+   * Papel do usuário nesta equipe no vocabulário antigo (a API ainda o deriva). Só decide quais
+   * equipes aparecem como destino de novos membros; telas e botões usam `usePermissions`.
+   */
+  role?: 'manager' | 'member' | 'guest';
   participatesInRotation?: boolean;
 }
 
@@ -54,7 +56,7 @@ const writeStored = (id: string) => {
 const TeamContext = createContext<TeamState | null>(null);
 
 export function TeamProvider({ children }: { children: ReactNode }) {
-  const { user } = useAuth();
+  const { user, refreshPermissions } = useAuth();
   const userId = user?.id;
   const [teams, setTeams] = useState<Team[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -77,11 +79,13 @@ export function TeamProvider({ children }: { children: ReactNode }) {
         if (!controller.signal.aborted) console.error(err);
         apply([], null);
       })
+      // Menus e telas só aparecem com as permissões da equipe ativa já carregadas.
+      .then(() => (controller.signal.aborted ? undefined : refreshPermissions({ force: true })))
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [userId, apply]);
+  }, [userId, apply, refreshPermissions]);
 
   const select = useCallback(
     (id: string) => {
@@ -89,8 +93,11 @@ export function TeamProvider({ children }: { children: ReactNode }) {
       writeStored(id);
       setActiveTeamId(id);
       setActiveId(id);
+      // As permissões são por equipe: nada é exibido até chegarem as da equipe escolhida.
+      setLoading(true);
+      void refreshPermissions({ force: true }).finally(() => setLoading(false));
     },
-    [teams],
+    [teams, refreshPermissions],
   );
 
   const create = useCallback(
@@ -108,9 +115,10 @@ export function TeamProvider({ children }: { children: ReactNode }) {
         [...teams, team].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
         activeId ?? team.id,
       );
+      void refreshPermissions({ force: true });
       return team;
     },
-    [teams, activeId, apply, user],
+    [teams, activeId, apply, user, refreshPermissions],
   );
 
   const update = useCallback(
@@ -137,8 +145,9 @@ export function TeamProvider({ children }: { children: ReactNode }) {
         teams.filter((t) => t.id !== id),
         activeId === id ? null : activeId,
       );
+      void refreshPermissions({ force: true });
     },
-    [teams, activeId, apply],
+    [teams, activeId, apply, refreshPermissions],
   );
 
   const value = useMemo<TeamState>(
@@ -171,11 +180,4 @@ export function useActiveTeam(): Team | null {
 export function useManageableTeams(): Team[] {
   const teams = useContext(TeamContext)?.teams;
   return useMemo(() => (teams ?? []).filter((t) => t.role === 'manager'), [teams]);
-}
-
-/** Papel do usuário na equipe ativa; sem equipe, o papel global. Funciona fora do TeamProvider. */
-export function useRole(): Role | null {
-  const { user } = useAuth();
-  const ctx = useContext(TeamContext);
-  return ctx?.activeTeam?.role ?? user?.role ?? null;
 }

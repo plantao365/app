@@ -41,7 +41,9 @@ export function renderReminder(row: ShiftSummary & { name: string }, appBaseUrl?
         `(${formatDateShort(row.date)}, ${formatShiftPeriod(row.startsAt, row.endsAt)}).`,
     ],
     shifts: [row],
-    action: appBaseUrl ? { label: 'Abrir minha escala', url: appBaseUrl } : undefined,
+    action: appBaseUrl
+      ? { label: 'Abrir minha escala', url: new URL('/my-schedule', appBaseUrl).href }
+      : undefined,
   });
 }
 
