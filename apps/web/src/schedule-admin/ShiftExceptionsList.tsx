@@ -1,6 +1,6 @@
 import { usePermissions } from '../auth/usePermissions';
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link } from 'react-router';
 import { formatMinute, shiftDuration } from '@plantao365/shared';
 import type { ShiftException } from '@plantao365/shared';
 import { api } from '../api/client';
@@ -22,7 +22,6 @@ type WorkFilter = '' | 'default' | 'custom';
 
 /** Listagem das exceções de horário por data; cadastro, edição e exclusão ficam no formulário. */
 export function ShiftExceptionsList() {
-  const navigate = useNavigate();
   const [items, setItems] = useState<ShiftException[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
@@ -139,11 +138,7 @@ export function ShiftExceptionsList() {
                 </thead>
                 <tbody>
                   {pager.slice.map((e) => (
-                    <tr
-                      key={e.date}
-                      onClick={() => void navigate(exceptionPath(e.date))}
-                      style={{ cursor: 'pointer' }}
-                    >
+                    <tr key={e.date}>
                       <td>{formatDate(e.date)}</td>
                       <td>{e.note ?? ''}</td>
                       <td>
@@ -170,7 +165,6 @@ export function ShiftExceptionsList() {
                           to={exceptionPath(e.date)}
                           className="btn sm"
                           aria-label={`Editar exceção de ${formatDate(e.date)}`}
-                          onClick={(ev) => ev.stopPropagation()}
                         >
                           Editar
                         </Link>

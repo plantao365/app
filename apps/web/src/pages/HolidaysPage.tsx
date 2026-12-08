@@ -1,6 +1,6 @@
 import { usePermissions } from '../auth/usePermissions';
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link } from 'react-router';
 import { api } from '../api/client';
 import { HOLIDAYS_NEW_PATH, holidayPath } from '../holidays/paths';
 import { errorMessage, formatHolidayDate, scopeLabel, SCOPES } from '../holidays/types';
@@ -18,7 +18,6 @@ type Outcome = { error: string } | { items: Holiday[] };
 
 /** Listagem de feriados; cadastro, edição e exclusão ficam no formulário. */
 export function HolidaysPage() {
-  const navigate = useNavigate();
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [search, setSearch] = useState('');
   const [year, setYear] = useState('');
@@ -136,15 +135,7 @@ export function HolidaysPage() {
                 </thead>
                 <tbody>
                   {pager.slice.map((h) => (
-                    <tr
-                      key={h.id}
-                      {...(canEdit
-                        ? {
-                            onClick: () => void navigate(holidayPath(h.id)),
-                            style: { cursor: 'pointer' },
-                          }
-                        : {})}
-                    >
+                    <tr key={h.id}>
                       <td>{formatHolidayDate(h.date)}</td>
                       <td>{h.name}</td>
                       <td>
@@ -156,7 +147,6 @@ export function HolidaysPage() {
                             to={holidayPath(h.id)}
                             className="btn sm"
                             aria-label={`Editar ${h.name}`}
-                            onClick={(ev) => ev.stopPropagation()}
                           >
                             Editar
                           </Link>

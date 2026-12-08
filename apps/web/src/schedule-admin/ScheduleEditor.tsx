@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link } from 'react-router';
 import { dayOfWeek } from '@plantao365/shared';
 import type { DayType } from '@plantao365/shared';
 import { api, describeApiError } from '../api/client';
@@ -48,7 +48,6 @@ export function ScheduleEditor({
   onBack,
 }: ScheduleEditorProps) {
   const published = schedule.status === 'published';
-  const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const [confirmDates, setConfirmDates] = useState<string[] | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
@@ -254,8 +253,6 @@ export function ScheduleEditor({
               return (
                 <tr
                   key={shift.id}
-                  onClick={vacation ? undefined : () => void navigate(editPath)}
-                  style={vacation ? undefined : { cursor: 'pointer' }}
                   className={`sad-shift-row${
                     shift.dayType === 'holiday'
                       ? ' sad-shift-row--holiday'
@@ -286,10 +283,7 @@ export function ScheduleEditor({
                         type="button"
                         className="btn sm sad-conflict-btn"
                         aria-label={`Ver motivo do conflito em ${formatDate(shift.date)}`}
-                        onClick={(ev) => {
-                          ev.stopPropagation();
-                          setConflictShift(shift);
-                        }}
+                        onClick={() => setConflictShift(shift)}
                       >
                         ⚠ Ver motivo
                       </button>
@@ -303,7 +297,6 @@ export function ScheduleEditor({
                         to={editPath}
                         className="btn sm"
                         aria-label={`Editar plantão de ${formatDate(shift.date)}`}
-                        onClick={(ev) => ev.stopPropagation()}
                       >
                         Editar
                       </Link>

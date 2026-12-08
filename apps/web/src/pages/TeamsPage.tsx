@@ -1,6 +1,6 @@
 import { usePermissions } from '../auth/usePermissions';
 import { useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link } from 'react-router';
 import { useTeam } from '../team/TeamContext';
 import { TeamAvatar } from '../team/TeamAvatar';
 import { TEAMS_NEW_PATH, teamMembersPath, teamPath } from '../team/paths';
@@ -18,7 +18,6 @@ type DashboardFilter = '' | 'with' | 'without';
 
 /** Listagem das equipes; cadastro, edição e exclusão ficam no formulário. */
 export function TeamsPage() {
-  const navigate = useNavigate();
   const { teams, activeTeam, loading } = useTeam();
   const [search, setSearch] = useState('');
   const [dashboard, setDashboard] = useState<DashboardFilter>('');
@@ -97,15 +96,7 @@ export function TeamsPage() {
                 </thead>
                 <tbody>
                   {pager.slice.map((t) => (
-                    <tr
-                      key={t.id}
-                      {...(canEdit
-                        ? {
-                            onClick: () => void navigate(teamPath(t.id)),
-                            style: { cursor: 'pointer' },
-                          }
-                        : {})}
-                    >
+                    <tr key={t.id}>
                       <th scope="row">
                         <span className="teams-name-cell">
                           <TeamAvatar name={t.name} avatar={t.avatar} />
@@ -129,7 +120,6 @@ export function TeamsPage() {
                             target="_blank"
                             rel="noopener noreferrer"
                             aria-label={`Abrir dashboard de ${t.name}`}
-                            onClick={(ev) => ev.stopPropagation()}
                           >
                             Abrir dashboard
                           </a>
@@ -143,7 +133,6 @@ export function TeamsPage() {
                             to={teamMembersPath(t.id)}
                             className="btn sm"
                             aria-label={`Membros de ${t.name}`}
-                            onClick={(ev) => ev.stopPropagation()}
                           >
                             Membros
                           </Link>
@@ -153,7 +142,6 @@ export function TeamsPage() {
                             to={teamPath(t.id)}
                             className="btn sm"
                             aria-label={`Editar ${t.name}`}
-                            onClick={(ev) => ev.stopPropagation()}
                           >
                             Editar
                           </Link>

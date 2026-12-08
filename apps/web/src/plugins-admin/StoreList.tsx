@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link } from 'react-router';
 import {
   EmptyState,
   FilterBar,
@@ -14,7 +14,6 @@ import { useLoad } from './useLoad';
 
 /** Catálogo da loja com o estado de cada plugin nesta instância. */
 export function StoreList() {
-  const navigate = useNavigate();
   const { data, error } = useLoad<{ plugins: StoreItem[] }>('/api/plugins/catalog');
   const items = data?.plugins;
   const [search, setSearch] = useState('');
@@ -86,11 +85,7 @@ export function StoreList() {
                 </thead>
                 <tbody>
                   {pager.slice.map((p) => (
-                    <tr
-                      key={p.id}
-                      onClick={() => void navigate(storePluginPath(p.id))}
-                      style={{ cursor: 'pointer' }}
-                    >
+                    <tr key={p.id}>
                       <td>
                         {p.name}
                         {p.description && <span className="muted block">{p.description}</span>}
@@ -107,7 +102,6 @@ export function StoreList() {
                           to={storePluginPath(p.id)}
                           className="btn sm"
                           aria-label={`Abrir ${p.name}`}
-                          onClick={(ev) => ev.stopPropagation()}
                         >
                           Abrir
                         </Link>
