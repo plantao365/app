@@ -31,10 +31,14 @@ apps/
   web/            SPA React
 packages/
   shared/         regras de domínio compartilhadas (@plantao365/shared)
+  plugin-sdk/     contrato do kernel e CLI plantao-plugin (@plantao365/plugin-sdk)
+  web-sdk/        design system e SDK do front dos plugins (@plantao365/web-sdk)
+e2e/              Playwright: aparência do plugin e papéis/permissões
 deploy/k8s/       manifests Kubernetes (Kustomize)
+docs/             permissões, plugins e ADRs
 ```
 
-Convenções de código, rotas e padrão de telas: [CLAUDE.md](CLAUDE.md).
+Convenções de código, rotas e padrão de telas: [CLAUDE.md](CLAUDE.md). Plugins moram em repositório próprio: [emergency-contacts-plugin](https://github.com/plantao365/emergency-contacts-plugin) (referência) e [splunk-on-call-plugin](https://github.com/plantao365/splunk-on-call-plugin).
 
 ### Papéis e permissões
 
@@ -87,7 +91,7 @@ TEST_DATABASE_URL=postgres://usuario:senha@localhost:5432/postgres npm test
 
 Versionamento automático com [semantic-release](https://semantic-release.gitbook.io) e [Gitmoji](https://gitmoji.dev) a cada push em `main`: tag `vX.Y.Z`, `CHANGELOG.md` e GitHub Release. Cada release publica:
 
-- `@plantao365/shared` e `@plantao365/api` no GitHub Packages (npm);
+- `@plantao365/shared`, `@plantao365/api`, `@plantao365/plugin-sdk` e `@plantao365/web-sdk` no GitHub Packages (npm);
 - imagens `ghcr.io/plantao365/app-api` e `ghcr.io/plantao365/app` (API + front), tags `X.Y.Z`, `X.Y` e `latest`.
 
 Regras de commit em [CONTRIBUTING.md](CONTRIBUTING.md).
