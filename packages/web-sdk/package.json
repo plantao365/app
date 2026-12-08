@@ -1,6 +1,6 @@
 {
   "name": "@plantao365/web-sdk",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "SDK do front para plugins do Plantão365: componentes, API e contrato de telas, menus e slots",
   "license": "AGPL-3.0-only",
   "repository": {

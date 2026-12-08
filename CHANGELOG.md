@@ -1,3 +1,8 @@
+# [v2.1.1](https://github.com/plantao365/app/compare/v2.1.0...v2.1.1) (2026-12-08)
+
+## 🐛 Bug Fixes
+- [`f5b0ebf`](https://github.com/plantao365/app/commit/f5b0ebf)  fix(web): alinha campos do formulário de membro da equipe
+
 # [v2.1.0](https://github.com/plantao365/app/compare/v2.0.0...v2.1.0) (2026-12-08)
 
 ## ✨ New Features
