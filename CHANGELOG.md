@@ -1,3 +1,8 @@
+# [v2.4.0](https://github.com/plantao365/app/compare/v2.3.0...v2.4.0) (2026-12-09)
+
+## ✨ New Features
+- [`40e2ba8`](https://github.com/plantao365/app/commit/40e2ba8)  feat(api): versão usa o git como fallback de commit e data no dev
+
 # [v2.3.0](https://github.com/plantao365/app/compare/v2.2.0...v2.3.0) (2026-12-08)
 
 ## ✨ New Features
