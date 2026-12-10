@@ -131,6 +131,22 @@ Plugin que precisa consultar dados do core declara em `requires` o que quer; o a
 - Acesso novo = novo escopo em `CORE_SCOPES` (plugin-sdk) e em `CORE_ACCESS` (`apps/api/src/plugins/core-access.ts`), com o recurso em `createCoreContext`. Adicionar escopo é mudança de minor no contrato.
 - Isto limita o que o `ctx.core` entrega; o plugin ainda roda no processo da API e enxerga `ctx.db`. O isolamento real fica no milestone do marketplace.
 
+## Criptografia de segredos (`ctx.crypto`)
+
+Credenciais e tokens que o plugin precisa guardar no banco passam por `ctx.crypto`, nunca por chave própria. A chave é a env `ENCRYPTION_KEY` do servidor (`"<versão>:<base64 de 32 bytes>[,...]"`; gere com `echo "1:$(openssl rand -base64 32)"`).
+
+```ts
+if (!ctx.crypto.available) ctx.logger.warn({}, 'ENCRYPTION_KEY ausente: integração desabilitada');
+const blob = ctx.crypto.encrypt(apiKey, [teamId, 'api_key']); // grave o blob na coluna
+const plain = ctx.crypto.decrypt(blob, [teamId, 'api_key']); // mesmo contexto, senão lança
+```
+
+- AES-256-GCM com envelope: cada valor tem uma chave de dados aleatória, cifrada pela chave mestra. O `context` entra na AAD: copiar o blob para outra linha ou campo falha ao decifrar. Partes não vazias e sem `|`; inclua o dono (equipe) e o campo.
+- Rotação: acrescente uma versão nova (`1:...,2:...`). A maior cifra, as demais só decifram; `versionOf(blob)` diz o que ainda usa a versão antiga para re-cifrar.
+- Sem `ENCRYPTION_KEY`, `available` é `false` e `encrypt`/`decrypt` lançam `encryption_unavailable`: trate no `setup` e responda 503 nas rotas que dependem.
+- Perder a chave perde os segredos cifrados; guarde-a fora do banco e do repositório.
+- O mesmo formato vale para uso no core (`apps/api/src/crypto`).
+
 ## Migração do SDK (1.x para 2.0)
 
 O kernel 2.0.0 troca papel por permissão. Plugin com `kernelApi` `^1.x` é recusado no install; para migrar:
@@ -171,7 +187,7 @@ Depois de atualizar o plugin, o Admin concede as permissões novas aos papéis e
 
 ## Versionamento do contrato (`KERNEL_API_VERSION`)
 
-O contrato do kernel tem versão própria, `KERNEL_API_VERSION` em `apps/api/src/plugins/types.ts` (hoje `2.5.0`), independente da versão do app. O plugin declara a faixa aceita em `kernelApi`, sempre no formato `^MAJOR.MINOR.PATCH`.
+O contrato do kernel tem versão própria, `KERNEL_API_VERSION` em `apps/api/src/plugins/types.ts` (hoje `2.6.0`), independente da versão do app. O plugin declara a faixa aceita em `kernelApi`, sempre no formato `^MAJOR.MINOR.PATCH`.
 
 - O kernel instala o plugin se o **major** for o mesmo e o kernel for **igual ou mais novo** que o pedido. Exemplo: kernel `1.1.0` aceita `^1.0.0` e `^1.1.0`, recusa `^1.2.0` e `^2.0.0`.
 - **Patch**: correção sem mudar o contrato.
@@ -183,6 +199,7 @@ O contrato do kernel tem versão própria, `KERNEL_API_VERSION` em `apps/api/src
 - **2.3.0**: exclusão de escala (rascunho ou publicada, permissão `schedule:delete`, confirmação obrigatória). Novo evento do core `schedule.deleted` (`{ schedule, shifts, wasPublished, actorId, teamId }`; `shifts` só vem quando estava publicada) e novo hook `ctx.hooks.schedules.beforeDelete` para vetar. Compatível: plugin `^2.0.0` continua funcionando; quem usa o hook ou o evento deve pedir `kernelApi` `^2.3.0`.
 - **2.4.0**: o payload de `schedule.deleted` ganha `teamId` (a equipe da escala; a escala já foi apagada quando o evento chega e `schedule` não a traz). Compatível: só campo novo; quem precisa de `teamId` deve pedir `kernelApi` `^2.4.0`.
 - **2.5.0**: novo evento do core `schedule.changed` (`{ scheduleId, teamId, cause, shiftIds, actorId }`, `cause` = `shift_edit` | `swap` | `holiday_recalc`), publicado quando os plantões de uma escala **publicada** mudam. `schedule.published` passa a trazer `teamId`. Plugins de escala (ex.: Splunk On-Call) devem assinar só `schedule.published`, `schedule.changed` e `schedule.deleted`: férias, exceções e feriados são tratados pelo core (críticas e `schedule.impact`) e só chegam ao plugin quando mudam a escala. Compatível: plugin `^2.0.0` continua funcionando; quem usa o evento deve pedir `kernelApi` `^2.5.0`.
+- **2.6.0**: novo `ctx.crypto` (`encrypt`, `decrypt`, `versionOf`, `mask`, `available`, `currentVersion`): criptografia de segredos em repouso do core (AES-256-GCM, envelope DEK/KEK) com a chave da env `ENCRYPTION_KEY` do servidor. Plugins não têm mais chave própria. Compatível: plugin `^2.0.0` continua funcionando; quem usa `ctx.crypto` deve pedir `kernelApi` `^2.6.0`.
 - Mudou o contrato? Atualize `KERNEL_API_VERSION`, o comentário de versão em `packages/plugin-sdk/src/index.ts`, o `kernelApi` do template da CLI e o do plugin de referência, juntos.
 
 Eventos do core que plugins assinam (`team.member_added` etc.) fazem parte do contrato: o payload só ganha campos em minor.

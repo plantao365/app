@@ -20,6 +20,7 @@ import {
   startPluginDeliveryWorker,
 } from './plugins/index.js';
 import { startReminderJob } from './reminders/index.js';
+import { createSecretCipher, parseKeyring, type SecretCipher } from './crypto/index.js';
 import { createScheduleImpactNotifier } from './schedule-impact/index.js';
 import { computeConfigWarnings } from './system/index.js';
 
@@ -78,9 +79,18 @@ await bootstrapManagers(db, config.MANAGER_EMAILS);
 await syncMasterUser(db, authOptions.master);
 const mailer = createMailer(smtp, logger);
 const worker = startOutboxWorker({ sql: db, mailer, logger });
+let secretCipher: SecretCipher | undefined;
+if (config.ENCRYPTION_KEY) {
+  secretCipher = createSecretCipher(parseKeyring(config.ENCRYPTION_KEY));
+} else {
+  logger.warn(
+    'ENCRYPTION_KEY não configurada: plugins que guardam credenciais ficam indisponíveis',
+  );
+}
 const plugins = new PluginRegistry({
   sql: db,
   logger,
+  ...(secretCipher && { secretCipher }),
   pluginsDir: config.PLUGINS_DIR ?? path.join(tmpdir(), 'plantao365-plugins'),
   scheduleImpactNotifier: createScheduleImpactNotifier(),
 });

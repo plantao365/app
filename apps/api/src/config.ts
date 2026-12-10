@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { parseKeyring, SecretConfigError } from './crypto/index.js';
 
 const emptyToUndefined = (v: unknown) => (typeof v === 'string' && v.trim() === '' ? undefined : v);
 const optional = <T extends z.ZodType>(schema: T) =>
@@ -92,6 +93,23 @@ const schema = z
     PLUGIN_CATALOG_URL: optional(z.union([z.literal('off'), z.url({ protocol: /^https?$/ })])),
     /** Token da CLI (`plantao-plugin install --token`); vazio: só gestor logado instala. */
     PLUGIN_INSTALL_TOKEN: optional(z.string().min(32, 'use ao menos 32 caracteres')),
+    /**
+     * Chave mestra de criptografia de segredos em repouso (AES-256-GCM), usada pelo core e pelos
+     * plugins (`ctx.crypto`): `"<versão>:<base64 de 32 bytes>[,<versão>:<...>]"`, ex.:
+     * `1:$(openssl rand -base64 32)`. A maior versão cifra; as demais só decifram (rotação). Sem
+     * valor, `ctx.crypto` fica indisponível e plugins que guardam credenciais ficam desabilitados.
+     */
+    ENCRYPTION_KEY: optional(
+      z.string().superRefine((v, ctx) => {
+        try {
+          parseKeyring(v);
+        } catch (err) {
+          // A mensagem de SecretConfigError nunca traz o valor da chave.
+          if (!(err instanceof SecretConfigError)) throw err;
+          ctx.addIssue({ code: 'custom', message: err.message });
+        }
+      }),
+    ),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === 'production') {

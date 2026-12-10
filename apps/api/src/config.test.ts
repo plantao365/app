@@ -120,4 +120,20 @@ describe('loadConfig', () => {
     });
     expect(ok.MANAGER_EMAILS).toEqual([]);
   });
+
+  it('ENCRYPTION_KEY: opcional, aceita chaveiro válido e rejeita inválido sem vazar o valor', () => {
+    expect(loadConfig(base).ENCRYPTION_KEY).toBeUndefined();
+    expect(loadConfig({ ...base, ENCRYPTION_KEY: '' }).ENCRYPTION_KEY).toBeUndefined();
+    const key = Buffer.alloc(32, 7).toString('base64');
+    expect(loadConfig({ ...base, ENCRYPTION_KEY: `1:${key}` }).ENCRYPTION_KEY).toBe(`1:${key}`);
+    const short = Buffer.alloc(16, 9).toString('base64');
+    try {
+      loadConfig({ ...base, ENCRYPTION_KEY: `1:${short}` });
+      expect.unreachable();
+    } catch (err) {
+      expect(err).toBeInstanceOf(ConfigError);
+      expect((err as ConfigError).message).toContain('ENCRYPTION_KEY');
+      expect((err as ConfigError).message).not.toContain(short);
+    }
+  });
 });
