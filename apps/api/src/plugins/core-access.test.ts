@@ -102,6 +102,14 @@ describe('ctx.core', () => {
     ).rejects.toThrow();
   });
 
+  it('aceita o id fixo da equipe principal (0000...0001)', async () => {
+    const fake = Object.assign(() => Promise.resolve([]), {}) as unknown as Sql;
+    const core = createCoreContext(fake, ['members:read']);
+    const principal = '00000000-0000-0000-0000-000000000001';
+    await expect(core.members!.list(principal)).resolves.toEqual([]);
+    await expect(core.members!.listOnRotation(principal, '2026-01-01')).resolves.toEqual([]);
+  });
+
   it('members:email sozinho não libera membros', () => {
     expect(createCoreContext(sql, ['members:email']).members).toBeUndefined();
   });

@@ -58,8 +58,9 @@ export function describeRequires(
   }));
 }
 
-const shiftQuery = z.object({ teamId: z.uuid(), userId: z.uuid().optional() });
-const teamId = z.uuid();
+// `z.guid()`: a equipe principal tem id fixo (0000...0001), que `z.uuid()` (RFC 4122 estrito) recusa.
+const shiftQuery = z.object({ teamId: z.guid(), userId: z.guid().optional() });
+const teamId = z.guid();
 const localDate = z.iso.date();
 
 /**
