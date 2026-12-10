@@ -15,6 +15,8 @@ export const DATABASE_URL = (() => {
 export const DEFAULT_TEAM_ID = '00000000-0000-0000-0000-000000000001';
 export const SESSION_COOKIE = 'p360_session';
 export const MASTER = { username: 'master-e2e', password: 'sk-e2e-somente-teste-local' };
+/** Chave de criptografia só do E2E (32 bytes de teste): mantém o banner de aviso fora dos snapshots. */
+export const ENCRYPTION_KEY = `1:${Buffer.alloc(32, 7).toString('base64')}`;
 export const INSTALL_TOKEN = 'e2e-install-token-'.padEnd(40, 'x');
 /** Pasta de trabalho (ignorada pelo git): pacote do plugin e sessão do navegador. */
 export const WORK_DIR = '.local/e2e';
