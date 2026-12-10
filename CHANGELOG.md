@@ -1,3 +1,8 @@
+# [v2.5.0](https://github.com/plantao365/app/compare/v2.4.0...v2.5.0) (2026-12-10)
+
+## ✨ New Features
+- [`04ffbd2`](https://github.com/plantao365/app/commit/04ffbd2)  feat(api): criptografia de segredos no core (ctx.crypto)
+
 # [v2.4.0](https://github.com/plantao365/app/compare/v2.3.0...v2.4.0) (2026-12-09)
 
 ## ✨ New Features
