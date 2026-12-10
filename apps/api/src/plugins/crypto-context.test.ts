@@ -17,16 +17,24 @@ import type { PluginManifest } from './types.js';
 
 const keyring = `1:${randomBytes(32).toString('base64')}`;
 
-const pkg = (id: string, server: string) => {
+const pkg = (
+  id: string,
+  server: string,
+  grants: string[] = ['crypto:encrypt', 'crypto:decrypt'],
+) => {
   const manifest: PluginManifest = {
     id,
     name: id,
     version: '1.0.0',
     kernelApi: '^2.6.0',
     server: { entry: 'server/index.js' },
+    requires: [
+      { scope: 'crypto:encrypt', reason: 'Cifrar a credencial.' },
+      { scope: 'crypto:decrypt', reason: 'Usar a credencial.' },
+    ],
   };
   const archive = encodePackage(manifest, { 'server/index.js': server });
-  return { archive: archive.toString('base64'), acceptRisk: true };
+  return { archive: archive.toString('base64'), acceptRisk: true, grants };
 };
 
 describe.skipIf(!TEST_DATABASE_URL)('ctx.crypto do plugin', () => {
@@ -97,5 +105,24 @@ describe.skipIf(!TEST_DATABASE_URL)('ctx.crypto do plugin', () => {
       wrongContext: true,
       mask: '••••-123',
     });
+  });
+
+  it('sem autorização de criptografia o plugin recebe crypto_not_granted', async () => {
+    const server = `export default { async setup(ctx) {
+      const tryIt = (fn) => { try { fn(); return 'ok'; } catch (e) { return e.message; } };
+      await ctx.enqueueEmail(ctx.db, {
+        to: 'x@example.com', subject: 'crypto', dedupeKey: 'c2',
+        paragraphs: [JSON.stringify({
+          enc: tryIt(() => ctx.crypto.encrypt('a', ['t1', 'f'])),
+          dec: tryIt(() => ctx.crypto.decrypt('v1.1.x.y', ['t1', 'f'])),
+        })],
+      });
+    } };`;
+    expect((await call('POST', '/api/plugins', pkg('nogrant', server, []))).status).toBe(201);
+    expect((await call('POST', '/api/plugins/nogrant/enable')).status).toBe(200);
+    const [row] = await sql<{ text: string }[]>`
+      select text from email_outbox where dedupe_key = 'nogrant:c2'`;
+    const out = JSON.parse(row!.text.split('\n').find((l) => l.startsWith('{'))!);
+    expect(out).toEqual({ enc: 'crypto_not_granted', dec: 'crypto_not_granted' });
   });
 });

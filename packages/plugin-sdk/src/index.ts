@@ -18,7 +18,13 @@ export { checkPluginStyles, type StyleViolation } from './style-check.js';
  * Acessos do core que o plugin pode pedir em `requires` no manifesto. O administrador revisa e
  * autoriza cada um na instalação; sem autorização, `ctx.core` não expõe o recurso.
  */
-export const CORE_SCOPES = ['schedule:read', 'members:read', 'members:email'] as const;
+export const CORE_SCOPES = [
+  'schedule:read',
+  'members:read',
+  'members:email',
+  'crypto:encrypt',
+  'crypto:decrypt',
+] as const;
 export type CoreScope = (typeof CORE_SCOPES)[number];
 
 /** Item de `requires` no `plantao365.plugin.json`. */
@@ -293,6 +299,8 @@ export interface PluginContext {
   crypto: {
     readonly available: boolean;
     /**
+     * Exige o acesso `crypto:encrypt` (e `crypto:decrypt` para decifrar) autorizado pelo
+     * administrador; sem ele lança `crypto_not_granted`.
      * `context` amarra o blob ao dono (ex.: `[teamId, 'api_key']`): decifrar com outro contexto
      * falha. Partes não vazias e sem `|`; inclua algo do seu plugin para não colidir com outros.
      */

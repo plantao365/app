@@ -51,7 +51,7 @@ describe('CLI plantao-plugin', () => {
     expect(checkRequires([ok])).toEqual([]);
     expect(checkRequires([ok, ok])).toEqual(['requires[1]: acesso duplicado schedule:read.']);
     expect(checkRequires([{ scope: 'users:delete', reason: '' }])).toEqual([
-      'requires[0].scope: use um de schedule:read, members:read, members:email.',
+      'requires[0].scope: use um de schedule:read, members:read, members:email, crypto:encrypt, crypto:decrypt.',
       'requires[0].reason: explique por que o plugin precisa do acesso.',
     ]);
     expect(checkRequires({})).toEqual(['deve ser uma lista.']);
