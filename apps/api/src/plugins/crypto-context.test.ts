@@ -26,7 +26,7 @@ const pkg = (
     id,
     name: id,
     version: '1.0.0',
-    kernelApi: '^2.6.0',
+    kernelApi: '^2.7.0',
     server: { entry: 'server/index.js' },
     requires: [
       { scope: 'crypto:encrypt', reason: 'Cifrar a credencial.' },
