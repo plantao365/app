@@ -31,6 +31,7 @@ import {
   syncPluginPermissions,
 } from '../permissions/index.js';
 import type { Sql } from '../db.js';
+import { maskSecret, unavailableCipher, type SecretCipher } from '../crypto/index.js';
 import { enqueueEmail, renderEmail } from '../email/index.js';
 import { publishEvent } from '../events/index.js';
 import type { Logger } from '../logger.js';
@@ -99,6 +100,8 @@ export interface PluginRegistryDeps {
   hookTimeoutMs?: number;
   /** Regra core do impacto em escala publicada (para `ctx.scheduleImpact.run`). */
   scheduleImpactNotifier?: ScheduleImpactNotifier;
+  /** Cifra de segredos do core (`ENCRYPTION_KEY`) para `ctx.crypto`; sem ela fica indisponível. */
+  secretCipher?: SecretCipher;
   /** Versão do build do app para a checagem de `plantao365`; padrão: a de `apps/api/package.json`. */
   appVersion?: string;
 }
@@ -870,6 +873,7 @@ export class PluginRegistry implements DeliveryTarget {
   ): PluginContext {
     const { sql } = this.deps;
     const schema = pluginSchema(id);
+    const cipher = this.deps.secretCipher ?? unavailableCipher;
     return {
       id,
       version: row.version,
@@ -919,6 +923,16 @@ export class PluginRegistry implements DeliveryTarget {
           }
           pendingJobs.push(job);
         },
+      },
+      crypto: {
+        available: this.deps.secretCipher !== undefined,
+        get currentVersion() {
+          return cipher.currentVersion;
+        },
+        encrypt: (plaintext, context) => cipher.encrypt(plaintext, context),
+        decrypt: (blob, context) => cipher.decrypt(blob, context),
+        versionOf: (blob) => cipher.versionOf(blob),
+        mask: maskSecret,
       },
       auth: {
         requireAuth: () => requireAuth() as unknown as MiddlewareHandler<PluginEnv>,

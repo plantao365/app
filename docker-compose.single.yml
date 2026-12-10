@@ -50,6 +50,7 @@ services:
       SMTP_FROM: ${SMTP_FROM:-}
       SMTP_SECURE: ${SMTP_SECURE:-false}
       PLUGIN_INSTALL_TOKEN: ${PLUGIN_INSTALL_TOKEN:-}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
       PLUGINS_DIR: ${PLUGINS_DIR:-}
     ports:
       - '${WEB_PORT:-8080}:3000'

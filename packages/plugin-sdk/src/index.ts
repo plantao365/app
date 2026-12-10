@@ -2,7 +2,7 @@ import type { Hono, MiddlewareHandler } from 'hono';
 import type postgres from 'postgres';
 
 /*
- * Contrato v2.5.0 do kernel (KERNEL_API_VERSION em apps/api/src/plugins/types.ts). O manifesto
+ * Contrato v2.6.0 do kernel (KERNEL_API_VERSION em apps/api/src/plugins/types.ts). O manifesto
  * declara `kernelApi: "^MAJOR.MINOR.PATCH"`; o kernel recusa outro major ou minor/patch mais novo.
  * `plantao365` (opcional) limita a versão do app (ex.: `">=1.33.0 <2.0.0"`) e `requires` lista os
  * acessos ao core que o administrador autoriza na instalação.
@@ -283,6 +283,27 @@ export interface PluginContext {
       list(teamId: string): Promise<CoreMember[]>;
       listOnRotation(teamId: string, date: string): Promise<CoreMember[]>;
     };
+  };
+  /**
+   * Criptografia de segredos em repouso (AES-256-GCM, envelope DEK/KEK) com a chave do core
+   * (`ENCRYPTION_KEY`); o plugin não guarda nem lê a chave. Guarde só o blob devolvido por
+   * `encrypt`. Confira `available` no `setup`: sem a chave configurada, `encrypt`/`decrypt`
+   * lançam `encryption_unavailable`.
+   */
+  crypto: {
+    readonly available: boolean;
+    /**
+     * `context` amarra o blob ao dono (ex.: `[teamId, 'api_key']`): decifrar com outro contexto
+     * falha. Partes não vazias e sem `|`; inclua algo do seu plugin para não colidir com outros.
+     */
+    encrypt(plaintext: string, context: readonly [string, ...string[]]): string;
+    decrypt(blob: string, context: readonly [string, ...string[]]): string;
+    /** Versão da chave que cifrou o blob (`null` se não for um blob válido), para re-cifrar após rotação. */
+    versionOf(blob: string): number | null;
+    /** Versão da chave que cifra novos valores (0 se indisponível). */
+    readonly currentVersion: number;
+    /** Máscara para exibir na tela: só os 4 últimos caracteres. */
+    mask(plaintext: string): string;
   };
   auth: {
     requireAuth(): MiddlewareHandler<PluginEnv>;
