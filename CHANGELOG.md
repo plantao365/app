@@ -1,3 +1,11 @@
+# [v2.7.0](https://github.com/plantao365/app/compare/v2.6.0...v2.7.0) (2026-12-10)
+
+## ✨ New Features
+- [`aff3086`](https://github.com/plantao365/app/commit/aff3086)  feat(web): banner avisa quando a chave de criptografia não está configurada 
+
+## 🐛 Bug Fixes
+- [`7407cf2`](https://github.com/plantao365/app/commit/7407cf2)  fix(test): e2e configura ENCRYPTION_KEY para o banner de aviso não alterar os snapshots
+
 # [v2.6.0](https://github.com/plantao365/app/compare/v2.5.0...v2.6.0) (2026-12-10)
 
 ## ✨ New Features
