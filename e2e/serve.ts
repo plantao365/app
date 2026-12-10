@@ -44,6 +44,7 @@ const apiEnv = {
   MASTER_USERNAME: env.MASTER.username,
   MASTER_PASSWORD: env.MASTER.password,
   PLUGIN_INSTALL_TOKEN: env.INSTALL_TOKEN,
+  ENCRYPTION_KEY: env.ENCRYPTION_KEY,
   PLUGINS_DIR: path.resolve(env.WORK_DIR, 'cache'),
   WEB_DIST_DIR: path.resolve('apps/web/dist'),
 };

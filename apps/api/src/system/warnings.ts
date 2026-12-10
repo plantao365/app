@@ -1,6 +1,6 @@
 export interface ConfigWarning {
   /** Identificador estável do aviso (usado para dispensar o banner no front). */
-  code: 'email_disabled' | 'sso_disabled';
+  code: 'email_disabled' | 'sso_disabled' | 'encryption_disabled';
   /** Texto exibido ao gestor (pt-BR, sem termos técnicos). */
   message: string;
   /** Link da documentação de implantação. */
@@ -15,6 +15,7 @@ export interface WarningsInput {
   OIDC_CLIENT_ID?: string | undefined;
   OIDC_CLIENT_SECRET?: string | undefined;
   OIDC_REDIRECT_URI?: string | undefined;
+  ENCRYPTION_KEY?: string | undefined;
 }
 
 /** Recursos desativados por falta de configuração na implantação (nunca expõe nomes nem valores). */
@@ -41,6 +42,15 @@ export function computeConfigWarnings(env: WarningsInput): ConfigWarning[] {
       code: 'sso_disabled',
       message:
         'O login corporativo não está ativo, pois não foi configurado. Só é possível entrar com a conta master.',
+      docsUrl,
+    });
+  }
+
+  if (!env.ENCRYPTION_KEY) {
+    warnings.push({
+      code: 'encryption_disabled',
+      message:
+        'A criptografia de segredos não está ativa, pois a chave não foi configurada. Plugins que guardam credenciais, como o Splunk On-Call, não vão funcionar.',
       docsUrl,
     });
   }
