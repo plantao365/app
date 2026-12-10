@@ -1,3 +1,12 @@
+# [v2.6.0](https://github.com/plantao365/app/compare/v2.5.0...v2.6.0) (2026-12-10)
+
+## ✨ New Features
+- [`dc66675`](https://github.com/plantao365/app/commit/dc66675)  feat(plugins): acessos crypto:encrypt e crypto:decrypt para ctx.crypto 
+- [`3b663d2`](https://github.com/plantao365/app/commit/3b663d2)  feat(plugins): kernel 2.7.0 com acessos crypto:encrypt e crypto:decrypt 
+
+## 🐛 Bug Fixes
+- [`19324e7`](https://github.com/plantao365/app/commit/19324e7)  fix(plugins): ctx.core aceita o id fixo da equipe principal
+
 # [v2.5.0](https://github.com/plantao365/app/compare/v2.4.0...v2.5.0) (2026-12-10)
 
 ## ✨ New Features
