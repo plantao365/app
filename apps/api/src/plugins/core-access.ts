@@ -29,6 +29,16 @@ export const CORE_ACCESS: Record<CoreScope, { label: string; description: string
     label: 'Consultar e-mail dos membros',
     description: 'Ler o e-mail dos membros das equipes (exige também Consultar membros).',
   },
+  'crypto:encrypt': {
+    label: 'Criptografar segredos',
+    description:
+      'Cifrar credenciais e tokens do plugin com a chave do servidor (ENCRYPTION_KEY) antes de gravá-los.',
+  },
+  'crypto:decrypt': {
+    label: 'Decifrar segredos',
+    description:
+      'Decifrar com a chave do servidor os segredos que o próprio plugin gravou, para usá-los nas integrações.',
+  },
 };
 
 export const isCoreScope = (v: string): v is CoreScope =>

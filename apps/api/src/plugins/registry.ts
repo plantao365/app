@@ -31,7 +31,12 @@ import {
   syncPluginPermissions,
 } from '../permissions/index.js';
 import type { Sql } from '../db.js';
-import { maskSecret, unavailableCipher, type SecretCipher } from '../crypto/index.js';
+import {
+  maskSecret,
+  SecretConfigError,
+  unavailableCipher,
+  type SecretCipher,
+} from '../crypto/index.js';
 import { enqueueEmail, renderEmail } from '../email/index.js';
 import { publishEvent } from '../events/index.js';
 import type { Logger } from '../logger.js';
@@ -874,6 +879,12 @@ export class PluginRegistry implements DeliveryTarget {
     const { sql } = this.deps;
     const schema = pluginSchema(id);
     const cipher = this.deps.secretCipher ?? unavailableCipher;
+    const grants = new Set(
+      row.grants.filter((g) => (row.manifest.requires ?? []).some((r) => r.scope === g)),
+    );
+    const need = (scope: 'crypto:encrypt' | 'crypto:decrypt') => {
+      if (!grants.has(scope)) throw new SecretConfigError('crypto_not_granted');
+    };
     return {
       id,
       version: row.version,
@@ -929,8 +940,14 @@ export class PluginRegistry implements DeliveryTarget {
         get currentVersion() {
           return cipher.currentVersion;
         },
-        encrypt: (plaintext, context) => cipher.encrypt(plaintext, context),
-        decrypt: (blob, context) => cipher.decrypt(blob, context),
+        encrypt: (plaintext, context) => {
+          need('crypto:encrypt');
+          return cipher.encrypt(plaintext, context);
+        },
+        decrypt: (blob, context) => {
+          need('crypto:decrypt');
+          return cipher.decrypt(blob, context);
+        },
         versionOf: (blob) => cipher.versionOf(blob),
         mask: maskSecret,
       },
