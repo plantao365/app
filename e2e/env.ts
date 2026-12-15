@@ -23,6 +23,9 @@ export const WORK_DIR = '.local/e2e';
 export const PLUGIN_ARCHIVE = `${WORK_DIR}/emergency-contacts.p365`;
 export const SESSION_FILE = `${WORK_DIR}/session.json`;
 export const PLUGIN_ID = 'emergency-contacts';
-/** Commit fixo do plugin de referência: ao atualizar, revise os snapshots. */
-export const PLUGIN_REPO = 'plantao365/plugin-emergency-contacts';
-export const PLUGIN_SHA = 'd9ecff2ab30e513f01df9192d9a721c420fd43cc';
+/**
+ * Commit fixo do plugin de referência: ao atualizar, revise os snapshots.
+ * E2E_PLUGIN_REF (ex.: main) troca o commit para testar o core contra o plugin atual.
+ */
+export const PLUGIN_REPO = 'plantao365/emergency-contacts-plugin';
+export const PLUGIN_SHA = process.env.E2E_PLUGIN_REF || 'd9ecff2ab30e513f01df9192d9a721c420fd43cc';
