@@ -6,6 +6,7 @@ import {
   type CoreMemberIdentity,
   type CoreScope,
   type CoreShift,
+  type CoreTeam,
   type PluginContext,
 } from '@plantao365/plugin-sdk';
 import { z } from 'zod';
@@ -34,6 +35,10 @@ export const CORE_ACCESS: Record<CoreScope, { label: string; description: string
     label: 'Consultar e-mail e matrícula dos membros',
     description:
       'Ler o e-mail e a matrícula dos membros das equipes (exige também Consultar membros). São dados pessoais: autorize só para integrações que precisem identificar o colaborador em outro sistema, como folha ou ponto.',
+  },
+  'teams:read': {
+    label: 'Consultar equipes',
+    description: 'Ler o nome das equipes.',
   },
   'crypto:encrypt': {
     label: 'Criptografar segredos',
@@ -108,6 +113,15 @@ export function createCoreContext(sql: Sql, granted: readonly CoreScope[]): Plug
           userId: s.userId,
           userName: s.userName,
         }));
+      },
+    };
+  }
+  if (has.has('teams:read')) {
+    core.teams = {
+      async get(id): Promise<CoreTeam | null> {
+        const team = teamId.parse(id);
+        const [row] = await sql<CoreTeam[]>`select id, name from teams where id = ${team}`;
+        return row ?? null;
       },
     };
   }

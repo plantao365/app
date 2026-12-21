@@ -6,6 +6,7 @@ Convenções do Plantão365 para agentes e pessoas. Visão geral e setup no [REA
 
 - npm workspaces: `apps/api` (Hono), `apps/web` (React 19 + Vite + React Router), `packages/shared` (domínio puro), `packages/plugin-sdk` e `packages/web-sdk` (contrato e design system dos plugins).
 - **Funcionalidade opcional ou de cliente vai como plugin, em repositório próprio**, não no core nem neste monorepo (referência: [emergency-contacts-plugin](https://github.com/plantao365/emergency-contacts-plugin)). Falta ponto de extensão? Ele entra no kernel (`apps/api/src/plugins`, `packages/*-sdk`) e a funcionalidade vira plugin. Guia em [docs/plugins.md](docs/plugins.md).
+- **Plugin nunca acessa o banco do core.** Toda funcionalidade ou dado do core só chega ao plugin por contrato público exposto pelo kernel (`ctx.core`, hooks, eventos), com escopo `requires` revisado pelo administrador. Faltou contrato? Crie-o no core (escopo novo em `CORE_SCOPES`/`CORE_ACCESS`, recurso em `createCoreContext`, minor em `KERNEL_API_VERSION`, docs) em vez de o plugin ler tabelas; o plugin só usa o próprio schema (`ctx.schema`).
 - Node >= 22, ESM (`"type": "module"`). Na API, imports relativos levam extensão `.js`.
 - Em worktree/clone novo, rode `npm ci` e `npm run build -w @plantao365/shared` antes dos testes; web e API importam o `dist` do shared.
 
