@@ -1,3 +1,9 @@
+# [v2.8.0](https://github.com/plantao365/app/compare/v2.7.0...v2.8.0) (2026-12-21)
+
+## ✨ New Features
+- [`ec9477b`](https://github.com/plantao365/app/commit/ec9477b)  feat(plugins): contrato members:identity com e-mail e matrícula dos membros 
+- [`c0a8088`](https://github.com/plantao365/app/commit/c0a8088)  feat(plugins): contrato teams:read com o nome da equipe
+
 # [v2.7.0](https://github.com/plantao365/app/compare/v2.6.0...v2.7.0) (2026-12-10)
 
 ## ✨ New Features
