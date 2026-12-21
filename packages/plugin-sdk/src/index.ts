@@ -2,7 +2,7 @@ import type { Hono, MiddlewareHandler } from 'hono';
 import type postgres from 'postgres';
 
 /*
- * Contrato v2.8.0 do kernel (KERNEL_API_VERSION em apps/api/src/plugins/types.ts). O manifesto
+ * Contrato v2.9.0 do kernel (KERNEL_API_VERSION em apps/api/src/plugins/types.ts). O manifesto
  * declara `kernelApi: "^MAJOR.MINOR.PATCH"`; o kernel recusa outro major ou minor/patch mais novo.
  * `plantao365` (opcional) limita a versão do app (ex.: `">=1.33.0 <2.0.0"`) e `requires` lista os
  * acessos ao core que o administrador autoriza na instalação.
@@ -23,6 +23,7 @@ export const CORE_SCOPES = [
   'members:read',
   'members:email',
   'members:identity',
+  'teams:read',
   'crypto:encrypt',
   'crypto:decrypt',
 ] as const;
@@ -67,6 +68,12 @@ export interface CoreMemberIdentity {
   email: string;
   /** Matrícula do membro; `null` se não cadastrada. */
   badgeNumber: string | null;
+}
+
+/** Equipe (`teams:read`). */
+export interface CoreTeam {
+  id: string;
+  name: string;
 }
 
 export type PluginSql = postgres.Sql;
@@ -294,6 +301,11 @@ export interface PluginContext {
      * `listOnRotation` aplica a regra do core: ativo, convite aceito (ou pendente, se a equipe
      * considera pendentes), participa do rodízio e já ingressou em `date` (AAAA-MM-DD).
      */
+    /** `teams:read`: dados básicos da equipe. */
+    teams?: {
+      /** A equipe, ou `null` se não existir. */
+      get(teamId: string): Promise<CoreTeam | null>;
+    };
     members?: {
       list(teamId: string): Promise<CoreMember[]>;
       listOnRotation(teamId: string, date: string): Promise<CoreMember[]>;

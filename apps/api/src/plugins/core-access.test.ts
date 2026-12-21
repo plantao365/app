@@ -114,6 +114,30 @@ describe('ctx.core', () => {
     expect(createCoreContext(sql, ['members:email']).members).toBeUndefined();
   });
 
+  describe('teams:read', () => {
+    const team = '8d1c0b1e-5e55-4f3f-9a35-6e2a2f3d4a10';
+    const fakeWith = (rows: unknown[]) => (() => Promise.resolve(rows)) as unknown as Sql;
+
+    it('só existe com o escopo', () => {
+      expect(createCoreContext(sql, ['members:read']).teams).toBeUndefined();
+      expect(createCoreContext(sql, ['teams:read']).teams).toBeDefined();
+    });
+
+    it('devolve a equipe, ou null se não existir', async () => {
+      const row = { id: team, name: 'SRE' };
+      await expect(
+        createCoreContext(fakeWith([row]), ['teams:read']).teams!.get(team),
+      ).resolves.toEqual(row);
+      await expect(
+        createCoreContext(fakeWith([]), ['teams:read']).teams!.get(team),
+      ).resolves.toBeNull();
+    });
+
+    it('valida o teamId', async () => {
+      await expect(createCoreContext(sql, ['teams:read']).teams!.get('x')).rejects.toThrow();
+    });
+  });
+
   describe('members:identity', () => {
     const team = '8d1c0b1e-5e55-4f3f-9a35-6e2a2f3d4a10';
     const rows = [{ id: 'u1', email: 'a@x.com', badgeNumber: '123' }];
