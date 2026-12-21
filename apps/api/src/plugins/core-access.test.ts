@@ -113,4 +113,53 @@ describe('ctx.core', () => {
   it('members:email sozinho não libera membros', () => {
     expect(createCoreContext(sql, ['members:email']).members).toBeUndefined();
   });
+
+  describe('members:identity', () => {
+    const team = '8d1c0b1e-5e55-4f3f-9a35-6e2a2f3d4a10';
+    const rows = [{ id: 'u1', email: 'a@x.com', badgeNumber: '123' }];
+    const capture = () => {
+      const calls: { text: string; values: unknown[] }[] = [];
+      const fake = ((strings: TemplateStringsArray, ...values: unknown[]) => {
+        calls.push({ text: strings.join('?'), values });
+        return Promise.resolve(rows);
+      }) as unknown as Sql;
+      return { fake, calls };
+    };
+
+    it('não existe sem o escopo, nem com members:read ou members:email', () => {
+      expect(
+        createCoreContext(sql, ['members:read', 'members:email']).members?.listIdentities,
+      ).toBe(undefined);
+      expect(createCoreContext(sql, ['members:identity']).members).toBeUndefined();
+    });
+
+    it('existe com o escopo e members:read, sem alargar o list', async () => {
+      const { fake, calls } = capture();
+      const core = createCoreContext(fake, ['members:read', 'members:identity']);
+      expect(core.members!.listIdentities).toBeTypeOf('function');
+      await expect(core.members!.listIdentities!(team)).resolves.toEqual(rows);
+      expect(calls[0]!.values).toEqual([team]);
+      await core.members!.list(team);
+      expect(calls[1]!.text).not.toMatch(/email|badge_number/);
+    });
+
+    it('exclui o master e ordena de forma estável', async () => {
+      const { fake, calls } = capture();
+      await createCoreContext(fake, ['members:read', 'members:identity']).members!.listIdentities!(
+        team,
+      );
+      expect(calls[0]!.text).toMatch(/where not u\.is_master/);
+      expect(calls[0]!.text).toMatch(/order by lower\(u\.name\), u\.id/);
+    });
+
+    it('valida o teamId antes de consultar', async () => {
+      const { fake, calls } = capture();
+      const core = createCoreContext(fake, ['members:read', 'members:identity']);
+      await expect(core.members!.listIdentities!('x')).rejects.toThrow();
+      expect(calls).toHaveLength(0);
+      await expect(
+        core.members!.listIdentities!('00000000-0000-0000-0000-000000000001'),
+      ).resolves.toEqual(rows);
+    });
+  });
 });

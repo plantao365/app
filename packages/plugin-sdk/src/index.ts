@@ -2,7 +2,7 @@ import type { Hono, MiddlewareHandler } from 'hono';
 import type postgres from 'postgres';
 
 /*
- * Contrato v2.7.0 do kernel (KERNEL_API_VERSION em apps/api/src/plugins/types.ts). O manifesto
+ * Contrato v2.8.0 do kernel (KERNEL_API_VERSION em apps/api/src/plugins/types.ts). O manifesto
  * declara `kernelApi: "^MAJOR.MINOR.PATCH"`; o kernel recusa outro major ou minor/patch mais novo.
  * `plantao365` (opcional) limita a versão do app (ex.: `">=1.33.0 <2.0.0"`) e `requires` lista os
  * acessos ao core que o administrador autoriza na instalação.
@@ -22,6 +22,7 @@ export const CORE_SCOPES = [
   'schedule:read',
   'members:read',
   'members:email',
+  'members:identity',
   'crypto:encrypt',
   'crypto:decrypt',
 ] as const;
@@ -58,6 +59,14 @@ export interface CoreMember {
   joinedAt: string | null;
   /** Só com `members:email` autorizado (além de `members:read`). */
   email?: string;
+}
+
+/** Identidade de um membro (`members:identity`): dado pessoal; guarde só o necessário. */
+export interface CoreMemberIdentity {
+  id: string;
+  email: string;
+  /** Matrícula do membro; `null` se não cadastrada. */
+  badgeNumber: string | null;
 }
 
 export type PluginSql = postgres.Sql;
@@ -288,6 +297,11 @@ export interface PluginContext {
     members?: {
       list(teamId: string): Promise<CoreMember[]>;
       listOnRotation(teamId: string, date: string): Promise<CoreMember[]>;
+      /**
+       * `members:identity` (com `members:read`): e-mail e matrícula dos membros, no mesmo conjunto
+       * de `list`. Só existe com o escopo concedido.
+       */
+      listIdentities?(teamId: string): Promise<CoreMemberIdentity[]>;
     };
   };
   /**

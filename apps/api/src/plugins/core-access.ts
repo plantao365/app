@@ -3,6 +3,7 @@ import {
   CORE_SCOPES,
   satisfiesAppRange,
   type CoreMember,
+  type CoreMemberIdentity,
   type CoreScope,
   type CoreShift,
   type PluginContext,
@@ -28,6 +29,11 @@ export const CORE_ACCESS: Record<CoreScope, { label: string; description: string
   'members:email': {
     label: 'Consultar e-mail dos membros',
     description: 'Ler o e-mail dos membros das equipes (exige também Consultar membros).',
+  },
+  'members:identity': {
+    label: 'Consultar e-mail e matrícula dos membros',
+    description:
+      'Ler o e-mail e a matrícula dos membros das equipes (exige também Consultar membros). São dados pessoais: autorize só para integrações que precisem identificar o colaborador em outro sistema, como folha ou ponto.',
   },
   'crypto:encrypt': {
     label: 'Criptografar segredos',
@@ -111,6 +117,17 @@ export function createCoreContext(sql: Sql, granted: readonly CoreScope[]): Plug
       m.participates_in_rotation as "participatesInRotation", m.status, m.joined_at::text as "joinedAt"
       ${withEmail ? sql`, u.email` : sql``}`;
     core.members = {
+      ...(has.has('members:identity') && {
+        async listIdentities(id): Promise<CoreMemberIdentity[]> {
+          const team = teamId.parse(id);
+          return sql<CoreMemberIdentity[]>`
+            select u.id, u.email, u.badge_number as "badgeNumber"
+            from users u
+            join team_members m on m.user_id = u.id and m.team_id = ${team}
+            where not u.is_master
+            order by lower(u.name), u.id`;
+        },
+      }),
       async list(id): Promise<CoreMember[]> {
         const team = teamId.parse(id);
         return sql<CoreMember[]>`
