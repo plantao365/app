@@ -113,6 +113,9 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('outbox de e-mail (PostgreSQL
     expect(mail?.subject).toBe('Plantão em 15/03: lembrete');
     expect(mail?.html).toContain('domingo, 15 de março de 2026');
     expect(mail?.text).toContain('das 08:00 às 20:00, 12 h');
+    // o logo segue dentro da mensagem, referenciado pelo HTML
+    expect(mail?.raw).toContain('Content-ID: <logo@plantao365>');
+    expect(mail?.raw).toContain('Content-Type: image/png');
     const [row] = await rows();
     expect(row?.status).toBe('sent');
     expect(row?.sent_at).toEqual(T0);
