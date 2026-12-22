@@ -1,3 +1,8 @@
+# [v2.9.1](https://github.com/plantao365/app/compare/v2.9.0...v2.9.1) (2026-12-22)
+
+## 🐛 Bug Fixes
+- [`24c9588`](https://github.com/plantao365/app/commit/24c9588)  fix(plugins): autorizar acesso ao core depois da instalação
+
 # [v2.9.0](https://github.com/plantao365/app/compare/v2.8.0...v2.9.0) (2026-12-22)
 
 ## ✨ New Features
