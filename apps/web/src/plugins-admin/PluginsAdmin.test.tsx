@@ -122,8 +122,8 @@ describe('listagem de plugins', () => {
     expect(rows[0]!.textContent).toContain('Contatos de emergência');
     expect(rows[0]!.textContent).toContain('1.2.0');
     expect(rows[0]!.textContent).toContain('Habilitado');
-    expect(rows[0]!.textContent).toContain('Consultar a escala · autorizado');
-    expect(rows[0]!.textContent).toContain('Consultar membros · negado');
+    expect(rows[0]!.textContent).toContain('1 de 2 autorizados');
+    expect(rows[0]!.textContent).not.toContain('Consultar a escala');
     expect(rows[1]!.textContent).toContain('Com falha');
     expect(rows[1]!.textContent).toContain('quebrado');
 
@@ -133,6 +133,47 @@ describe('listagem de plugins', () => {
 
     await user.selectOptions(screen.getByLabelText('Situação'), 'disabled');
     expect(screen.getByText('Nenhum registro encontrado para os filtros aplicados.')).toBeTruthy();
+  });
+
+  it('Detalhes mostra os acessos com os negados primeiro e Ocultar recolhe', async () => {
+    mockApi(() => json({ plugins: [plugin(), BROKEN] }));
+    const user = userEvent.setup();
+    renderApp('/plugins');
+    const toggle = await screen.findByRole('button', {
+      name: 'Detalhes de acesso de Contatos de emergência',
+    });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('button', { name: 'Detalhes de acesso de Relatórios' })).toBeNull();
+
+    await user.click(toggle);
+    const list = screen.getByRole('list', { name: 'Acessos de Contatos de emergência' });
+    expect(
+      within(list)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual(['Consultar membros · negado', 'Consultar a escala · autorizado']);
+
+    await user.click(
+      screen.getByRole('button', { name: 'Ocultar acessos de Contatos de emergência' }),
+    );
+    expect(screen.queryByRole('list', { name: 'Acessos de Contatos de emergência' })).toBeNull();
+  });
+
+  it('resume quando tudo foi autorizado e filtra os com acesso negado', async () => {
+    const full = plugin({
+      id: 'full',
+      name: 'Completo',
+      requires: plugin().requires.map((r) => ({ ...r, granted: true })),
+    });
+    mockApi(() => json({ plugins: [plugin(), full] }));
+    const user = userEvent.setup();
+    renderApp('/plugins');
+    const table = await screen.findByRole('table', { name: 'Plugins' });
+    expect(table.textContent).toContain('2 autorizados');
+
+    await user.selectOptions(screen.getByLabelText('Acesso ao core'), 'denied');
+    expect(table.textContent).toContain('Contatos de emergência');
+    expect(table.textContent).not.toContain('Completo');
   });
 
   it('Atualizar em cada linha leva à tela de atualização do plugin', async () => {

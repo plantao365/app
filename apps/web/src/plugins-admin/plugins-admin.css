@@ -16,3 +16,22 @@
   background: color-mix(in oklab, var(--warning) 9%, var(--surface));
   text-align: left;
 }
+
+.plugins-access-denied {
+  color: var(--warning);
+}
+
+/* Linha de detalhes: fundo recuado, sem o realce de hover das linhas. */
+.ui-table tbody tr.plugins-access-row td {
+  background: var(--bg);
+}
+
+.plugins-access-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
