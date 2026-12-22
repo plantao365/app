@@ -5,6 +5,7 @@ import {
   formatShift,
   type ShiftSummary,
 } from './format.js';
+import { LOGO_CID } from './logo.js';
 
 export interface RenderedEmail {
   subject: string;
@@ -29,8 +30,6 @@ export interface LayoutInput {
   bodyHtml: string;
   bodyText: string;
   footer?: string;
-  /** URL absoluta do logo (PNG). Sem ela, o cabeçalho usa só o nome do produto. */
-  logoUrl?: string | undefined;
   /** Selo curto acima do título (ex.: "Aprovada"). */
   badge?: { label: string; tone: EmailTone } | undefined;
 }
@@ -74,9 +73,6 @@ const DARK_CSS = `
 /** Layout base minimalista: cabeçalho com logo, cartão central, botão de ação e rodapé. */
 export function renderLayout(input: LayoutInput): { html: string; text: string } {
   const footer = input.footer ?? DEFAULT_FOOTER;
-  const logo = input.logoUrl
-    ? `<img src="${escapeHtml(input.logoUrl)}" width="28" height="28" alt="" style="display:block;border:0;border-radius:7px;">`
-    : '';
   const badge = input.badge
     ? `<p style="margin:0 0 12px;"><span style="display:inline-block;padding:3px 10px;border-radius:999px;background:${THEME.tones[input.badge.tone].bg};color:${THEME.tones[input.badge.tone].fg};font-size:12px;font-weight:600;letter-spacing:0.02em;">${escapeHtml(input.badge.label)}</span></p>`
     : '';
@@ -96,7 +92,7 @@ export function renderLayout(input: LayoutInput): { html: string; text: string }
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;">
 <tr><td style="padding:0 4px 16px;font-family:${FONT};">
 <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-${logo ? `<td style="padding-right:10px;vertical-align:middle;">${logo}</td>` : ''}
+<td style="padding-right:10px;vertical-align:middle;"><img src="cid:${LOGO_CID}" width="28" height="28" alt="" style="display:block;border:0;border-radius:7px;"></td>
 <td class="p365-text" style="vertical-align:middle;font-family:${FONT};font-size:16px;font-weight:600;letter-spacing:-0.01em;color:${THEME.text};">Plantão365</td>
 </tr></table>
 </td></tr>
@@ -134,18 +130,8 @@ const listHtml = (items: string[]): string =>
     )
     .join('')}</div>`;
 
-const originOf = (url: string | undefined): string | undefined => {
-  if (!url) return undefined;
-  try {
-    return new URL(url).origin;
-  } catch {
-    return undefined;
-  }
-};
-
 /**
  * Monta um e-mail em pt-BR no layout base. Plantões listados saem com data, período e horas.
- * O logo vem do mesmo host do link de ação (`/icon-192.png`, servido pelo web).
  */
 export function renderEmail(content: EmailContent): RenderedEmail {
   const title = content.heading ?? content.subject;
@@ -178,12 +164,10 @@ export function renderEmail(content: EmailContent): RenderedEmail {
     textParts.push(`${label}: ${url}`);
   }
 
-  const origin = originOf(content.action?.url);
   const { html, text } = renderLayout({
     title,
     bodyHtml: htmlParts.join('\n'),
     bodyText: textParts.join('\n\n'),
-    logoUrl: origin ? `${origin}/icon-192.png` : undefined,
     badge: content.badge,
   });
   return { subject: content.subject, html, text };

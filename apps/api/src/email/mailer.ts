@@ -1,5 +1,6 @@
 import nodemailer from 'nodemailer';
 import type { Logger } from '../logger.js';
+import { LOGO_CID, LOGO_PNG_BASE64 } from './logo.js';
 import type { Mailer, OutgoingEmail, SendContext, SmtpOptions } from './types.js';
 
 /** Mascara o endereço (a***@dominio) para logs; o assunto não é registrado (pode conter PII). */
@@ -23,6 +24,19 @@ export function createDisabledMailer(logger: Logger): Mailer {
   };
 }
 
+/** O layout referencia o logo por `cid:`; a imagem vai dentro da própria mensagem. */
+const inlineImages = (html: string) =>
+  html.includes(`cid:${LOGO_CID}`)
+    ? [
+        {
+          filename: 'plantao365.png',
+          content: Buffer.from(LOGO_PNG_BASE64, 'base64'),
+          contentType: 'image/png',
+          cid: LOGO_CID,
+        },
+      ]
+    : [];
+
 export function createSmtpMailer(options: SmtpOptions): Mailer {
   const transport = nodemailer.createTransport({
     host: options.host,
@@ -42,6 +56,7 @@ export function createSmtpMailer(options: SmtpOptions): Mailer {
         subject: message.subject,
         html: message.html,
         text: message.text,
+        attachments: inlineImages(message.html),
       });
     },
     close() {

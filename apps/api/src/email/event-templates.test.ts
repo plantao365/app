@@ -11,23 +11,23 @@ import { renderEmail } from './templates.js';
 const URL_BASE = 'https://plantao.example';
 
 describe('layout dos e-mails', () => {
-  it('traz logo do mesmo host do link, nome do produto, selo e tema escuro', () => {
+  it('traz logo embutido, nome do produto, selo e tema escuro', () => {
     const out = renderEmail({
       subject: 'Teste',
       badge: { label: 'Aprovada', tone: 'success' },
       paragraphs: ['Olá'],
       action: { label: 'Abrir', url: `${URL_BASE}/swaps` },
     });
-    expect(out.html).toContain(`src="${URL_BASE}/icon-192.png"`);
+    expect(out.html).toContain('src="cid:logo@plantao365"');
     expect(out.html).toContain('Plantão365');
     expect(out.html).toContain('Aprovada');
     expect(out.html).toContain('prefers-color-scheme: dark');
     expect(out.html).toContain(`href="${URL_BASE}/swaps"`);
   });
 
-  it('sem link de ação não referencia imagem', () => {
+  it('sem link de ação também traz o logo', () => {
     const out = renderEmail({ subject: 'Teste', paragraphs: ['Olá'] });
-    expect(out.html).not.toContain('<img');
+    expect(out.html).toContain('src="cid:logo@plantao365"');
     expect(out.html).toContain('Plantão365');
   });
 
