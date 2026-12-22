@@ -1,3 +1,8 @@
+# [v2.9.0](https://github.com/plantao365/app/compare/v2.8.0...v2.9.0) (2026-12-22)
+
+## ✨ New Features
+- [`db3969d`](https://github.com/plantao365/app/commit/db3969d)  feat(web): resumo de acesso na listagem de plugins
+
 # [v2.8.0](https://github.com/plantao365/app/compare/v2.7.0...v2.8.0) (2026-12-21)
 
 ## ✨ New Features
