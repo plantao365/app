@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import {
   EmptyState,
@@ -10,20 +10,10 @@ import {
 } from '@plantao365/web-sdk';
 import { api } from '../api/client';
 import { usePermissions } from '../auth/usePermissions';
+import { AccessDialog, AccessSummary, hasPersonalData } from './AccessDialog';
 import { PLUGIN_UPLOAD_PATH, pluginAdminPath, pluginUpdatePath } from './paths';
 import { STATUS_LABELS, type PluginStatus, type PluginSummary } from './types';
 import './plugins-admin.css';
-
-/** Resumo de uma linha; a relação dos acessos só aparece em "Detalhes". */
-function AccessSummary({ requires }: { requires: PluginSummary['requires'] }) {
-  const total = requires.length;
-  if (total === 0) return <span className="muted">—</span>;
-  const granted = requires.filter((r) => r.granted).length;
-  if (granted < total) {
-    return <span className="plugins-access-denied">{`${granted} de ${total} autorizados`}</span>;
-  }
-  return <>{total === 1 ? '1 autorizado' : `${total} autorizados`}</>;
-}
 
 /** Plugins instalados: versão, situação e resumo de acesso. A gestão fica no formulário. */
 export function PluginsList() {
@@ -38,13 +28,12 @@ export function PluginsList() {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<'' | PluginStatus>('');
   const [access, setAccess] = useState<'' | 'denied'>('');
-  const [open, setOpen] = useState<Set<string>>(new Set());
-  const toggle = (id: string) =>
-    setOpen((prev) => {
-      const next = new Set(prev);
-      if (!next.delete(id)) next.add(id);
-      return next;
-    });
+  const [detailsOf, setDetailsOf] = useState<PluginSummary | null>(null);
+  const trigger = useRef<HTMLButtonElement | null>(null);
+  const closeDetails = () => {
+    setDetailsOf(null);
+    trigger.current?.focus();
+  };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -142,86 +131,60 @@ export function PluginsList() {
                   </tr>
                 </thead>
                 <tbody>
-                  {pager.slice.map((p) => {
-                    const expanded = open.has(p.id);
-                    const detailsId = `plugin-access-${p.id}`;
-                    return (
-                      <Fragment key={p.id}>
-                        <tr>
-                          <td>
-                            {p.name}
-                            <span className="muted block">{p.id}</span>
-                          </td>
-                          <td>{p.version}</td>
-                          <td>
-                            {STATUS_LABELS[p.status]}
-                            {p.error && <span className="muted block">{p.error}</span>}
-                          </td>
-                          <td>
-                            <AccessSummary requires={p.requires} />
-                          </td>
-                          <td className="ui-col-actions">
-                            {p.requires.length > 0 && (
-                              <button
-                                type="button"
-                                className="btn sm"
-                                aria-expanded={expanded}
-                                aria-controls={expanded ? detailsId : undefined}
-                                aria-label={
-                                  expanded
-                                    ? `Ocultar acessos de ${p.name}`
-                                    : `Detalhes de acesso de ${p.name}`
-                                }
-                                onClick={() => toggle(p.id)}
-                              >
-                                {expanded ? 'Ocultar' : 'Detalhes'}
-                              </button>
-                            )}{' '}
-                            {can('plugin:install') && (
-                              <Link
-                                to={pluginUpdatePath(p.id)}
-                                className="btn sm"
-                                aria-label={`Atualizar ${p.name}`}
-                              >
-                                Atualizar
-                              </Link>
-                            )}{' '}
-                            <Link
-                              to={pluginAdminPath(p.id)}
-                              className="btn sm"
-                              aria-label={`Editar ${p.name}`}
-                            >
-                              Editar
-                            </Link>
-                          </td>
-                        </tr>
-                        {expanded && (
-                          <tr className="plugins-access-row" id={detailsId}>
-                            <td colSpan={5}>
-                              <ul
-                                className="plugins-access-list"
-                                aria-label={`Acessos de ${p.name}`}
-                              >
-                                {[...p.requires]
-                                  .sort((x, y) => Number(x.granted) - Number(y.granted))
-                                  .map((r) => (
-                                    <li key={r.scope}>
-                                      {r.label}
-                                      <span
-                                        className={r.granted ? 'muted' : 'plugins-access-denied'}
-                                      >
-                                        {' '}
-                                        · {r.granted ? 'autorizado' : 'negado'}
-                                      </span>
-                                    </li>
-                                  ))}
-                              </ul>
-                            </td>
-                          </tr>
+                  {pager.slice.map((p) => (
+                    <tr key={p.id}>
+                      <td>
+                        {p.name}
+                        <span className="muted block">{p.id}</span>
+                      </td>
+                      <td>{p.version}</td>
+                      <td>
+                        {STATUS_LABELS[p.status]}
+                        {p.error && <span className="muted block">{p.error}</span>}
+                      </td>
+                      <td>
+                        <AccessSummary requires={p.requires} />
+                        {hasPersonalData(p.requires) && (
+                          <>
+                            {' '}
+                            <span className="ui-tag plugins-access-personal">Dados pessoais</span>
+                          </>
                         )}
-                      </Fragment>
-                    );
-                  })}
+                      </td>
+                      <td className="ui-col-actions">
+                        {p.requires.length > 0 && (
+                          <button
+                            type="button"
+                            className="btn sm"
+                            aria-haspopup="dialog"
+                            aria-label={`Detalhes de acesso de ${p.name}`}
+                            onClick={(e) => {
+                              trigger.current = e.currentTarget;
+                              setDetailsOf(p);
+                            }}
+                          >
+                            Detalhes
+                          </button>
+                        )}{' '}
+                        {can('plugin:install') && (
+                          <Link
+                            to={pluginUpdatePath(p.id)}
+                            className="btn sm"
+                            aria-label={`Atualizar ${p.name}`}
+                          >
+                            Atualizar
+                          </Link>
+                        )}{' '}
+                        <Link
+                          to={pluginAdminPath(p.id)}
+                          className="btn sm"
+                          aria-label={`Editar ${p.name}`}
+                        >
+                          Editar
+                        </Link>
+                      </td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>
@@ -237,6 +200,7 @@ export function PluginsList() {
           />
         </>
       )}
+      {detailsOf && <AccessDialog plugin={detailsOf} onClose={closeDetails} />}
     </section>
   );
 }
