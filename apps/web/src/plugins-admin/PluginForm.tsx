@@ -10,6 +10,7 @@ import {
   toFormValues,
   toSettings,
   validateValues,
+  type PluginCoreAccess,
   type PluginSummary,
   type SettingsField,
   type SettingsValues,
@@ -32,6 +33,7 @@ export function PluginForm() {
   const [busy, setBusy] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [purge, setPurge] = useState(false);
+  const [authorizing, setAuthorizing] = useState<PluginCoreAccess | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -122,6 +124,31 @@ export function PluginForm() {
     } catch {
       setConfirmingDelete(false);
     } finally {
+      reload();
+      setBusy(false);
+    }
+  };
+
+  const authorize = async (scope: string) => {
+    setBusy(true);
+    try {
+      await api.post(
+        `/api/plugins/${plugin.id}/grants`,
+        { scopes: [scope] },
+        { successMessage: 'Acesso autorizado.' },
+      );
+    } catch {
+      // erro exibido pelo toast do interceptor
+    }
+    // Recarrega mesmo com falha: o acesso fica gravado ainda que o plugin não suba.
+    try {
+      const { plugin: p } = await api.get<{ plugin: PluginSummary }>(`/api/plugins/${plugin.id}`);
+      setPlugin(p);
+      setEnabled(p.status === 'enabled');
+    } catch {
+      // erro exibido pelo toast do interceptor
+    } finally {
+      setAuthorizing(null);
       reload();
       setBusy(false);
     }
@@ -243,6 +270,16 @@ export function PluginForm() {
                     <strong>{r.label}</strong> <span className="muted">({r.scope})</span> —{' '}
                     {r.granted ? 'Autorizado' : 'Não autorizado'}
                     <span className="muted block">{r.reason}</span>
+                    {!r.granted && can('plugin:install') && (
+                      <button
+                        type="button"
+                        className="btn sm"
+                        aria-label={`Autorizar ${r.label}`}
+                        onClick={() => setAuthorizing(r)}
+                      >
+                        Autorizar
+                      </button>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -270,6 +307,16 @@ export function PluginForm() {
           onDelete={() => setConfirmingDelete(true)}
         />
       </FormPage>
+      {authorizing && (
+        <ConfirmDialog
+          title={`Autorizar “${authorizing.label}”?`}
+          message={`${authorizing.description} O plugin passa a ter esse acesso em todas as equipes; um plugin habilitado é reiniciado.`}
+          confirmLabel="Autorizar"
+          busy={busy}
+          onConfirm={() => void authorize(authorizing.scope)}
+          onCancel={() => setAuthorizing(null)}
+        />
+      )}
       {confirmingDelete && (
         <ConfirmDialog
           title={`Remover “${plugin.name}”?`}

@@ -3,9 +3,10 @@ import { useNavigate, useParams } from 'react-router';
 import { FormActions, FormPage, FormSection } from '@plantao365/web-sdk';
 import { api } from '../api/client';
 import { usePlugins } from '../plugins/PluginContext';
+import { AccessReview } from './AccessReview';
 import { LoadError } from './LoadError';
 import { pluginAdminPath, pluginsTabPath } from './paths';
-import type { StoreItem } from './types';
+import type { PluginReview, StoreItem } from './types';
 import { useLoad } from './useLoad';
 
 /** Detalhe de um plugin da loja: escolhe a versão e instala (ou atualiza). */
@@ -16,6 +17,8 @@ export function StorePluginForm() {
   const { data, error } = useLoad<{ plugins: StoreItem[] }>('/api/plugins/catalog');
   const [chosen, setChosen] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [review, setReview] = useState<PluginReview | null>(null);
+  const [granted, setGranted] = useState<ReadonlySet<string>>(new Set());
   const { reload } = usePlugins();
   const item = data?.plugins.find((p) => p.id === id);
   const crumbs = [{ label: 'Loja de plugins', to: back }, { label: item?.name ?? 'Plugin' }];
@@ -36,10 +39,32 @@ export function StorePluginForm() {
   const version = chosen ?? item.latest ?? '';
   const installed = version !== '' && version === item.installedVersion;
 
-  const install = async () => {
+  /**
+   * Primeiro envio revisa a versão; se ela pede acesso ao core, mostra a escolha antes de instalar.
+   */
+  const submit = async () => {
     setBusy(true);
     try {
-      await api.post(`/api/plugins/catalog/${item.id}/install`, { version });
+      let grants: string[] | undefined;
+      if (!review) {
+        const result = await api.post<{ review: PluginReview }>(
+          `/api/plugins/catalog/${item.id}/inspect`,
+          { version },
+          { silentSuccess: true },
+        );
+        const { requires } = result.review;
+        if (requires.length > 0) {
+          setReview(result.review);
+          setGranted(new Set(requires.filter((r) => r.granted).map((r) => r.scope)));
+          return;
+        }
+      } else {
+        grants = review.requires.filter((r) => granted.has(r.scope)).map((r) => r.scope);
+      }
+      await api.post(`/api/plugins/catalog/${item.id}/install`, {
+        version,
+        ...(grants && { grants }),
+      });
       void navigate(pluginAdminPath(item.id));
     } catch {
       // erro exibido pelo toast do interceptor
@@ -49,12 +74,20 @@ export function StorePluginForm() {
     }
   };
 
+  const toggle = (scope: string, on: boolean) =>
+    setGranted((current) => {
+      const next = new Set(current);
+      if (on) next.add(scope);
+      else next.delete(scope);
+      return next;
+    });
+
   return (
     <FormPage
       crumbs={crumbs}
       title={item.name}
       description={item.description ?? item.id}
-      onSubmit={() => void install()}
+      onSubmit={() => void submit()}
     >
       <FormSection
         title="Instalação"
@@ -62,7 +95,13 @@ export function StorePluginForm() {
       >
         <label className="ui-field ui-field--wide">
           Versão
-          <select value={version} onChange={(e) => setChosen(e.target.value)}>
+          <select
+            value={version}
+            onChange={(e) => {
+              setChosen(e.target.value);
+              setReview(null);
+            }}
+          >
             {!item.latest && <option value="">—</option>}
             {item.versions.map((v) => (
               <option key={v.version} value={v.version} disabled={!v.compatible}>
@@ -86,6 +125,19 @@ export function StorePluginForm() {
           </p>
         )}
       </FormSection>
+      {review && (
+        <FormSection
+          title="Acesso aos recursos do core"
+          description="O que esta versão pede para consultar no Plantão365. Marque só o que você autoriza."
+        >
+          <AccessReview
+            requires={review.requires}
+            granted={granted}
+            installed={review.installedVersion !== null}
+            onToggle={toggle}
+          />
+        </FormSection>
+      )}
       <FormActions
         busy={busy}
         onCancel={() => void navigate(back)}

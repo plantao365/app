@@ -82,7 +82,11 @@ describe.skipIf(!PLUGIN_STORE_ENABLED)('loja de plugins', () => {
     url === '/api/plugins/catalog' ? json({ plugins: [item()] }) : undefined;
 
   it('lista com a situação, busca sem acento e atualiza para a versão compatível', async () => {
-    const fetchMock = mockApi(catalog);
+    const fetchMock = mockApi((url) =>
+      url === '/api/plugins/catalog/contacts/inspect'
+        ? json({ review: review({ requires: [] }) })
+        : catalog(url),
+    );
     const user = userEvent.setup();
     renderApp('/plugins?tab=store');
     const table = await screen.findByRole('table', { name: 'Loja de plugins' });
@@ -101,7 +105,28 @@ describe.skipIf(!PLUGIN_STORE_ENABLED)('loja de plugins', () => {
     await user.click(screen.getByRole('button', { name: 'Atualizar' }));
     expect(await screen.findByText('formulário do plugin')).toBeTruthy();
     expect(writes(fetchMock)).toEqual([
+      ['/api/plugins/catalog/contacts/inspect', 'POST', JSON.stringify({ version: '1.1.0' })],
       ['/api/plugins/catalog/contacts/install', 'POST', JSON.stringify({ version: '1.1.0' })],
+    ]);
+  });
+
+  it('versão que pede acesso mostra a revisão e instala com o que foi marcado', async () => {
+    const fetchMock = mockApi((url) =>
+      url === '/api/plugins/catalog/contacts/inspect'
+        ? json({ review: review({ installedVersion: '1.0.0' }) })
+        : catalog(url),
+    );
+    const user = userEvent.setup();
+    renderApp('/plugins/store/contacts');
+    await user.click(await screen.findByRole('button', { name: 'Atualizar' }));
+    await user.click(await screen.findByRole('checkbox', { name: /Consultar membros/ }));
+    expect(writes(fetchMock)).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: 'Atualizar' }));
+    expect(await screen.findByText('formulário do plugin')).toBeTruthy();
+    expect(writes(fetchMock).at(-1)).toEqual([
+      '/api/plugins/catalog/contacts/install',
+      'POST',
+      JSON.stringify({ version: '1.1.0', grants: ['members:read'] }),
     ]);
   });
 

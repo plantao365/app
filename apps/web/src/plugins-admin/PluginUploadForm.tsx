@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router';
 import { ConfirmDialog, FormActions, FormPage, FormSection } from '@plantao365/web-sdk';
 import { api } from '../api/client';
 import { usePlugins } from '../plugins/PluginContext';
+import { AccessReview } from './AccessReview';
 import { PLUGINS_PATH, pluginAdminPath } from './paths';
 import type { PluginReview } from './types';
 import './plugins-admin.css';
@@ -159,25 +160,17 @@ export function PluginUploadForm() {
                 Este plugin não pede acesso a recursos do core.
               </p>
             ) : (
-              review.requires.map((r) => (
-                <label key={r.scope} className="ui-field ui-field--wide">
-                  <span>
-                    <input
-                      type="checkbox"
-                      checked={granted.has(r.scope)}
-                      onChange={(e) => toggle(r.scope, e.target.checked)}
-                    />{' '}
-                    <strong>{r.label}</strong> <span className="muted">({r.scope})</span>
-                  </span>
-                  <span className="muted block">{r.description}</span>
-                  <span className="muted block">Motivo informado pelo plugin: {r.reason}</span>
-                </label>
-              ))
+              <AccessReview
+                requires={review.requires}
+                granted={granted}
+                installed={review.installedVersion !== null}
+                onToggle={toggle}
+              />
             )}
             {review.requires.length > 0 && (
               <p className="muted ui-field--wide">
                 Sem autorização o plugin é instalado, mas não recebe o recurso e pode não funcionar
-                por completo. Para mudar depois, reinstale o pacote.
+                por completo. Dá para autorizar depois, na tela do plugin.
               </p>
             )}
           </FormSection>

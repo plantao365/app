@@ -179,6 +179,24 @@ describe.skipIf(!TEST_DATABASE_URL)(
       ).toHaveLength(0);
     });
 
+    it('autoriza depois, só o pedido, e reativa o plugin habilitado ou com falha', async () => {
+      await install(pkg(undefined, '1.2.2'), ['schedule:read']);
+      await call('POST', '/plugins/acesso/enable', manager);
+      const grant = (scopes: string[], user = manager) =>
+        call('POST', '/plugins/acesso/grants', user, { scopes });
+
+      expect((await grant(['members:read'], member)).status).toBe(403);
+      expect(await (await grant(['users:delete'])).json()).toMatchObject({
+        error: 'invalid_grants',
+      });
+      expect((await grant(['members:read'])).status).toBe(200);
+      expect(await core()).toMatchObject({ schedule: true, members: true });
+
+      await sql`update plugins set status = 'failed', error = 'sem acesso' where id = 'acesso'`;
+      expect((await grant(['members:read'])).status).toBe(200);
+      expect(await registry.get('acesso')).toMatchObject({ status: 'enabled', error: null });
+    });
+
     it('desinstalar apaga as autorizações', async () => {
       await install(pkg(undefined, '1.3.0'), ['schedule:read']);
       expect((await call('DELETE', '/plugins/acesso', manager)).status).toBe(200);
