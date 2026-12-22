@@ -130,7 +130,7 @@ Plugin que precisa consultar dados do core declara em `requires` o que quer; o a
 
 - `reason` é obrigatório e aparece na revisão. Escopo desconhecido ou repetido reprova o pacote.
 - **Sem autorização o recurso não existe no `ctx.core`** (`ctx.core.schedule` é `undefined`); `ctx.core.granted` lista o que foi concedido. Trate a ausência no `setup`.
-- Autorizações ficam em `plugin_core_grants`. Atualizar sem lista mantém o já autorizado que a nova versão ainda pede e revoga o que ela deixou de pedir; reinstalar pela tela (com nova revisão) troca as escolhas. Desinstalar apaga.
+- Autorizações ficam em `plugin_core_grants`. Atualizar sem lista mantém o já autorizado que a nova versão ainda pede e revoga o que ela deixou de pedir; reinstalar pela tela (com nova revisão) troca as escolhas. Acesso novo de uma atualização começa negado: autorize na revisão ou depois, na tela do plugin (**Autorizar**, `POST /api/plugins/:id/grants`, permissão `plugin:install`), que reinicia o plugin habilitado. Um plugin **Com falha** volta a habilitado se quem autorizou também tem `plugin:enable`. A loja mostra a mesma revisão antes de instalar ou atualizar. Desinstalar apaga.
 - A tela **Plugins** mostra, por plugin, os acessos pedidos e a decisão; **Permissões** lista cada acesso com os plugins que o usam (`GET /api/plugins/core-access`).
 - Acesso novo = novo escopo em `CORE_SCOPES` (plugin-sdk) e em `CORE_ACCESS` (`apps/api/src/plugins/core-access.ts`), com o recurso em `createCoreContext`. Adicionar escopo é mudança de minor no contrato.
 - Isto limita o que o `ctx.core` entrega; o plugin ainda roda no processo da API e enxerga `ctx.db`. O isolamento real fica no milestone do marketplace.

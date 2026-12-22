@@ -42,6 +42,9 @@ const installSchema = z.object({
 const inspectSchema = z.object({ archive: base64 });
 const settingsSchema = z.object({ settings: z.record(z.string(), z.unknown()) });
 const versionSchema = z.object({ version: z.string().min(1).max(50) });
+const scopesSchema = z.array(z.string().max(60)).max(20);
+const catalogInstallSchema = versionSchema.extend({ grants: scopesSchema.optional() });
+const grantsSchema = z.object({ scopes: scopesSchema.min(1) });
 
 const fail = (c: Context, err: unknown) => {
   if (err instanceof PluginError)
@@ -143,16 +146,30 @@ export function createPluginsRouter({
     }
   });
 
-  router.post('/plugins/catalog/:id/install', install, async (c) => {
+  /** Revisão de uma versão da loja antes de instalar ou atualizar; nada é gravado. */
+  router.post('/plugins/catalog/:id/inspect', install, async (c) => {
     const body = versionSchema.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return invalidBody(c, 'Informe a versão.');
+    try {
+      const { archive } = await requireStore().download(c.req.param('id'), body.data.version);
+      return c.json({ review: await registry.inspect(archive) });
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  router.post('/plugins/catalog/:id/install', install, async (c) => {
+    const body = catalogInstallSchema.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return invalidBody(c, 'Informe a versão.');
     const id = c.req.param('id');
     try {
       const { archive } = await requireStore().download(id, body.data.version);
-      const manifest = await registry.install(archive, c.get('user')!.id, {
-        id,
-        version: body.data.version,
-      });
+      const manifest = await registry.install(
+        archive,
+        c.get('user')!.id,
+        { id, version: body.data.version },
+        body.data.grants,
+      );
       return c.json(
         { plugin: manifest, message: `Plugin ${manifest.name} ${manifest.version} instalado.` },
         201,
@@ -236,6 +253,24 @@ export function createPluginsRouter({
       }
     },
   );
+
+  /** Autoriza acessos ao core pendentes sem reenviar o pacote. */
+  router.post('/plugins/:id/grants', install, async (c) => {
+    const body = grantsSchema.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return invalidBody(c, 'Informe os acessos a autorizar.');
+    const user = c.get('user')!;
+    try {
+      await registry.authorize(
+        c.req.param('id'),
+        body.data.scopes,
+        user.id,
+        can(user, 'plugin:enable'),
+      );
+      return c.json({ message: 'Acesso autorizado.' });
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
 
   router.post('/plugins/:id/enable', enable, async (c) => {
     try {

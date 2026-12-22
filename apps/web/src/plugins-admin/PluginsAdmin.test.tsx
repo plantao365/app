@@ -285,3 +285,35 @@ describe('formulário de plugin', () => {
     expect(await screen.findByText(/Nenhum plugin instalado/)).toBeTruthy();
   });
 });
+
+describe('autorizar acesso ao core', () => {
+  it('autoriza só o pendente, após confirmação, e recarrega a situação', async () => {
+    let granted = false;
+    const current = () =>
+      plugin({
+        status: granted ? 'enabled' : 'failed',
+        requires: [{ ...plugin().requires[1]!, granted }],
+      });
+    const fetchMock = mockApi((url) => {
+      if (url === '/api/plugins/contacts/grants') {
+        granted = true;
+        return json({ message: 'Acesso autorizado.' });
+      }
+      return url === '/api/plugins/contacts' ? json({ plugin: current() }) : undefined;
+    });
+    const user = userEvent.setup();
+    renderApp('/plugins/contacts');
+
+    await user.click(await screen.findByRole('button', { name: 'Autorizar Consultar membros' }));
+    expect(writes(fetchMock)).toEqual([]);
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Autorizar' }));
+
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Autorizar/ })).toBeNull());
+    expect(writes(fetchMock)).toEqual([
+      ['/api/plugins/contacts/grants', 'POST', JSON.stringify({ scopes: ['members:read'] })],
+    ]);
+    expect((screen.getByRole('checkbox', { name: 'Habilitado' }) as HTMLInputElement).checked).toBe(
+      true,
+    );
+  });
+});

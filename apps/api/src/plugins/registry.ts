@@ -619,6 +619,61 @@ export class PluginRegistry implements DeliveryTarget {
     });
   }
 
+  /**
+   * Autoriza depois da instalação acessos ao core que o plugin instalado pede; não revoga nenhum.
+   * Plugin habilitado é reativado para receber o recurso; um `failed` só volta a `enabled` com
+   * `recover` (quem autoriza também pode habilitar).
+   */
+  authorize(
+    id: string,
+    scopes: readonly string[],
+    actorId: string,
+    recover = false,
+  ): Promise<void> {
+    return this.exclusive(async () => {
+      const status = await this.deps.sql.begin(async (txRaw) => {
+        const tx = txRaw as unknown as Sql;
+        const [row] = await tx<{ status: PluginStatus; manifest: PluginManifest }[]>`
+          select p.status, k.manifest from plugins p
+          join plugin_packages k on k.plugin_id = p.id and k.version = p.version
+          where p.id = ${id} for update of p`;
+        if (!row) throw new PluginError('plugin_not_found', 'Plugin não encontrado.');
+        const requested = new Set((row.manifest.requires ?? []).map((r) => r.scope as string));
+        const unknown = scopes.filter((s) => !isCoreScope(s) || !requested.has(s));
+        if (unknown.length > 0) {
+          throw new PluginError(
+            'invalid_grants',
+            `Acesso autorizado que o plugin não pede: ${unknown.join(', ')}.`,
+          );
+        }
+        await tx`
+          insert into plugin_core_grants ${tx(
+            [...new Set(scopes)].map((scope) => ({ plugin_id: id, scope, granted_by: actorId })),
+          )}
+          on conflict (plugin_id, scope) do nothing`;
+        await recordAudit(tx, {
+          actorId,
+          action: 'plugin.grant',
+          entityType: 'plugin',
+          entityId: id,
+          after: { grants: [...scopes] },
+        });
+        return row.status;
+      });
+      const restart = status === 'enabled' || (status === 'failed' && recover);
+      if (!restart) return;
+      try {
+        await this.deactivate(id);
+        await this.activateOrFail(id);
+        if (status === 'failed') {
+          await this.setStatus(id, 'enabled', null, actorId, 'plugin.enable');
+        }
+      } finally {
+        await this.notifyChanged(id);
+      }
+    });
+  }
+
   enable(id: string, actorId: string): Promise<void> {
     return this.exclusive(async () => {
       await this.requireExists(id);
