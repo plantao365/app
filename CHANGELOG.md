@@ -1,3 +1,8 @@
+# [v2.10.1](https://github.com/plantao365/app/compare/v2.10.0...v2.10.1) (2026-12-22)
+
+## 🐛 Bug Fixes
+- [`5dc2bc9`](https://github.com/plantao365/app/commit/5dc2bc9)  fix(email): logo embutido em todo e-mail
+
 # [v2.10.0](https://github.com/plantao365/app/compare/v2.9.1...v2.10.0) (2026-12-22)
 
 ## ✨ New Features
