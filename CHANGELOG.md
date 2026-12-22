@@ -1,3 +1,8 @@
+# [v2.10.0](https://github.com/plantao365/app/compare/v2.9.1...v2.10.0) (2026-12-22)
+
+## ✨ New Features
+- [`8474b1d`](https://github.com/plantao365/app/commit/8474b1d)  feat(web): acessos do plugin em diálogo por categoria
+
 # [v2.9.1](https://github.com/plantao365/app/compare/v2.9.0...v2.9.1) (2026-12-22)
 
 ## 🐛 Bug Fixes
