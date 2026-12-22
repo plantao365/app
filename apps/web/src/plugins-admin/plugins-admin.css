@@ -21,17 +21,52 @@
   color: var(--warning);
 }
 
-/* Linha de detalhes: fundo recuado, sem o realce de hover das linhas. */
-.ui-table tbody tr.plugins-access-row td {
-  background: var(--bg);
+.plugins-access-ok {
+  color: var(--success);
 }
 
-.plugins-access-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 4px 16px;
+.plugins-access-personal {
+  color: var(--warning);
+}
+
+/* O InfoDialog nasce estreito e sem rolagem: alarga e rola só o conteúdo, mantendo "Fechar". */
+.ui-dialog:has(.plugins-access-dialog) {
+  width: min(520px, 100%);
+}
+
+.plugins-access-dialog {
+  max-height: min(60vh, 560px);
+  margin-bottom: var(--space);
+  overflow-y: auto;
+  padding-right: 8px;
+  text-align: left;
+}
+
+.plugins-access-group h3 {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: var(--space) 0 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.plugins-access-group ul {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.plugins-access-group li {
+  display: grid;
+  grid-template-columns: 16px 1fr;
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+  font-size: 14px;
+}
+
+.plugins-access-group li .block {
   font-size: 13px;
 }

@@ -135,28 +135,45 @@ describe('listagem de plugins', () => {
     expect(screen.getByText('Nenhum registro encontrado para os filtros aplicados.')).toBeTruthy();
   });
 
-  it('Detalhes mostra os acessos com os negados primeiro e Ocultar recolhe', async () => {
+  it('Detalhes abre o diálogo com os acessos por categoria e Fechar recolhe', async () => {
     mockApi(() => json({ plugins: [plugin(), BROKEN] }));
     const user = userEvent.setup();
     renderApp('/plugins');
-    const toggle = await screen.findByRole('button', {
+    const trigger = await screen.findByRole('button', {
       name: 'Detalhes de acesso de Contatos de emergência',
     });
-    expect(toggle.getAttribute('aria-expanded')).toBe('false');
     expect(screen.queryByRole('button', { name: 'Detalhes de acesso de Relatórios' })).toBeNull();
 
-    await user.click(toggle);
-    const list = screen.getByRole('list', { name: 'Acessos de Contatos de emergência' });
-    expect(
-      within(list)
-        .getAllByRole('listitem')
-        .map((li) => li.textContent),
-    ).toEqual(['Consultar membros · negado', 'Consultar a escala · autorizado']);
+    await user.click(trigger);
+    const dialog = screen.getByRole('dialog', { name: 'Acessos de Contatos de emergência' });
+    const members = within(dialog).getByRole('list', { name: 'Membros' });
+    expect(members.textContent).toContain('Consultar membros · Não autorizado');
+    const schedule = within(dialog).getByRole('list', { name: 'Escala e equipes' });
+    expect(schedule.textContent).toContain('Consultar a escala · Autorizado');
 
-    await user.click(
-      screen.getByRole('button', { name: 'Ocultar acessos de Contatos de emergência' }),
-    );
-    expect(screen.queryByRole('list', { name: 'Acessos de Contatos de emergência' })).toBeNull();
+    await user.click(within(dialog).getByRole('button', { name: 'Fechar' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it('marca o plugin e o acesso que expõem dado pessoal autorizado', async () => {
+    const identity = {
+      scope: 'members:identity',
+      label: 'Consultar e-mail e matrícula dos membros',
+      description: 'Ler o e-mail e a matrícula.',
+      reason: 'Folha.',
+      granted: true,
+    };
+    mockApi(() => json({ plugins: [plugin({ requires: [identity] })] }));
+    const user = userEvent.setup();
+    renderApp('/plugins');
+    const table = await screen.findByRole('table', { name: 'Plugins' });
+    expect(table.textContent).toContain('Dados pessoais');
+
+    await user.click(screen.getByRole('button', { name: /^Detalhes de acesso/ }));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText('Dado pessoal')).toBeTruthy();
+    expect(within(dialog).getByText('Ler o e-mail e a matrícula.')).toBeTruthy();
   });
 
   it('resume quando tudo foi autorizado e filtra os com acesso negado', async () => {
