@@ -28,6 +28,7 @@ interface TeamRow {
   dashboardUrl?: string | null;
   avatar?: string | null;
   managers?: string[];
+  pendingManagers?: string[];
 }
 
 const infra: TeamRow = {
@@ -109,6 +110,17 @@ describe('listagem de equipes', () => {
     expect(screen.getByText('2 de 2 registros')).toBeTruthy();
     expect(within(table).getByText('Ana Souza, Caio Dias')).toBeTruthy();
     expect(within(table).getByText('Sem gestor')).toBeTruthy();
+  });
+
+  it('mostra o gestor com convite pendente e o encontra na busca', async () => {
+    renderAt('/teams', [infra, { ...dados, pendingManagers: ['Rita Melo'] }]);
+    const table = await screen.findByRole('table', { name: 'Equipes' });
+    expect(within(table).getByText('Rita Melo')).toBeTruthy();
+    expect(within(table).getByRole('img', { name: 'Convite pendente' })).toBeTruthy();
+    expect(within(table).queryByText('Sem gestor')).toBeNull();
+
+    await userEvent.type(screen.getByRole('searchbox'), 'rita');
+    expect(screen.getByText('1 de 1 registro (2 sem filtro)')).toBeTruthy();
   });
 
   it('busca também pelo nome do gestor', async () => {

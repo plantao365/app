@@ -40,6 +40,8 @@ export interface AccessibleTeamDto extends TeamDto {
   participatesInRotation: boolean;
   /** Nomes de quem administra a equipe, em ordem alfabética. */
   managers: string[];
+  /** Convidados como gestor que ainda não aceitaram; não têm acesso de gestor. */
+  pendingManagers: string[];
 }
 
 export type InvitationStatus = 'pending' | 'accepted' | 'declined';
@@ -52,6 +54,7 @@ export interface TeamAccess extends TeamDto {
   permissions: string[];
   participatesInRotation: boolean;
   managers: string[];
+  pendingManagers: string[];
 }
 
 export type AccessUser = Pick<AuthUser, 'id' | 'globalRoleId' | 'participatesInRotation'>;
@@ -90,14 +93,23 @@ export async function resolveTeamAccess(
   permissions: string[];
 }> {
   const rows = await db<
-    (TeamDto & { linkRoleId: string | null; participates: boolean | null; managers: string[] })[]
+    (TeamDto & {
+      linkRoleId: string | null;
+      participates: boolean | null;
+      managers: string[];
+      pendingManagers: string[];
+    })[]
   >`
     select t.id, t.name, t.dashboard_url as "dashboardUrl", t.avatar,
       m.role_id as "linkRoleId", m.participates_in_rotation as participates,
       coalesce((select array_agg(u.name order by lower(u.name))
         from team_members tm join users u on u.id = tm.user_id
         where tm.team_id = t.id and tm.status = 'accepted'
-          and ${rolesGrant(db, TEAM_ADMIN_PERMISSION, db`tm.role_id, u.role_id`)}), '{}') as managers
+          and ${rolesGrant(db, TEAM_ADMIN_PERMISSION, db`tm.role_id, u.role_id`)}), '{}') as managers,
+      coalesce((select array_agg(u.name order by lower(u.name))
+        from team_members tm join users u on u.id = tm.user_id
+        where tm.team_id = t.id and tm.status = 'pending'
+          and ${rolesGrant(db, TEAM_ADMIN_PERMISSION, db`tm.role_id`)}), '{}') as "pendingManagers"
     from teams t
     left join team_members m on m.team_id = t.id and m.user_id = ${user.id}
       and m.status = 'accepted'
@@ -148,6 +160,7 @@ export async function listAccessibleTeams(db: Sql, user: AccessUser): Promise<Ac
     role: compatRole(t.permissions),
     participatesInRotation: t.participatesInRotation,
     managers: t.managers,
+    pendingManagers: t.pendingManagers,
   }));
 }
 
