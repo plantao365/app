@@ -251,6 +251,10 @@ describe('formulário de plugin', () => {
     expect(items[0]!.textContent).toContain('Consultar a escala');
     expect(items[0]!.textContent).toContain('✓');
     expect(items[0]!.textContent).toContain('Autorizado');
+    expect(items[0]!.textContent).not.toContain('Mostrar quem está de plantão.');
+    await userEvent.click(
+      within(items[0]!).getByRole('button', { name: 'Sobre Consultar a escala' }),
+    );
     expect(items[0]!.textContent).toContain('Mostrar quem está de plantão.');
     expect(items[1]!.textContent).toContain('Não autorizado');
     expect(screen.getByText(/Compatível com o Plantão365 >=1.33.0 <2.0.0/)).toBeTruthy();

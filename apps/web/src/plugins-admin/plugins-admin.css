@@ -73,3 +73,29 @@
 .plugins-access-group li .block {
   font-size: 13px;
 }
+
+.plugins-hint {
+  width: 18px;
+  height: 18px;
+  margin-left: 6px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1;
+  vertical-align: text-bottom;
+  cursor: pointer;
+}
+
+.plugins-hint:hover,
+.plugins-hint[aria-expanded='true'] {
+  border-color: var(--muted);
+  color: var(--text);
+}
+
+.plugins-hint-panel {
+  margin: 4px 0;
+  font-size: 13px;
+}
