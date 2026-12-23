@@ -127,6 +127,7 @@ export interface DomainEventMap {
   'team.member_added': TeamMemberPayload;
   'team.member_updated': TeamMemberPayload;
   'team.member_removed': TeamMemberPayload;
+  'team.invite_accepted': { teamId: string; userId: string };
   'user.invited': UserPayload;
   'user.activated': UserPayload;
   'user.deactivated': UserPayload;

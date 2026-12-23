@@ -718,6 +718,9 @@ export async function respondInvitation(
       before: { userId: user.id, status: 'pending' },
       after: { userId: user.id, status },
     });
+    if (accept) {
+      await publishEvent(tx, 'team.invite_accepted', { teamId, userId: user.id });
+    }
     return { teamId, status };
   });
 }

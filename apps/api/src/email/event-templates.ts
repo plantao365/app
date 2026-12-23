@@ -172,6 +172,14 @@ export interface ScheduleImpactEmailInput {
 
 const MAX_IMPACT_DATES = 15;
 
+/** Datas em dd/MM/yyyy, sem repetição, limitadas a `MAX_IMPACT_DATES` linhas. */
+function dateLines(dates: string[]): string[] {
+  const unique = [...new Set(dates)].sort();
+  const shown = unique.slice(0, MAX_IMPACT_DATES).map(formatDate);
+  if (unique.length > shown.length) shown.push(`e mais ${unique.length - shown.length} data(s)`);
+  return shown;
+}
+
 function impactCause(i: ScheduleImpactEmailInput): string {
   const period = i.start && i.end ? ` (${formatDateRange(i.start, i.end)})` : '';
   switch (i.source) {
@@ -201,9 +209,6 @@ function impactCause(i: ScheduleImpactEmailInput): string {
  * de escala já publicada e a escala precisa ser recalculada ou ajustada.
  */
 export function renderScheduleImpactEmail(input: ScheduleImpactEmailInput): RenderedEmail {
-  const dates = [...new Set(input.dates)].sort();
-  const shown = dates.slice(0, MAX_IMPACT_DATES).map(formatDate);
-  if (dates.length > shown.length) shown.push(`e mais ${dates.length - shown.length} data(s)`);
   const count = input.shifts === 1 ? '1 plantão publicado' : `${input.shifts} plantões publicados`;
   return renderEmail({
     subject: `Escala publicada precisa de revisão: ${input.teamName}`,
@@ -213,7 +218,33 @@ export function renderScheduleImpactEmail(input: ScheduleImpactEmailInput): Rend
       `A alteração atinge ${count} da equipe ${input.teamName}. Recalcule ou ajuste a escala.`,
       'Datas afetadas:',
     ],
-    lines: shown,
+    lines: dateLines(input.dates),
+    ...(input.appUrl ? { action: { label: 'Revisar a escala', url: input.appUrl } } : {}),
+  });
+}
+
+export interface PendingConflictsEmailInput {
+  teamName: string;
+  /** Datas (AAAA-MM-DD) com plantão publicado em conflito. */
+  dates: string[];
+  shifts: number;
+  appUrl?: string | undefined;
+}
+
+/** Aviso a quem acabou de aceitar o convite: conflitos que surgiram antes do aceite. */
+export function renderPendingConflictsEmail(input: PendingConflictsEmailInput): RenderedEmail {
+  const count =
+    input.shifts === 1
+      ? '1 plantão publicado em conflito'
+      : `${input.shifts} plantões publicados em conflito`;
+  return renderEmail({
+    subject: `Escala publicada tem conflitos pendentes: ${input.teamName}`,
+    badge: { label: 'Atenção', tone: 'warning' },
+    paragraphs: [
+      `A equipe ${input.teamName} tem ${count}. Recalcule ou ajuste a escala.`,
+      'Datas afetadas:',
+    ],
+    lines: dateLines(input.dates),
     ...(input.appUrl ? { action: { label: 'Revisar a escala', url: input.appUrl } } : {}),
   });
 }

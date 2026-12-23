@@ -222,6 +222,7 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('eventos de domínio (Postgre
         'swap.declined',
         'swap.rejected',
         'swap.requested',
+        'team.invite_accepted',
         'team.member_added',
         'team.member_invited',
         'team.member_removed',
