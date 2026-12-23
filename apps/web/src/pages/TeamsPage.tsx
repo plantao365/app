@@ -1,5 +1,5 @@
 import { usePermissions } from '../auth/usePermissions';
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { useTeam } from '../team/TeamContext';
 import { TeamAvatar } from '../team/TeamAvatar';
@@ -16,6 +16,23 @@ import '../team/teams.css';
 
 type DashboardFilter = '' | 'with' | 'without';
 
+/** Relógio ao lado de quem ainda não aceitou o convite. */
+function PendingIcon() {
+  return (
+    <span
+      className="teams-pending"
+      role="img"
+      aria-label="Convite pendente"
+      title="Convite pendente"
+    >
+      <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor">
+        <circle cx="8" cy="8" r="6.25" strokeWidth="1.5" />
+        <path d="M8 4.5V8l2.25 1.5" strokeWidth="1.5" strokeLinecap="round" />
+      </svg>
+    </span>
+  );
+}
+
 /** Listagem das equipes; cadastro, edição e exclusão ficam no formulário. */
 export function TeamsPage() {
   const { teams, activeTeam, loading } = useTeam();
@@ -26,7 +43,10 @@ export function TeamsPage() {
     const term = normalizeSearch(search);
     return teams.filter(
       (t) =>
-        (!term || normalizeSearch(`${t.name} ${(t.managers ?? []).join(' ')}`).includes(term)) &&
+        (!term ||
+          normalizeSearch(
+            `${t.name} ${[...(t.managers ?? []), ...(t.pendingManagers ?? [])].join(' ')}`,
+          ).includes(term)) &&
         (!dashboard || (dashboard === 'with') === Boolean(t.dashboardUrl)),
     );
   }, [teams, search, dashboard]);
@@ -107,8 +127,17 @@ export function TeamsPage() {
                         </span>
                       </th>
                       <td>
-                        {t.managers?.length ? (
-                          t.managers.join(', ')
+                        {t.managers?.length || t.pendingManagers?.length ? (
+                          <>
+                            {t.managers?.join(', ')}
+                            {t.pendingManagers?.map((name, i) => (
+                              <Fragment key={i}>
+                                {(i > 0 || Boolean(t.managers?.length)) && ', '}
+                                {name}
+                                <PendingIcon />
+                              </Fragment>
+                            ))}
+                          </>
                         ) : (
                           <span className="muted">Sem gestor</span>
                         )}

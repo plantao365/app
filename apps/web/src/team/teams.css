@@ -172,6 +172,13 @@
   color: var(--muted);
 }
 
+.teams-pending {
+  display: inline-block;
+  margin-left: 4px;
+  vertical-align: text-bottom;
+  color: var(--muted);
+}
+
 .invitation-card {
   display: grid;
   gap: 8px;

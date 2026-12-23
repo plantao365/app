@@ -76,6 +76,25 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('equipes (PostgreSQL)', () =>
     expect(list.find((x) => x.id === id)?.managers).toEqual(['Gabi Gestora']);
   });
 
+  it('separa o gestor com convite pendente de quem já aceitou', async () => {
+    const gestor = await loginAs(sql, { email: 'gp@x.com', role: 'manager', name: 'Gil Gestor' });
+    const created = await call('POST', '/teams', gestor.cookie, undefined, { name: 'Pendentes' });
+    const { id } = (await created.json()) as { id: string };
+    const rita = await loginAs(sql, { email: 'rita@x.com', name: 'Rita Convidada' });
+    await sql`insert into team_members (team_id, user_id, role_id, status)
+      values (${id}, ${rita.id}, ${MANAGER_ROLE_ID}, 'pending')`;
+
+    const list = (await (await call('GET', '/teams', gestor.cookie)).json()) as {
+      id: string;
+      managers: string[];
+      pendingManagers: string[];
+    }[];
+    expect(list.find((x) => x.id === id)).toMatchObject({
+      managers: ['Gil Gestor'],
+      pendingManagers: ['Rita Convidada'],
+    });
+  });
+
   it('isola membros e escalas por equipe', async () => {
     const gestor = await loginAs(sql, { email: 'g2@x.com', role: 'manager' });
     const { id } = (await (

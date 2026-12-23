@@ -10,6 +10,7 @@ export interface Team {
   avatar?: string | null;
   /** Nomes dos gestores da equipe. */
   managers?: string[];
+  pendingManagers?: string[];
   /**
    * Papel do usuário nesta equipe no vocabulário antigo (a API ainda o deriva). Só decide quais
    * equipes aparecem como destino de novos membros; telas e botões usam `usePermissions`.
