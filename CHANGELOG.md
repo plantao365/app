@@ -1,3 +1,8 @@
+# [v2.15.0](https://github.com/plantao365/app/compare/v2.14.0...v2.15.0) (2026-12-23)
+
+## ✨ New Features
+- [`34499a5`](https://github.com/plantao365/app/commit/34499a5)  feat(web): dica com os detalhes de cada acesso ao core
+
 # [v2.14.0](https://github.com/plantao365/app/compare/v2.13.0...v2.14.0) (2026-12-23)
 
 ## ✨ New Features
