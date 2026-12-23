@@ -18,6 +18,7 @@ import {
 import { notifySwapEvent } from './swap-events.js';
 import { notifyScheduleImpact } from './impact-events.js';
 import { notifyUnavailabilityConflict } from './unavailability-events.js';
+import { notifyPendingConflicts } from './pending-conflicts-events.js';
 import { rolesGrant } from '../permissions/index.js';
 
 export interface HandlerDeps {
@@ -138,6 +139,9 @@ export function createEventHandlers(deps: HandlerDeps = {}): Required<EventHandl
     'team.member_added': teamMember('added', deps),
     'team.member_updated': teamMember('updated', deps),
     'team.member_removed': teamMember('removed', deps),
+    'team.invite_accepted': async (tx, e, ctx) => {
+      await notifyPendingConflicts(tx, e.payload, { appBaseUrl, now: ctx.now, eventId: e.id });
+    },
 
     'user.invited': async (tx, e, ctx) => {
       const user = await findUser(tx, e.payload.userId, true);
