@@ -200,7 +200,12 @@ describe('instalar de arquivo', () => {
     await pick(user);
 
     expect(screen.getByText(/exige >=1.33.0 <2.0.0; esta instalação é a 1.33.0/)).toBeTruthy();
+    expect(screen.queryByText(/Mostrar quem está de plantão/)).toBeNull();
+    const hint = screen.getByRole('button', { name: 'Sobre Consultar a escala' });
+    await user.click(hint);
     expect(screen.getByText(/Mostrar quem está de plantão/)).toBeTruthy();
+    await user.click(hint);
+    expect(screen.queryByText(/Mostrar quem está de plantão/)).toBeNull();
     expect(screen.getByText(/contacts.contact:view/)).toBeTruthy();
     // Autorização é explícita: nada vem marcado.
     expect(

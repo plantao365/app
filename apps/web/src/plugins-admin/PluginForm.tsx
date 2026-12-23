@@ -4,6 +4,7 @@ import { ConfirmDialog, FormActions, FormPage, FormSection } from '@plantao365/w
 import { api } from '../api/client';
 import { usePermissions } from '../auth/usePermissions';
 import { usePlugins } from '../plugins/PluginContext';
+import { AccessHint } from './AccessHint';
 import { AccessStatusIcon, AccessStatusText } from './AccessStatus';
 import { PLUGINS_PATH, pluginUpdatePath } from './paths';
 import {
@@ -272,16 +273,21 @@ export function PluginForm() {
                     <span>
                       <strong>{r.label}</strong> <span className="muted">({r.scope})</span>
                       <AccessStatusText granted={r.granted} />
-                      <span className="muted block">{r.reason}</span>
+                      <AccessHint label={r.label}>
+                        <span className="block">{r.description}</span>
+                        <span className="block">Motivo informado pelo plugin: {r.reason}</span>
+                      </AccessHint>
                       {!r.granted && can('plugin:install') && (
-                        <button
-                          type="button"
-                          className="btn sm"
-                          aria-label={`Autorizar ${r.label}`}
-                          onClick={() => setAuthorizing(r)}
-                        >
-                          Autorizar
-                        </button>
+                        <span className="block">
+                          <button
+                            type="button"
+                            className="btn sm"
+                            aria-label={`Autorizar ${r.label}`}
+                            onClick={() => setAuthorizing(r)}
+                          >
+                            Autorizar
+                          </button>
+                        </span>
                       )}
                     </span>
                   </li>

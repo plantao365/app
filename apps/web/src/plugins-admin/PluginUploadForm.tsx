@@ -167,12 +167,6 @@ export function PluginUploadForm() {
                 onToggle={toggle}
               />
             )}
-            {review.requires.length > 0 && (
-              <p className="muted ui-field--wide">
-                Sem autorização o plugin é instalado, mas não recebe o recurso e pode não funcionar
-                por completo. Dá para autorizar depois, na tela do plugin.
-              </p>
-            )}
           </FormSection>
           <FormSection
             title="Permissões oferecidas"
