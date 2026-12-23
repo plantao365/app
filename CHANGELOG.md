@@ -1,3 +1,8 @@
+# [v2.11.0](https://github.com/plantao365/app/compare/v2.10.2...v2.11.0) (2026-12-23)
+
+## ✨ New Features
+- [`2d53371`](https://github.com/plantao365/app/commit/2d53371)  feat(teams): foto do gestor na listagem de equipes
+
 # [v2.10.2](https://github.com/plantao365/app/compare/v2.10.1...v2.10.2) (2026-12-23)
 
 ## 🐛 Bug Fixes
