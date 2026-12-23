@@ -145,7 +145,13 @@ export function createApp({
     }
     const scheduleImpactNotifier = createScheduleImpactNotifier();
     app.route('/api', createTeamsRouter({ db, scheduleImpactNotifier, logger }));
-    app.route('/api', createSystemRouter({ warnings: configWarnings }));
+    app.route(
+      '/api',
+      createSystemRouter({
+        warnings: configWarnings,
+        emailByPlugin: plugins && (() => plugins.hasEmailTransport()),
+      }),
+    );
     app.route('/api', createRolesRouter({ db }));
     app.route('/api', createAuditRouter({ db, guard: requirePermission('audit:view') }));
     app.route(

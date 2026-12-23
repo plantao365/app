@@ -93,6 +93,8 @@ export async function processOutbox(
   const result: ProcessResult = { sent: 0, retried: 0, failed: 0 };
 
   try {
+    if (mailer.ready && !(await mailer.ready())) return result;
+
     // 1) Transação curta: reivindica o lote e empurra next_attempt_at para o fim do lease.
     //    Se o processo cair depois disso, a linha volta a ser elegível quando o lease expira.
     const rows = await sql.begin(async (tx) => {

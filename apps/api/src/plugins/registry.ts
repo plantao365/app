@@ -5,6 +5,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Hono, type MiddlewareHandler } from 'hono';
 import type {
+  CoreEmailTransport,
   PluginContext,
   PluginDefinition,
   PluginEnv,
@@ -86,6 +87,11 @@ export interface PluginReview {
   permissions: { key: string; label: string; description: string }[];
 }
 
+export type EmailTransportState =
+  | { state: 'none' }
+  | { state: 'ready'; pluginId: string; transport: CoreEmailTransport }
+  | { state: 'unavailable'; pluginId: string };
+
 /** Plugins que pedem cada acesso ao core, para a tela de permissões. */
 export interface CoreAccessUsage {
   scope: CoreScope;
@@ -123,6 +129,7 @@ interface ActivePlugin {
   rotationPrepare: RotationPrepareHook[];
   swapGuards: SwapGuardHook[];
   scheduleGuards: ScheduleGuardHook[];
+  emailTransport?: CoreEmailTransport;
   guestReadPaths: RegExp[];
 }
 
@@ -190,6 +197,34 @@ export class PluginRegistry implements DeliveryTarget {
   }
 
   // ---- consultas usadas pelo core ----
+
+  private activeEmailTransport(): [string, CoreEmailTransport] | undefined {
+    for (const [id, plugin] of this.active) {
+      if (plugin.emailTransport) return [id, plugin.emailTransport];
+    }
+    return undefined;
+  }
+
+  hasEmailTransport(): boolean {
+    return this.activeEmailTransport() !== undefined;
+  }
+
+  /**
+   * Quem entrega os e-mails: o plugin ativo com transporte, ou o SMTP (`none`). Plugin autorizado e
+   * habilitado (ou que falhou) sem transporte ativo é `unavailable`: o e-mail espera, em vez de sair
+   * por outro caminho. Desabilitar o plugin devolve a entrega ao SMTP.
+   */
+  async emailTransport(): Promise<EmailTransportState> {
+    const active = this.activeEmailTransport();
+    if (active) return { state: 'ready', pluginId: active[0], transport: active[1] };
+    const [expected] = await this.deps.sql<{ id: string }[]>`
+      select p.id from plugins p
+      join plugin_core_grants g on g.plugin_id = p.id and g.scope = 'email:transport'
+      where p.status in ('enabled', 'failed')
+      order by p.id
+      limit 1`;
+    return expected ? { state: 'unavailable', pluginId: expected.id } : { state: 'none' };
+  }
 
   activeIds(): string[] {
     return [...this.active.keys()];
@@ -949,10 +984,13 @@ export class PluginRegistry implements DeliveryTarget {
       schema,
       withSchema: (fn) => runInPluginSchema(sql, schema, fn as never) as never,
       logger,
-      core: createCoreContext(
-        sql,
-        row.grants.filter((g) => (row.manifest.requires ?? []).some((r) => r.scope === g)),
-      ),
+      core: createCoreContext(sql, [...grants], (transport) => {
+        const current = this.activeEmailTransport();
+        if (current && current[0] !== id) {
+          throw new Error(`Já existe um transporte de e-mail ativo (plugin ${current[0]})`);
+        }
+        plugin.emailTransport = transport;
+      }),
       audit: (tx, entry) =>
         recordAudit(tx, {
           actorId: entry.actorId,

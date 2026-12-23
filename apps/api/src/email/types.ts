@@ -29,6 +29,8 @@ export interface SendContext {
 
 export interface Mailer {
   readonly kind: 'smtp' | 'disabled';
+  /** Falso = não há como entregar agora: a outbox não consome tentativas. */
+  ready?(): Promise<boolean>;
   send(message: OutgoingEmail, context?: SendContext): Promise<void>;
   close(): void;
 }
