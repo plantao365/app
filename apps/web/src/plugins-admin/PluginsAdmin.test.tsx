@@ -249,6 +249,7 @@ describe('formulário de plugin', () => {
     const list = await screen.findByRole('list', { name: 'Acesso ao core' });
     const items = within(list).getAllByRole('listitem');
     expect(items[0]!.textContent).toContain('Consultar a escala');
+    expect(items[0]!.textContent).toContain('✓');
     expect(items[0]!.textContent).toContain('Autorizado');
     expect(items[0]!.textContent).toContain('Mostrar quem está de plantão.');
     expect(items[1]!.textContent).toContain('Não autorizado');

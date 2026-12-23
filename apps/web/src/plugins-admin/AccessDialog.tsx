@@ -1,5 +1,6 @@
 import { Link } from 'react-router';
 import { InfoDialog } from '@plantao365/web-sdk';
+import { AccessStatusIcon, AccessStatusText } from './AccessStatus';
 import { pluginAdminPath } from './paths';
 import type { PluginCoreAccess, PluginSummary } from './types';
 
@@ -58,12 +59,7 @@ export function AccessDialog({ plugin, onClose }: { plugin: PluginSummary; onClo
             <ul aria-label={g.title}>
               {g.items.map((r) => (
                 <li key={r.scope}>
-                  <span
-                    className={r.granted ? 'plugins-access-ok' : 'plugins-access-denied'}
-                    aria-hidden="true"
-                  >
-                    {r.granted ? '✓' : '✕'}
-                  </span>
+                  <AccessStatusIcon granted={r.granted} />
                   <span>
                     {r.label}
                     {PERSONAL_SCOPES.has(r.scope) && (
@@ -72,11 +68,7 @@ export function AccessDialog({ plugin, onClose }: { plugin: PluginSummary; onClo
                         <span className="ui-tag plugins-access-personal">Dado pessoal</span>
                       </>
                     )}
-                    {r.granted ? (
-                      <span className="sr-only"> · Autorizado</span>
-                    ) : (
-                      <span className="plugins-access-denied"> · Não autorizado</span>
-                    )}
+                    <AccessStatusText granted={r.granted} />
                     <span className="muted block">{r.description}</span>
                   </span>
                 </li>

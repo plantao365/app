@@ -4,6 +4,7 @@ import { ConfirmDialog, FormActions, FormPage, FormSection } from '@plantao365/w
 import { api } from '../api/client';
 import { usePermissions } from '../auth/usePermissions';
 import { usePlugins } from '../plugins/PluginContext';
+import { AccessStatusIcon, AccessStatusText } from './AccessStatus';
 import { PLUGINS_PATH, pluginUpdatePath } from './paths';
 import {
   STATUS_LABELS,
@@ -264,22 +265,25 @@ export function PluginForm() {
             {plugin.requires.length === 0 ? (
               <p className="muted">Este plugin não pede acesso a recursos do core.</p>
             ) : (
-              <ul className="plugins-review-list ui-field--wide" aria-label="Acesso ao core">
+              <ul className="plugins-access-list ui-field--wide" aria-label="Acesso ao core">
                 {plugin.requires.map((r) => (
                   <li key={r.scope}>
-                    <strong>{r.label}</strong> <span className="muted">({r.scope})</span> —{' '}
-                    {r.granted ? 'Autorizado' : 'Não autorizado'}
-                    <span className="muted block">{r.reason}</span>
-                    {!r.granted && can('plugin:install') && (
-                      <button
-                        type="button"
-                        className="btn sm"
-                        aria-label={`Autorizar ${r.label}`}
-                        onClick={() => setAuthorizing(r)}
-                      >
-                        Autorizar
-                      </button>
-                    )}
+                    <AccessStatusIcon granted={r.granted} />
+                    <span>
+                      <strong>{r.label}</strong> <span className="muted">({r.scope})</span>
+                      <AccessStatusText granted={r.granted} />
+                      <span className="muted block">{r.reason}</span>
+                      {!r.granted && can('plugin:install') && (
+                        <button
+                          type="button"
+                          className="btn sm"
+                          aria-label={`Autorizar ${r.label}`}
+                          onClick={() => setAuthorizing(r)}
+                        >
+                          Autorizar
+                        </button>
+                      )}
+                    </span>
                   </li>
                 ))}
               </ul>
