@@ -1,3 +1,8 @@
+# [v2.14.0](https://github.com/plantao365/app/compare/v2.13.0...v2.14.0) (2026-12-23)
+
+## ✨ New Features
+- [`9a7eec2`](https://github.com/plantao365/app/commit/9a7eec2)  feat(web): ícones de autorizado e negado no acesso ao core
+
 # [v2.13.0](https://github.com/plantao365/app/compare/v2.12.0...v2.13.0) (2026-12-23)
 
 ## ✨ New Features
