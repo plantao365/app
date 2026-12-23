@@ -6,7 +6,12 @@ import { createApp } from './app.js';
 import { bootstrapManagers, syncMasterUser, type AuthOptions } from './auth/index.js';
 import { ConfigError, loadConfig } from './config.js';
 import { createDb } from './db.js';
-import { createMailer, startOutboxWorker, type SmtpOptions } from './email/index.js';
+import {
+  createMailer,
+  createRoutedMailer,
+  startOutboxWorker,
+  type SmtpOptions,
+} from './email/index.js';
 import { startEventWorker } from './events/index.js';
 import { createLogger } from './logger.js';
 import { loadMigrations, migrateUpLocked } from './migrator.js';
@@ -77,8 +82,6 @@ if (config.AUTO_MIGRATE) {
 await syncCorePermissions(db);
 await bootstrapManagers(db, config.MANAGER_EMAILS);
 await syncMasterUser(db, authOptions.master);
-const mailer = createMailer(smtp, logger);
-const worker = startOutboxWorker({ sql: db, mailer, logger });
 let secretCipher: SecretCipher | undefined;
 if (config.ENCRYPTION_KEY) {
   secretCipher = createSecretCipher(parseKeyring(config.ENCRYPTION_KEY));
@@ -95,6 +98,13 @@ const plugins = new PluginRegistry({
   scheduleImpactNotifier: createScheduleImpactNotifier(),
 });
 await plugins.loadEnabled();
+// Plugin com o acesso email:transport substitui o SMTP; por isso o worker sobe depois dos plugins.
+const mailer = createRoutedMailer(createMailer(smtp, logger), {
+  route: () => plugins.emailTransport(),
+  from: config.SMTP_FROM,
+  logger,
+});
+const worker = startOutboxWorker({ sql: db, mailer, logger });
 // Réplicas: install/enable/disable/settings feitos em outra réplica chegam por NOTIFY.
 const pluginSync = await plugins.startSync();
 const events = startEventWorker({

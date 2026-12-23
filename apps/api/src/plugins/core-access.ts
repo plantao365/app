@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import {
   CORE_SCOPES,
   satisfiesAppRange,
+  type CoreEmailTransport,
   type CoreMember,
   type CoreMemberIdentity,
   type CoreScope,
@@ -44,6 +45,11 @@ export const CORE_ACCESS: Record<CoreScope, { label: string; description: string
     label: 'Criptografar segredos',
     description:
       'Cifrar credenciais e tokens do plugin com a chave do servidor (ENCRYPTION_KEY) antes de gravá-los.',
+  },
+  'email:transport': {
+    label: 'Entregar os e-mails do app',
+    description:
+      'Receber e entregar todos os e-mails do Plantão365, no lugar do SMTP. O plugin vê destinatários e conteúdo: autorize só se confiar nele e no provedor que ele usa.',
   },
   'crypto:decrypt': {
     label: 'Decifrar segredos',
@@ -88,7 +94,11 @@ const localDate = z.iso.date();
  * `ctx.core` do plugin: só ganha o recurso cujo acesso o administrador autorizou. Leituras
  * limitadas ao que a revisão mostrou (plantões publicados; membros sem e-mail e telefone).
  */
-export function createCoreContext(sql: Sql, granted: readonly CoreScope[]): PluginContext['core'] {
+export function createCoreContext(
+  sql: Sql,
+  granted: readonly CoreScope[],
+  registerEmailTransport?: (transport: CoreEmailTransport) => void,
+): PluginContext['core'] {
   const has = new Set<string>(granted);
   const core: PluginContext['core'] = { granted };
   if (has.has('schedule:read')) {
@@ -115,6 +125,9 @@ export function createCoreContext(sql: Sql, granted: readonly CoreScope[]): Plug
         }));
       },
     };
+  }
+  if (has.has('email:transport') && registerEmailTransport) {
+    core.email = { registerTransport: registerEmailTransport };
   }
   if (has.has('teams:read')) {
     core.teams = {

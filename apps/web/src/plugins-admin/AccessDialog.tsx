@@ -4,7 +4,7 @@ import { pluginAdminPath } from './paths';
 import type { PluginCoreAccess, PluginSummary } from './types';
 
 /** Acessos que expõem dado pessoal dos membros. */
-const PERSONAL_SCOPES = new Set(['members:email', 'members:identity']);
+const PERSONAL_SCOPES = new Set(['members:email', 'members:identity', 'email:transport']);
 
 export const hasPersonalData = (requires: PluginCoreAccess[]) =>
   requires.some((r) => r.granted && PERSONAL_SCOPES.has(r.scope));

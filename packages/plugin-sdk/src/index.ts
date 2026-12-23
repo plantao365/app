@@ -2,7 +2,7 @@ import type { Hono, MiddlewareHandler } from 'hono';
 import type postgres from 'postgres';
 
 /*
- * Contrato v2.9.0 do kernel (KERNEL_API_VERSION em apps/api/src/plugins/types.ts). O manifesto
+ * Contrato v2.10.0 do kernel (KERNEL_API_VERSION em apps/api/src/plugins/types.ts). O manifesto
  * declara `kernelApi: "^MAJOR.MINOR.PATCH"`; o kernel recusa outro major ou minor/patch mais novo.
  * `plantao365` (opcional) limita a versão do app (ex.: `">=1.33.0 <2.0.0"`) e `requires` lista os
  * acessos ao core que o administrador autoriza na instalação.
@@ -26,6 +26,7 @@ export const CORE_SCOPES = [
   'teams:read',
   'crypto:encrypt',
   'crypto:decrypt',
+  'email:transport',
 ] as const;
 export type CoreScope = (typeof CORE_SCOPES)[number];
 
@@ -74,6 +75,26 @@ export interface CoreMemberIdentity {
 export interface CoreTeam {
   id: string;
   name: string;
+}
+
+/** Mensagem pronta que o core entrega ao transporte de e-mail do plugin. */
+export interface CoreEmailMessage {
+  to: string;
+  /** `SMTP_FROM` da instalação, quando definido; o plugin pode ter o próprio remetente. */
+  from?: string;
+  subject: string;
+  html: string;
+  text: string;
+  /** Imagens que o HTML referencia por `cid:` (ex.: o logo). */
+  attachments: { filename: string; content: Buffer; contentType: string; cid: string }[];
+}
+
+/**
+ * Entrega de e-mail por um plugin. O core continua dono da outbox, do layout e das tentativas:
+ * lançar erro em `send` reagenda a mensagem.
+ */
+export interface CoreEmailTransport {
+  send(message: CoreEmailMessage): Promise<void>;
 }
 
 export type PluginSql = postgres.Sql;
@@ -301,6 +322,13 @@ export interface PluginContext {
      * `listOnRotation` aplica a regra do core: ativo, convite aceito (ou pendente, se a equipe
      * considera pendentes), participa do rodízio e já ingressou em `date` (AAAA-MM-DD).
      */
+    /**
+     * `email:transport`: substitui o SMTP na entrega de todos os e-mails do app. Só um plugin por
+     * vez; chame no `setup`. O plugin habilitado que falhar deixa os e-mails pendentes (kernel 2.10.0).
+     */
+    email?: {
+      registerTransport(transport: CoreEmailTransport): void;
+    };
     /** `teams:read`: dados básicos da equipe. */
     teams?: {
       /** A equipe, ou `null` se não existir. */

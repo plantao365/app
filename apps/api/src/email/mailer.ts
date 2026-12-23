@@ -25,7 +25,7 @@ export function createDisabledMailer(logger: Logger): Mailer {
 }
 
 /** O layout referencia o logo por `cid:`; a imagem vai dentro da própria mensagem. */
-const inlineImages = (html: string) =>
+export const inlineImages = (html: string) =>
   html.includes(`cid:${LOGO_CID}`)
     ? [
         {

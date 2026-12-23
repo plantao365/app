@@ -127,6 +127,7 @@ Plugin que precisa consultar dados do core declara em `requires` o que quer; o a
 | `teams:read`       | `teams.get(teamId)`: `{ id, name }` da equipe, ou `null` se não existir                                                                                                                                                                                                                 |
 | `crypto:encrypt`   |                                                                                                                                                                                                                                                                                         | Libera `ctx.crypto.encrypt`: cifrar segredos do plugin com a chave do servidor (`ENCRYPTION_KEY`) |
 | `crypto:decrypt`   | Libera `ctx.crypto.decrypt`: decifrar os segredos que o plugin gravou                                                                                                                                                                                                                   |
+| `email:transport`  | `ctx.core.email.registerTransport(...)`: entregar todos os e-mails do app no lugar do SMTP                                                                                                                                                                                              |
 
 - `reason` é obrigatório e aparece na revisão. Escopo desconhecido ou repetido reprova o pacote.
 - **Sem autorização o recurso não existe no `ctx.core`** (`ctx.core.schedule` é `undefined`); `ctx.core.granted` lista o que foi concedido. Trate a ausência no `setup`.
@@ -134,6 +135,22 @@ Plugin que precisa consultar dados do core declara em `requires` o que quer; o a
 - A tela **Plugins** mostra, por plugin, os acessos pedidos e a decisão; **Permissões** lista cada acesso com os plugins que o usam (`GET /api/plugins/core-access`).
 - Acesso novo = novo escopo em `CORE_SCOPES` (plugin-sdk) e em `CORE_ACCESS` (`apps/api/src/plugins/core-access.ts`), com o recurso em `createCoreContext`. Adicionar escopo é mudança de minor no contrato.
 - Isto limita o que o `ctx.core` entrega; o plugin ainda roda no processo da API e enxerga `ctx.db`. O isolamento real fica no milestone do marketplace.
+
+## Transporte de e-mail (`ctx.core.email`, kernel 2.10.0)
+
+O core não se amarra a um provedor de e-mail: SMTP é o padrão, e um plugin com o acesso `email:transport` o substitui (ex.: API do Amazon SES). A outbox, o layout e as tentativas continuam no core.
+
+```ts
+ctx.core.email?.registerTransport({
+  async send({ to, from, subject, html, text, attachments }) {
+    // entregue no provedor; lance erro para o core tentar de novo
+  },
+});
+```
+
+- Um transporte ativo por vez: o segundo plugin que registrar fica `failed`.
+- Plugin habilitado que falhar (ou não registrar o transporte) deixa os e-mails pendentes, sem cair no SMTP. Desabilitar ou remover o plugin devolve a entrega ao SMTP.
+- `from` é o `SMTP_FROM` da instalação, quando definido.
 
 ## Criptografia de segredos (`ctx.crypto`)
 
@@ -191,7 +208,7 @@ Depois de atualizar o plugin, o Admin concede as permissões novas aos papéis e
 
 ## Versionamento do contrato (`KERNEL_API_VERSION`)
 
-O contrato do kernel tem versão própria, `KERNEL_API_VERSION` em `apps/api/src/plugins/types.ts` (hoje `2.9.0`), independente da versão do app. O plugin declara a faixa aceita em `kernelApi`, sempre no formato `^MAJOR.MINOR.PATCH`.
+O contrato do kernel tem versão própria, `KERNEL_API_VERSION` em `apps/api/src/plugins/types.ts` (hoje `2.10.0`), independente da versão do app. O plugin declara a faixa aceita em `kernelApi`, sempre no formato `^MAJOR.MINOR.PATCH`.
 
 - O kernel instala o plugin se o **major** for o mesmo e o kernel for **igual ou mais novo** que o pedido. Exemplo: kernel `1.1.0` aceita `^1.0.0` e `^1.1.0`, recusa `^1.2.0` e `^2.0.0`.
 - **Patch**: correção sem mudar o contrato.
