@@ -52,12 +52,14 @@
   font-weight: 500;
 }
 
+.plugins-access-list,
 .plugins-access-group ul {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+.plugins-access-list li,
 .plugins-access-group li {
   display: grid;
   grid-template-columns: 16px 1fr;
@@ -67,6 +69,7 @@
   font-size: 14px;
 }
 
+.plugins-access-list li .block,
 .plugins-access-group li .block {
   font-size: 13px;
 }

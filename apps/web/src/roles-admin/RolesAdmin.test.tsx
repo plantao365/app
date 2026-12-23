@@ -592,8 +592,8 @@ describe('consulta de permissões', () => {
     expect(rows).toHaveLength(2);
     expect(rows[0]!.textContent).toContain('Consultar a escala');
     expect(rows[0]!.textContent).toContain('schedule:read');
-    expect(rows[0]!.textContent).toContain('Contatosautorizado');
-    expect(rows[0]!.textContent).toContain('Extranegado');
+    expect(rows[0]!.textContent).toContain('✓Contatos · Autorizado');
+    expect(rows[0]!.textContent).toContain('✕Extra · Não autorizado');
     expect(rows[1]!.textContent).toContain('Nenhum plugin usa este acesso.');
     expect(screen.getByText('2 de 2 registros')).toBeTruthy();
     expect(screen.queryByRole('table', { name: 'Permissões por papel' })).toBeNull();

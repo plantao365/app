@@ -6,6 +6,7 @@ import {
   normalizeSearch,
   usePagination,
 } from '@plantao365/web-sdk';
+import { AccessStatusIcon, AccessStatusText } from '../plugins-admin/AccessStatus';
 import type { CoreAccessUsage } from '../plugins-admin/types';
 import './roles-admin.css';
 
@@ -107,9 +108,10 @@ export function CoreAccessList({ access }: { access: CoreAccessUsage[] }) {
                             <ul className="roles-card-plugins">
                               {a.plugins.map((p) => (
                                 <li key={p.id}>
-                                  {p.name}
-                                  <span className={p.granted ? 'roles-granted' : 'muted'}>
-                                    {p.granted ? 'autorizado' : 'negado'}
+                                  <AccessStatusIcon granted={p.granted} />
+                                  <span>
+                                    {p.name}
+                                    <AccessStatusText granted={p.granted} />
                                   </span>
                                 </li>
                               ))}
