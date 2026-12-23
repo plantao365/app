@@ -10,7 +10,8 @@ export interface Team {
   avatar?: string | null;
   /** Nomes dos gestores da equipe. */
   managers?: string[];
-  pendingManagers?: string[];
+  /** Gestores com id (foto) e situação do convite, para a listagem. */
+  managerProfiles?: { id: string; name: string; pending: boolean }[];
   /**
    * Papel do usuário nesta equipe no vocabulário antigo (a API ainda o deriva). Só decide quais
    * equipes aparecem como destino de novos membros; telas e botões usam `usePermissions`.
@@ -110,6 +111,7 @@ export function TeamProvider({ children }: { children: ReactNode }) {
         role: 'manager',
         participatesInRotation: false,
         managers: user ? [user.name] : [],
+        managerProfiles: user ? [{ id: user.id, name: user.name, pending: false }] : [],
         ...created,
       };
       apply(

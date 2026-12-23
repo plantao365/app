@@ -87,11 +87,14 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('equipes (PostgreSQL)', () =>
     const list = (await (await call('GET', '/teams', gestor.cookie)).json()) as {
       id: string;
       managers: string[];
-      pendingManagers: string[];
+      managerProfiles: { id: string; name: string; pending: boolean }[];
     }[];
     expect(list.find((x) => x.id === id)).toMatchObject({
       managers: ['Gil Gestor'],
-      pendingManagers: ['Rita Convidada'],
+      managerProfiles: [
+        { id: gestor.id, name: 'Gil Gestor', pending: false },
+        { id: rita.id, name: 'Rita Convidada', pending: true },
+      ],
     });
   });
 

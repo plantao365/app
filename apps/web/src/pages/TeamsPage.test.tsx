@@ -28,14 +28,17 @@ interface TeamRow {
   dashboardUrl?: string | null;
   avatar?: string | null;
   managers?: string[];
-  pendingManagers?: string[];
+  managerProfiles?: { id: string; name: string; pending: boolean }[];
 }
 
 const infra: TeamRow = {
   id: 't1',
   name: 'Infra',
   dashboardUrl: 'https://grafana.x/d/1',
-  managers: ['Ana Souza', 'Caio Dias'],
+  managerProfiles: [
+    { id: '1', name: 'Ana Souza', pending: false },
+    { id: '3', name: 'Caio Dias', pending: false },
+  ],
 };
 const dados: TeamRow = { id: 't2', name: 'Dados' };
 const ana = {
@@ -108,12 +111,15 @@ describe('listagem de equipes', () => {
       '/teams/new',
     );
     expect(screen.getByText('2 de 2 registros')).toBeTruthy();
-    expect(within(table).getByText('Ana Souza, Caio Dias')).toBeTruthy();
+    expect(within(table).getByText('Ana Souza')).toBeTruthy();
+    expect(within(table).getByText('Caio Dias')).toBeTruthy();
+    expect(table.querySelector('img[src="/api/users/3/photo"]')).toBeTruthy();
     expect(within(table).getByText('Sem gestor')).toBeTruthy();
   });
 
   it('mostra o gestor com convite pendente e o encontra na busca', async () => {
-    renderAt('/teams', [infra, { ...dados, pendingManagers: ['Rita Melo'] }]);
+    const rita = { id: '9', name: 'Rita Melo', pending: true };
+    renderAt('/teams', [infra, { ...dados, managerProfiles: [rita] }]);
     const table = await screen.findByRole('table', { name: 'Equipes' });
     expect(within(table).getByText('Rita Melo')).toBeTruthy();
     expect(within(table).getByRole('img', { name: 'Convite pendente' })).toBeTruthy();
