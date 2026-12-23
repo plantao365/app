@@ -1,3 +1,8 @@
+# [v2.13.0](https://github.com/plantao365/app/compare/v2.12.0...v2.13.0) (2026-12-23)
+
+## ✨ New Features
+- [`248a90b`](https://github.com/plantao365/app/commit/248a90b)  feat(plugins): transporte de e-mail por plugin (kernel 2.10.0)
+
 # [v2.12.0](https://github.com/plantao365/app/compare/v2.11.0...v2.12.0) (2026-12-23)
 
 ## ✨ New Features
