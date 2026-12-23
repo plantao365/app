@@ -1,3 +1,8 @@
+# [v2.12.0](https://github.com/plantao365/app/compare/v2.11.0...v2.12.0) (2026-12-23)
+
+## ✨ New Features
+- [`27096b7`](https://github.com/plantao365/app/commit/27096b7)  feat(api): aviso de conflitos pendentes no aceite do convite
+
 # [v2.11.0](https://github.com/plantao365/app/compare/v2.10.2...v2.11.0) (2026-12-23)
 
 ## ✨ New Features
