@@ -1,3 +1,8 @@
+# [v2.10.2](https://github.com/plantao365/app/compare/v2.10.1...v2.10.2) (2026-12-23)
+
+## 🐛 Bug Fixes
+- [`0fd680b`](https://github.com/plantao365/app/commit/0fd680b)  fix(teams): lista mostra gestor com convite pendente
+
 # [v2.10.1](https://github.com/plantao365/app/compare/v2.10.0...v2.10.1) (2026-12-22)
 
 ## 🐛 Bug Fixes
