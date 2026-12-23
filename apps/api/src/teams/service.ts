@@ -40,8 +40,14 @@ export interface AccessibleTeamDto extends TeamDto {
   participatesInRotation: boolean;
   /** Nomes de quem administra a equipe, em ordem alfabética. */
   managers: string[];
-  /** Convidados como gestor que ainda não aceitaram; não têm acesso de gestor. */
-  pendingManagers: string[];
+  /** Gestores para exibição, com os convidados que ainda não aceitaram (sem acesso de gestor). */
+  managerProfiles: ManagerProfile[];
+}
+
+export interface ManagerProfile {
+  id: string;
+  name: string;
+  pending: boolean;
 }
 
 export type InvitationStatus = 'pending' | 'accepted' | 'declined';
@@ -54,7 +60,7 @@ export interface TeamAccess extends TeamDto {
   permissions: string[];
   participatesInRotation: boolean;
   managers: string[];
-  pendingManagers: string[];
+  managerProfiles: ManagerProfile[];
 }
 
 export type AccessUser = Pick<AuthUser, 'id' | 'globalRoleId' | 'participatesInRotation'>;
@@ -97,7 +103,7 @@ export async function resolveTeamAccess(
       linkRoleId: string | null;
       participates: boolean | null;
       managers: string[];
-      pendingManagers: string[];
+      managerProfiles: ManagerProfile[];
     })[]
   >`
     select t.id, t.name, t.dashboard_url as "dashboardUrl", t.avatar,
@@ -106,10 +112,15 @@ export async function resolveTeamAccess(
         from team_members tm join users u on u.id = tm.user_id
         where tm.team_id = t.id and tm.status = 'accepted'
           and ${rolesGrant(db, TEAM_ADMIN_PERMISSION, db`tm.role_id, u.role_id`)}), '{}') as managers,
-      coalesce((select array_agg(u.name order by lower(u.name))
+      coalesce((select json_agg(
+          json_build_object('id', u.id, 'name', u.name, 'pending', tm.status = 'pending')
+          order by tm.status = 'pending', lower(u.name))
         from team_members tm join users u on u.id = tm.user_id
-        where tm.team_id = t.id and tm.status = 'pending'
-          and ${rolesGrant(db, TEAM_ADMIN_PERMISSION, db`tm.role_id`)}), '{}') as "pendingManagers"
+        where tm.team_id = t.id
+          and ((tm.status = 'accepted'
+              and ${rolesGrant(db, TEAM_ADMIN_PERMISSION, db`tm.role_id, u.role_id`)})
+            or (tm.status = 'pending'
+              and ${rolesGrant(db, TEAM_ADMIN_PERMISSION, db`tm.role_id`)}))), '[]') as "managerProfiles"
     from teams t
     left join team_members m on m.team_id = t.id and m.user_id = ${user.id}
       and m.status = 'accepted'
@@ -160,7 +171,7 @@ export async function listAccessibleTeams(db: Sql, user: AccessUser): Promise<Ac
     role: compatRole(t.permissions),
     participatesInRotation: t.participatesInRotation,
     managers: t.managers,
-    pendingManagers: t.pendingManagers,
+    managerProfiles: t.managerProfiles,
   }));
 }
 

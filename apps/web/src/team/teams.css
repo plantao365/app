@@ -172,10 +172,20 @@
   color: var(--muted);
 }
 
+.teams-managers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.teams-manager {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .teams-pending {
-  display: inline-block;
-  margin-left: 4px;
-  vertical-align: text-bottom;
+  display: inline-flex;
   color: var(--muted);
 }
 

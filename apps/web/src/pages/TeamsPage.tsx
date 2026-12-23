@@ -1,6 +1,7 @@
 import { usePermissions } from '../auth/usePermissions';
-import { Fragment, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
+import { MemberName } from '../layout/Avatar';
 import { useTeam } from '../team/TeamContext';
 import { TeamAvatar } from '../team/TeamAvatar';
 import { TEAMS_NEW_PATH, teamMembersPath, teamPath } from '../team/paths';
@@ -45,7 +46,7 @@ export function TeamsPage() {
       (t) =>
         (!term ||
           normalizeSearch(
-            `${t.name} ${[...(t.managers ?? []), ...(t.pendingManagers ?? [])].join(' ')}`,
+            `${t.name} ${(t.managerProfiles ?? []).map((m) => m.name).join(' ')}`,
           ).includes(term)) &&
         (!dashboard || (dashboard === 'with') === Boolean(t.dashboardUrl)),
     );
@@ -127,17 +128,15 @@ export function TeamsPage() {
                         </span>
                       </th>
                       <td>
-                        {t.managers?.length || t.pendingManagers?.length ? (
-                          <>
-                            {t.managers?.join(', ')}
-                            {t.pendingManagers?.map((name, i) => (
-                              <Fragment key={i}>
-                                {(i > 0 || Boolean(t.managers?.length)) && ', '}
-                                {name}
-                                <PendingIcon />
-                              </Fragment>
+                        {t.managerProfiles?.length ? (
+                          <span className="teams-managers">
+                            {t.managerProfiles.map((m) => (
+                              <span key={m.id} className="teams-manager">
+                                <MemberName userId={m.id} name={m.name} />
+                                {m.pending && <PendingIcon />}
+                              </span>
                             ))}
-                          </>
+                          </span>
                         ) : (
                           <span className="muted">Sem gestor</span>
                         )}
