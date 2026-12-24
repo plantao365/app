@@ -1,3 +1,8 @@
+# [v2.15.1](https://github.com/plantao365/app/compare/v2.15.0...v2.15.1) (2026-12-24)
+
+## 🐛 Bug Fixes
+- [`e885e16`](https://github.com/plantao365/app/commit/e885e16)  fix(web): abre na equipe em que o usuário tem vínculo
+
 # [v2.15.0](https://github.com/plantao365/app/compare/v2.14.0...v2.15.0) (2026-12-23)
 
 ## ✨ New Features
