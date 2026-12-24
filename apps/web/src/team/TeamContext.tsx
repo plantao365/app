@@ -18,6 +18,8 @@ export interface Team {
    */
   role?: 'manager' | 'member' | 'guest';
   participatesInRotation?: boolean;
+  /** Tem vínculo aceito com a equipe. */
+  linked?: boolean;
 }
 
 export interface TeamInput {
@@ -65,7 +67,9 @@ export function TeamProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   const apply = useCallback((list: Team[], preferred: string | null) => {
-    const chosen = list.find((t) => t.id === preferred) ?? list[0] ?? null;
+    // Sem escolha salva, abre na primeira equipe com vínculo: fora dela o papel é o padrão.
+    const chosen =
+      list.find((t) => t.id === preferred) ?? list.find((t) => t.linked) ?? list[0] ?? null;
     setActiveTeamId(chosen?.id ?? null);
     setTeams(list);
     setActiveId(chosen?.id ?? null);
@@ -109,6 +113,7 @@ export function TeamProvider({ children }: { children: ReactNode }) {
       });
       const team: Team = {
         role: 'manager',
+        linked: !user?.isMaster,
         participatesInRotation: false,
         managers: user ? [user.name] : [],
         managerProfiles: user ? [{ id: user.id, name: user.name, pending: false }] : [],
