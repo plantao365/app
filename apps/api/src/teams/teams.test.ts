@@ -76,6 +76,24 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('equipes (PostgreSQL)', () =>
     expect(list.find((x) => x.id === id)?.managers).toEqual(['Gabi Gestora']);
   });
 
+  it('marca em quais equipes há vínculo aceito', async () => {
+    const gestor = await loginAs(sql, { email: 'gv@x.com', role: 'manager' });
+    const created = await call('POST', '/teams', gestor.cookie, undefined, { name: 'Vinculada' });
+    const { id } = (await created.json()) as { id: string };
+    const nina = await loginAs(sql, { email: 'nina@x.com', name: 'Nina' });
+    await sql`delete from team_members where user_id = ${nina.id}`;
+    const linked = async () => {
+      const res = await call('GET', '/teams', nina.cookie);
+      const list = (await res.json()) as { id: string; linked: boolean }[];
+      return list.filter((x) => x.linked).map((x) => x.id);
+    };
+    await sql`insert into team_members (team_id, user_id, role_id, status)
+      values (${id}, ${nina.id}, ${MANAGER_ROLE_ID}, 'pending')`;
+    expect(await linked()).toEqual([]);
+    await sql`update team_members set status = 'accepted' where user_id = ${nina.id}`;
+    expect(await linked()).toEqual([id]);
+  });
+
   it('separa o gestor com convite pendente de quem já aceitou', async () => {
     const gestor = await loginAs(sql, { email: 'gp@x.com', role: 'manager', name: 'Gil Gestor' });
     const created = await call('POST', '/teams', gestor.cookie, undefined, { name: 'Pendentes' });

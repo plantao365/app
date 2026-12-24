@@ -37,6 +37,8 @@ export interface TeamDto {
 /** Equipe acessível ao usuário, com o papel dele nela (nome antigo, derivado das permissões). */
 export interface AccessibleTeamDto extends TeamDto {
   role: Role;
+  /** Tem vínculo aceito com a equipe; o web abre na primeira assim. */
+  linked: boolean;
   participatesInRotation: boolean;
   /** Nomes de quem administra a equipe, em ordem alfabética. */
   managers: string[];
@@ -58,6 +60,8 @@ export interface TeamAccess extends TeamDto {
   roleId: string;
   /** Permissões efetivas na equipe: papel do vínculo somado ao global. */
   permissions: string[];
+  /** Tem vínculo aceito com a equipe. */
+  linked: boolean;
   participatesInRotation: boolean;
   managers: string[];
   managerProfiles: ManagerProfile[];
@@ -138,21 +142,18 @@ export async function resolveTeamAccess(
   const unlinked = await permissionsOf([user.globalRoleId]);
 
   const teams: TeamAccess[] = [];
-  const linkedIds = new Set<string>();
   for (const { linkRoleId, participates, ...team } of rows) {
-    if (linkRoleId) linkedIds.add(team.id);
     teams.push({
       ...team,
       roleId: linkRoleId ?? fallbackRoleId,
       permissions: await permissionsOf([linkRoleId, user.globalRoleId]),
+      linked: linkRoleId !== null,
       participatesInRotation: participates ?? user.participatesInRotation,
     });
   }
   // Sem pedido válido, a equipe ativa é a primeira em que a pessoa tem vínculo (senão, a primeira).
   const activeTeam =
-    teams.find((t) => t.id === requestedTeamId) ??
-    teams.find((t) => linkedIds.has(t.id)) ??
-    teams[0];
+    teams.find((t) => t.id === requestedTeamId) ?? teams.find((t) => t.linked) ?? teams[0];
   return {
     teams,
     activeTeam,
@@ -169,6 +170,7 @@ export async function listAccessibleTeams(db: Sql, user: AccessUser): Promise<Ac
     dashboardUrl: t.dashboardUrl,
     avatar: t.avatar,
     role: compatRole(t.permissions),
+    linked: t.linked,
     participatesInRotation: t.participatesInRotation,
     managers: t.managers,
     managerProfiles: t.managerProfiles,

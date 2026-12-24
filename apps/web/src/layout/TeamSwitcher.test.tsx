@@ -61,4 +61,34 @@ describe('seletor de equipe', () => {
     );
     expect(localStorage.getItem('p360_team')).toBe('t2');
   });
+
+  it.each([
+    ['sem escolha salva, abre na primeira equipe com vínculo', null, 't2'],
+    ['a escolha salva prevalece sobre o vínculo', 't1', 't1'],
+  ])('%s', async (_name, stored, expected) => {
+    if (stored) localStorage.setItem('p360_team', stored);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) => {
+        if (url === '/auth/me') return Promise.resolve(json(me));
+        if (url === '/api/teams') {
+          return Promise.resolve(
+            json([
+              { id: 't1', name: 'Equipe principal', linked: false },
+              { id: 't2', name: 'SRE Central', linked: true },
+            ]),
+          );
+        }
+        return Promise.resolve(json([]));
+      }),
+    );
+    render(
+      <MemoryRouter initialEntries={['/schedule']}>
+        <AuthProvider>
+          <App />
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByLabelText('Equipe')).toHaveProperty('value', expected);
+  });
 });
