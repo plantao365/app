@@ -115,7 +115,7 @@ export function createMcpRouter({
         }
         return server;
       },
-      { responseMode: 'json', onerror: (err) => logger.warn({ err: err.message }, 'mcp') },
+      { onerror: (err) => logger.warn({ err: err.message }, 'mcp') },
     );
     return handler.fetch(c.req.raw);
   });
