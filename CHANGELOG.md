@@ -1,3 +1,8 @@
+# [v2.16.0](https://github.com/plantao365/app/compare/v2.15.1...v2.16.0) (2026-12-26)
+
+## ✨ New Features
+- [`ea07067`](https://github.com/plantao365/app/commit/ea07067)  feat(api): tokens de API com conta de serviço para automação
+
 # [v2.15.1](https://github.com/plantao365/app/compare/v2.15.0...v2.15.1) (2026-12-24)
 
 ## 🐛 Bug Fixes
