@@ -4,6 +4,7 @@ import { ConfirmDialog, FormActions, FormPage, FormSection } from '@plantao365/w
 import { api } from '../api/client';
 import { usePlugins } from '../plugins/PluginContext';
 import { AccessReview } from './AccessReview';
+import { AccessStatusIcon } from './AccessStatus';
 import { PLUGINS_PATH, pluginAdminPath } from './paths';
 import type { PluginReview } from './types';
 import './plugins-admin.css';
@@ -24,6 +25,18 @@ const toBase64 = (file: File) =>
     reader.onerror = () => reject(new Error('Não foi possível ler o arquivo.'));
     reader.readAsDataURL(file);
   });
+
+/** Ícone do estado; compatível só é lido pelo leitor de tela, incompatível também aparece escrito. */
+function Compatibility({ ok }: { ok: boolean }) {
+  return (
+    <>
+      <AccessStatusIcon granted={ok} />{' '}
+      <strong className={ok ? 'sr-only' : 'plugins-access-denied'}>
+        {ok ? 'Compatível' : 'Incompatível'}
+      </strong>
+    </>
+  );
+}
 
 /**
  * Install manual de um pacote local (.p365) em duas etapas: escolher o arquivo e revisar
@@ -136,12 +149,11 @@ export function PluginUploadForm() {
                   ? `exige ${review.app.required}`
                   : 'o pacote não declara uma faixa de versões'}
                 ; esta instalação é a {review.app.current}.{' '}
-                <strong>{review.app.compatible ? 'Compatível.' : 'Incompatível.'}</strong>
+                <Compatibility ok={review.app.compatible} />
               </li>
               <li>
                 Contrato do kernel: exige {review.kernel.required}; esta instalação é a{' '}
-                {review.kernel.current}.{' '}
-                <strong>{review.kernel.compatible ? 'Compatível.' : 'Incompatível.'}</strong>
+                {review.kernel.current}. <Compatibility ok={review.kernel.compatible} />
               </li>
             </ul>
             {incompatible && (
