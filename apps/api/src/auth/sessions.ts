@@ -39,6 +39,20 @@ interface SessionRow {
   expired: boolean;
 }
 
+export const API_TOKEN_PREFIX = 'p365_';
+
+/** Resolve a conta de serviço de um token de API; revogado, expirado ou inativo = null. */
+export async function loadApiTokenUser(db: Sql, token: string): Promise<AuthUser | null> {
+  if (!token.startsWith(API_TOKEN_PREFIX)) return null;
+  const [row] = await db<SessionRow[]>`
+    select u.id, u.email, u.name, u.role_id, u.phone, u.participates_in_rotation,
+           u.reminders_enabled, u.is_master, u.active, false as expired
+    from api_tokens t join users u on u.id = t.user_id
+    where t.token_hash = ${hashToken(token)} and t.revoked_at is null
+      and (t.expires_at is null or t.expires_at > now())`;
+  return row?.active ? toAuthUser(row) : null;
+}
+
 /** Resolve o usuário da sessão; sessões expiradas são removidas e usuário inativo é recusado. */
 export async function loadSessionUser(db: Sql, token: string): Promise<AuthUser | null> {
   const id = hashToken(token);
@@ -52,19 +66,20 @@ export async function loadSessionUser(db: Sql, token: string): Promise<AuthUser 
     await db`delete from sessions where id = ${id}`;
     return null;
   }
-  if (!row.active) return null;
-  return {
-    id: row.id,
-    email: row.email,
-    name: row.name,
-    globalRoleId: row.role_id,
-    permissions: [],
-    phone: row.phone,
-    participatesInRotation: row.participates_in_rotation,
-    remindersEnabled: row.reminders_enabled,
-    isMaster: row.is_master,
-  };
+  return row.active ? toAuthUser(row) : null;
 }
+
+const toAuthUser = (row: SessionRow): AuthUser => ({
+  id: row.id,
+  email: row.email,
+  name: row.name,
+  globalRoleId: row.role_id,
+  permissions: [],
+  phone: row.phone,
+  participatesInRotation: row.participates_in_rotation,
+  remindersEnabled: row.reminders_enabled,
+  isMaster: row.is_master,
+});
 
 export function readSessionToken(c: Context): string | undefined {
   return getCookie(c, SESSION_COOKIE);

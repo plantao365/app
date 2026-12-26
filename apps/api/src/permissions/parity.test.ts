@@ -204,6 +204,10 @@ describe.skipIf(!TEST_DATABASE_URL)('paridade da matriz com as rotas', () => {
       'role:create',
       'role:edit',
       'role:delete',
+      // Cobertas em api-tokens.test.ts.
+      'api-token:view',
+      'api-token:create',
+      'api-token:delete',
     ];
     expect([...Object.keys(probes()), ...elsewhere].sort()).toEqual(
       CORE_PERMISSIONS.map((p) => p.key).sort(),
