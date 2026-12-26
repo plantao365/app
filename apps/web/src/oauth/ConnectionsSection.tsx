@@ -1,48 +1,72 @@
-import { useEffect, useState } from 'react';
 import { api } from '../api/client';
 
-interface Connection {
+export interface Connection {
   id: string;
   clientName: string;
   createdAt: string;
 }
 
-/** Assistentes conectados à conta (OAuth). Sem conexões, ou com o MCP desligado, não aparece. */
-export function ConnectionsSection() {
-  const [connections, setConnections] = useState<Connection[]>([]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    api
-      .get<Connection[]>('/api/me/connections', controller.signal)
-      .then((list) => setConnections(Array.isArray(list) ? list : []))
-      .catch(() => undefined);
-    return () => controller.abort();
-  }, []);
-
+/** Aba do perfil: assistentes de IA conectados à conta (OAuth do servidor MCP). */
+export function ConnectionsSection({
+  connections,
+  onRevoked,
+}: {
+  connections: Connection[];
+  onRevoked: (id: string) => void;
+}) {
   const revoke = async (id: string) => {
     try {
       await api.delete(`/api/me/connections/${id}`, { successMessage: 'Acesso revogado.' });
-      setConnections((list) => list.filter((c) => c.id !== id));
+      onRevoked(id);
     } catch {
       /* interceptor */
     }
   };
 
-  if (connections.length === 0) return null;
   return (
-    <section aria-labelledby="connections-title">
+    <section className="profile-section" aria-labelledby="connections-title">
       <h2 id="connections-title">Assistentes conectados</h2>
-      <ul>
-        {connections.map((c) => (
-          <li key={c.id}>
-            {c.clientName} · desde {new Date(c.createdAt).toLocaleDateString('pt-BR')}{' '}
-            <button type="button" className="btn sm" onClick={() => void revoke(c.id)}>
-              Revogar acesso
-            </button>
-          </li>
-        ))}
-      </ul>
+      <p className="muted">
+        Assistentes de IA que você autorizou a consultar o Plantão365 em seu nome (somente leitura).
+      </p>
+      {connections.length === 0 ? (
+        <p>
+          Nenhum assistente conectado. Adicione o servidor MCP do Plantão365 no seu assistente e
+          autorize o acesso.
+        </p>
+      ) : (
+        <div className="ui-table-wrap">
+          <table className="ui-table" aria-label="Assistentes conectados">
+            <thead>
+              <tr>
+                <th scope="col">Assistente</th>
+                <th scope="col">Conectado em</th>
+                <th scope="col">
+                  <span className="sr-only">Ações</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {connections.map((c) => (
+                <tr key={c.id}>
+                  <td>{c.clientName}</td>
+                  <td>{new Date(c.createdAt).toLocaleDateString('pt-BR')}</td>
+                  <td className="ui-col-actions">
+                    <button
+                      type="button"
+                      className="btn sm"
+                      aria-label={`Revogar acesso de ${c.clientName}`}
+                      onClick={() => void revoke(c.id)}
+                    >
+                      Revogar acesso
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </section>
   );
 }

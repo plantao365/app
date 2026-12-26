@@ -226,3 +226,37 @@ describe('tela de perfil', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('falhou');
   });
 });
+
+describe('aba de assistentes de IA', () => {
+  const connection = { id: 'c1', clientName: 'Claude Code', createdAt: '2026-12-26T12:00:00Z' };
+
+  it('lista as conexões em aba própria e revoga', async () => {
+    const fetchMock = vi.fn((url: string, init?: RequestInit) =>
+      Promise.resolve(
+        url === '/api/me/connections'
+          ? json([connection])
+          : json(init?.method === 'DELETE' ? { ok: true } : profile),
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const user = userEvent.setup();
+    render(<ProfilePage />);
+    await user.click(await screen.findByRole('tab', { name: 'Assistentes de IA' }));
+    expect(screen.queryByLabelText(/Telefone/)).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Revogar acesso de Claude Code' }));
+    expect(await screen.findByText(/Nenhum assistente conectado/)).toBeTruthy();
+    expect(fetchMock.mock.calls.some(([url]) => url === '/api/me/connections/c1')).toBe(true);
+  });
+
+  it('não mostra a aba com o MCP desligado', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) =>
+        Promise.resolve(url === '/api/me/connections' ? json({}, 404) : json(profile)),
+      ),
+    );
+    render(<ProfilePage />);
+    await screen.findByText('Ana Souza');
+    expect(screen.queryByRole('tab', { name: 'Assistentes de IA' })).toBeNull();
+  });
+});
