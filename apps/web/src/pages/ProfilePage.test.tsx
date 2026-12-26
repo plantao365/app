@@ -89,7 +89,7 @@ describe('tela de perfil', () => {
     expect(screen.getByText('seção de exceções')).toBeTruthy();
   });
 
-  it('mostra a aba de tokens só para quem pode ver tokens', async () => {
+  it('mostra a aba Integrações só para quem pode ver tokens', async () => {
     permissions = ['api-token:view'];
     vi.stubGlobal(
       'fetch',
@@ -97,7 +97,7 @@ describe('tela de perfil', () => {
     );
     const user = userEvent.setup();
     render(<ProfilePage />);
-    await user.click(await screen.findByRole('tab', { name: 'Tokens de API' }));
+    await user.click(await screen.findByRole('tab', { name: 'Integrações' }));
     expect(screen.getByText('seção de tokens')).toBeTruthy();
   });
 
