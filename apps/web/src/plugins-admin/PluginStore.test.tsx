@@ -286,6 +286,25 @@ describe('instalar de arquivo', () => {
   });
 });
 
+describe('ferramentas MCP na revisão', () => {
+  it('ficam recolhidas, com o aviso de contato à vista', async () => {
+    reviewApi(
+      review({
+        mcpTools: [{ name: 'contacts_list', description: 'Contatos.', sharesContactData: true }],
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/plugins/upload');
+    await pick(user);
+    const details = screen.getByText('Ver 1 ferramenta').closest('details')!;
+    expect(details.open).toBe(false);
+    expect(details.textContent).toContain('contacts_list');
+    expect(screen.getByText('Envia e-mail e telefone ao assistente.')).toBeTruthy();
+    await user.click(screen.getByText('Ver 1 ferramenta'));
+    expect(details.open).toBe(true);
+  });
+});
+
 describe('atualizar plugin instalado', () => {
   const reviewOf = (over: Partial<PluginReview> = {}) =>
     review({ installedVersion: '1.0.0', requires: [], permissions: [], ...over });

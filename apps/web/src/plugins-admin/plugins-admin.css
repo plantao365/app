@@ -4,6 +4,14 @@
   text-align: left;
 }
 
+.plugins-tools summary {
+  cursor: pointer;
+}
+
+.plugins-tools .plugins-review-list {
+  margin-top: 8px;
+}
+
 .plugins-review-list li + li {
   margin-top: 8px;
 }
