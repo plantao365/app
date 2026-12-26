@@ -181,6 +181,7 @@ export function createApp({
           registry: plugins,
           ...(pluginStore && { store: pluginStore }),
           ...(pluginInstallToken && { installToken: pluginInstallToken }),
+          mcpServer: mcp !== undefined,
         }),
       );
       app.route('/', createPluginAssetsRouter({ registry: plugins }));

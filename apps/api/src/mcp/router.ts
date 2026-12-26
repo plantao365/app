@@ -85,7 +85,7 @@ export function createMcpRouter({
   publicUrl,
   allowedOrigins,
   internalGet,
-  pluginTools = () => [],
+  pluginTools = () => Promise.resolve([]),
 }: {
   db: Sql;
   logger: Logger;
@@ -94,7 +94,7 @@ export function createMcpRouter({
   allowedOrigins: string[];
   internalGet: InternalGet;
   /** Ferramentas dos plugins ativos; relido a cada requisição (habilitar e desabilitar). */
-  pluginTools?: () => PluginMcpTool[];
+  pluginTools?: () => Promise<PluginMcpTool[]>;
 }): Hono {
   const { issuer, resource } = oauthUrls(publicUrl);
   const version = readAppVersion();
@@ -118,10 +118,11 @@ export function createMcpRouter({
       ...(await permissionsOfUser(db, user.id)),
       ...(await resolveTeamAccess(db, user)).permissions,
     ]);
+    const fromPlugins = (await pluginTools()).map(toReadTool);
     const handler = createMcpHandler(
       () => {
         const server = new McpServer({ name: 'plantao365', version });
-        for (const tool of [...READ_TOOLS, ...pluginTools().map(toReadTool)]) {
+        for (const tool of [...READ_TOOLS, ...fromPlugins]) {
           if (!tool.permissions.some((p) => granted.has(p))) continue;
           server.registerTool(
             tool.name,

@@ -60,6 +60,9 @@ export interface PluginSummary {
   /** Faixa de versões do Plantão365 declarada pelo plugin. */
   plantao365: string | null;
   requires: PluginCoreAccess[];
+  /** Ausentes em API anterior ao kernel 2.11.0. */
+  mcpTools?: { name: string; description: string; sharesContactData: boolean }[];
+  mcpEnabled?: boolean;
   active: boolean;
   installedAt: string;
   updatedAt: string;

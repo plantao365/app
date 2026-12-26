@@ -196,6 +196,12 @@ export interface PluginCoreAccessSummary {
   granted: boolean;
 }
 
+export interface PluginMcpToolSummary {
+  name: string;
+  description: string;
+  sharesContactData: boolean;
+}
+
 export interface PluginSummary {
   id: string;
   name: string;
@@ -208,6 +214,10 @@ export interface PluginSummary {
   /** Faixa de versões do app declarada no manifesto. */
   plantao365: string | null;
   requires: PluginCoreAccessSummary[];
+  /** Ferramentas que o plugin oferece a assistentes de IA; vazio = não implementa MCP. */
+  mcpTools: PluginMcpToolSummary[];
+  /** Escolha do administrador; desligado, as ferramentas não são publicadas. */
+  mcpEnabled: boolean;
   /** Carregado nesta instância da API. */
   active: boolean;
   installedAt: string;
