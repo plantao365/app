@@ -30,6 +30,8 @@ export function PluginForm() {
   const [plugin, setPlugin] = useState<PluginSummary | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [enabled, setEnabled] = useState(false);
+  const [mcp, setMcp] = useState(false);
+  const [mcpServer, setMcpServer] = useState(true);
   const [values, setValues] = useState<SettingsValues>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -40,9 +42,11 @@ export function PluginForm() {
   useEffect(() => {
     const controller = new AbortController();
     api
-      .get<{ plugin: PluginSummary }>(`/api/plugins/${id}`, controller.signal)
-      .then(({ plugin: p }) => {
+      .get<{ plugin: PluginSummary; mcpServer?: boolean }>(`/api/plugins/${id}`, controller.signal)
+      .then(({ plugin: p, mcpServer: server }) => {
         setPlugin(p);
+        setMcp(p.mcpEnabled ?? false);
+        setMcpServer(server !== false);
         setEnabled(p.status === 'enabled');
         setValues(toFormValues(p.settingsSchema, p.settings));
       })
@@ -85,12 +89,14 @@ export function PluginForm() {
     toSettings(schema, toFormValues(schema, plugin.settings)),
   );
   const statusChanged = enabled !== (plugin.status === 'enabled');
+  const tools = plugin.mcpTools ?? [];
+  const mcpChanged = tools.length > 0 && mcp !== plugin.mcpEnabled;
 
   const save = async () => {
     const found = validateValues(schema, values);
     setErrors(found);
     if (Object.keys(found).length > 0) return;
-    if (!settingsChanged && !statusChanged) return back();
+    if (!settingsChanged && !statusChanged && !mcpChanged) return back();
     setBusy(true);
     try {
       // Configuração antes de habilitar: o plugin já sobe com os valores novos.
@@ -99,8 +105,19 @@ export function PluginForm() {
           `/api/plugins/${plugin.id}/settings`,
           { settings },
           {
-            ...(statusChanged ? { silentSuccess: true } : { successMessage: 'Plugin salvo.' }),
+            ...(statusChanged || mcpChanged
+              ? { silentSuccess: true }
+              : { successMessage: 'Plugin salvo.' }),
           },
+        );
+      }
+      if (mcpChanged) {
+        await api.put(
+          `/api/plugins/${plugin.id}/mcp`,
+          { enabled: mcp },
+          statusChanged
+            ? { silentSuccess: true }
+            : { successMessage: mcp ? 'MCP do plugin ativado.' : 'MCP do plugin desativado.' },
         );
       }
       if (statusChanged) {
@@ -258,6 +275,45 @@ export function PluginForm() {
                 Habilitado
               </span>
             </label>
+          </FormSection>
+          <FormSection
+            title="Assistentes de IA (MCP)"
+            description="Se as consultas do plugin ficam disponíveis a assistentes como ChatGPT e Claude."
+          >
+            {tools.length === 0 ? (
+              <p className="muted">Este plugin não oferece ferramentas MCP.</p>
+            ) : (
+              <>
+                {!mcpServer && (
+                  <p className="muted ui-field--wide">
+                    O servidor MCP está desligado nesta instalação; a escolha vale quando ele for
+                    ligado.
+                  </p>
+                )}
+                <label className="ui-field ui-field--wide">
+                  <span>
+                    <input
+                      type="checkbox"
+                      checked={mcp}
+                      disabled={!can('plugin:enable')}
+                      onChange={(e) => setMcp(e.target.checked)}
+                    />{' '}
+                    Disponível via MCP
+                  </span>
+                </label>
+                <ul className="plugins-review-list ui-field--wide" aria-label="Ferramentas MCP">
+                  {tools.map((tool) => (
+                    <li key={tool.name}>
+                      <strong>{tool.name}</strong>
+                      <span className="muted block">{tool.description}</span>
+                      {tool.sharesContactData && (
+                        <span className="block">Envia e-mail e telefone ao assistente.</span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
           </FormSection>
           <FormSection
             title="Acesso ao core"

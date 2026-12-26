@@ -1,3 +1,6 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { createHash } from 'node:crypto';
 import type { Hono } from 'hono';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -10,6 +13,9 @@ import {
   isAllowedRedirectUri,
   matchesRedirectUri,
 } from '../oauth/service.js';
+import { encodePackage } from '../plugins/package.js';
+import { PluginRegistry } from '../plugins/index.js';
+import { pluginManifestSchema } from '../plugins/types.js';
 import { csrfHeaders, loginAs, type TestUser } from '../test-app.js';
 import { createTestDb, TEST_DATABASE_URL, type TestDb } from '../test-utils.js';
 import { redact } from './router.js';
@@ -44,6 +50,44 @@ describe('redirect e redação', () => {
     expect(redact([{ name: 'A', email: 'a@b.c', user: { phone: '1', id: 'x' } }])).toEqual([
       { name: 'A', user: { id: 'x' } },
     ]);
+  });
+});
+
+describe('mcpTools no manifesto', () => {
+  const tool = {
+    name: 'list_contacts',
+    description: 'Contatos.',
+    path: '/contacts',
+    permission: { resource: 'contact', action: 'view' },
+  };
+  const manifest = {
+    id: 'emergency-contacts',
+    name: 'Contatos',
+    version: '1.0.0',
+    kernelApi: '^2.9.0',
+    permissions: [{ resource: 'contact', action: 'view', label: 'Ver', description: 'Ver.' }],
+    mcpTools: [tool],
+  };
+
+  it('aceita ferramenta com permissão declarada', () => {
+    expect(pluginManifestSchema.safeParse(manifest).success).toBe(true);
+  });
+
+  it('recusa permissão não declarada, nome repetido e caminho com `..`', () => {
+    const bad = [
+      [{ ...tool, permission: { resource: 'contact', action: 'delete' } }],
+      [tool, tool],
+      [{ ...tool, path: '/../users' }],
+    ];
+    for (const mcpTools of bad) {
+      expect(pluginManifestSchema.safeParse({ ...manifest, mcpTools }).success).toBe(false);
+    }
+  });
+
+  it('mantém e-mail e telefone só quando a ferramenta declara; matrícula nunca', () => {
+    const row = { phone: '1', badgeNumber: '2' };
+    expect(redact(row, true)).toEqual({ phone: '1' });
+    expect(redact(row)).toEqual({});
   });
 });
 
@@ -224,5 +268,60 @@ describe.skipIf(!TEST_DATABASE_URL)('OAuth e MCP', () => {
       await app.request(`/api/me/connections/${c.id}`, { method: 'DELETE', headers });
     }
     expect((await rpc(access_token, 'tools/list')).status).toBe(401);
+  });
+});
+
+describe.skipIf(!TEST_DATABASE_URL)('MCP de plugin', () => {
+  let t: TestDb;
+  let dir: string;
+  let registry: PluginRegistry;
+
+  beforeAll(async () => {
+    t = await createTestDb();
+    dir = await mkdtemp(path.join(os.tmpdir(), 'mcp-plugin-'));
+    registry = new PluginRegistry({
+      sql: t.sql,
+      logger: createLogger({ level: 'silent' }),
+      pluginsDir: dir,
+    });
+  });
+  afterAll(async () => {
+    await registry.stopAll();
+    await t.drop();
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it('o administrador liga e desliga sem desabilitar o plugin', async () => {
+    const admin = await loginAs(t.sql, { email: 'admin@example.com', role: 'manager' });
+    const manifest = {
+      id: 'demo',
+      name: 'Demo',
+      version: '1.0.0',
+      kernelApi: '^2.0.0',
+      permissions: [{ resource: 'note', action: 'view', label: 'Ver', description: 'Ver.' }],
+      mcpTools: [
+        {
+          name: 'list',
+          description: 'Notas.',
+          path: '/notes/:id',
+          permission: { resource: 'note', action: 'view' },
+        },
+      ],
+    };
+    await registry.install(encodePackage(manifest, {}), admin.id);
+    await registry.enable('demo', admin.id);
+    expect(await registry.mcpTools()).toMatchObject([
+      {
+        name: 'demo_list',
+        path: '/api/extensions/demo/notes/:id',
+        permission: 'demo.note:view',
+      },
+    ]);
+
+    await registry.setMcpEnabled('demo', false, admin.id);
+    expect(await registry.mcpTools()).toEqual([]);
+    expect(await registry.get('demo')).toMatchObject({ status: 'enabled', mcpEnabled: false });
+    await registry.setMcpEnabled('demo', true, admin.id);
+    expect(await registry.mcpTools()).toHaveLength(1);
   });
 });

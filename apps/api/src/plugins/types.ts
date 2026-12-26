@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { settingsSchemaSchema, type SettingsSchema } from './settings-schema.js';
 
 /** Versão do contrato do kernel (ver packages/plugin-sdk). Mude o major ao quebrar o contrato. */
-export const KERNEL_API_VERSION = '2.10.0';
+export const KERNEL_API_VERSION = '2.11.0';
 
 export const PLUGIN_STATUSES = ['installed', 'enabled', 'disabled', 'failed'] as const;
 export type PluginStatus = (typeof PLUGIN_STATUSES)[number];
@@ -56,7 +56,23 @@ export const pluginNavGroupSchema = z.object({
 });
 export type PluginNavGroupDeclaration = z.infer<typeof pluginNavGroupSchema>;
 
-export const pluginManifestSchema = z.object({
+/** Segmentos fixos ou `:param`, relativos a /api/extensions/<id>. */
+const PLUGIN_ROUTE = /^(\/(:?[A-Za-z0-9_-]+))+$/;
+
+/** Ferramenta MCP do plugin (kernel 2.11.0): uma rota GET dele, oferecida a assistentes de IA. */
+export const pluginMcpToolSchema = z.object({
+  name: z.string().regex(/^[a-z][a-z0-9_]{0,29}$/, 'name em snake_case (ex.: list_contacts)'),
+  description: z.string().trim().min(1).max(300),
+  /** Os `:param` do caminho viram argumentos obrigatórios da ferramenta. */
+  path: z.string().max(200).regex(PLUGIN_ROUTE),
+  /** Uma das declaradas em `permissions`; só quem a tem vê a ferramenta. */
+  permission: z.object({ resource: z.string(), action: z.string() }),
+  /** Entrega e-mail e telefone ao assistente; sem isso o kernel os remove da resposta. */
+  sharesContactData: z.boolean().optional(),
+});
+export type PluginMcpToolDeclaration = z.infer<typeof pluginMcpToolSchema>;
+
+const manifestShape = z.object({
   id: z
     .string()
     .regex(/^[a-z][a-z0-9-]{1,39}$/)
@@ -152,6 +168,22 @@ export const pluginManifestSchema = z.object({
       });
     })
     .optional(),
+  mcpTools: z.array(pluginMcpToolSchema).max(20).optional(),
+});
+
+export const pluginManifestSchema = manifestShape.superRefine((manifest, ctx) => {
+  const declared = new Set((manifest.permissions ?? []).map((p) => `${p.resource}:${p.action}`));
+  const names = new Set<string>();
+  (manifest.mcpTools ?? []).forEach((tool, index) => {
+    const issue = (field: string, message: string) =>
+      ctx.addIssue({ code: 'custom', path: ['mcpTools', index, field], message });
+    if (names.has(tool.name)) issue('name', `ferramenta duplicada: ${tool.name}`);
+    names.add(tool.name);
+    // Clientes MCP limitam o nome publicado (`<id>_<name>`) a 64 caracteres.
+    if (`${manifest.id}_${tool.name}`.length > 64) issue('name', 'nome longo demais');
+    const key = `${tool.permission.resource}:${tool.permission.action}`;
+    if (!declared.has(key)) issue('permission', `permissão não declarada: ${key}`);
+  });
 });
 export type PluginManifest = z.infer<typeof pluginManifestSchema>;
 
@@ -162,6 +194,12 @@ export interface PluginCoreAccessSummary {
   description: string;
   reason: string;
   granted: boolean;
+}
+
+export interface PluginMcpToolSummary {
+  name: string;
+  description: string;
+  sharesContactData: boolean;
 }
 
 export interface PluginSummary {
@@ -176,6 +214,10 @@ export interface PluginSummary {
   /** Faixa de versões do app declarada no manifesto. */
   plantao365: string | null;
   requires: PluginCoreAccessSummary[];
+  /** Ferramentas que o plugin oferece a assistentes de IA; vazio = não implementa MCP. */
+  mcpTools: PluginMcpToolSummary[];
+  /** Escolha do administrador; desligado, as ferramentas não são publicadas. */
+  mcpEnabled: boolean;
   /** Carregado nesta instância da API. */
   active: boolean;
   installedAt: string;

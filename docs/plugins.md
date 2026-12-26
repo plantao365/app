@@ -208,7 +208,7 @@ Depois de atualizar o plugin, o Admin concede as permissões novas aos papéis e
 
 ## Versionamento do contrato (`KERNEL_API_VERSION`)
 
-O contrato do kernel tem versão própria, `KERNEL_API_VERSION` em `apps/api/src/plugins/types.ts` (hoje `2.10.0`), independente da versão do app. O plugin declara a faixa aceita em `kernelApi`, sempre no formato `^MAJOR.MINOR.PATCH`.
+O contrato do kernel tem versão própria, `KERNEL_API_VERSION` em `apps/api/src/plugins/types.ts` (hoje `2.11.0`), independente da versão do app. O plugin declara a faixa aceita em `kernelApi`, sempre no formato `^MAJOR.MINOR.PATCH`.
 
 - O kernel instala o plugin se o **major** for o mesmo e o kernel for **igual ou mais novo** que o pedido. Exemplo: kernel `1.1.0` aceita `^1.0.0` e `^1.1.0`, recusa `^1.2.0` e `^2.0.0`.
 - **Patch**: correção sem mudar o contrato.
@@ -227,3 +227,28 @@ O contrato do kernel tem versão própria, `KERNEL_API_VERSION` em `apps/api/src
 - Mudou o contrato? Atualize `KERNEL_API_VERSION`, o comentário de versão em `packages/plugin-sdk/src/index.ts`, o `kernelApi` do template da CLI e o do plugin de referência, juntos.
 
 Eventos do core que plugins assinam (`team.member_added` etc.) fazem parte do contrato: o payload só ganha campos em minor.
+
+## Ferramentas MCP (`mcpTools`, kernel 2.11.0)
+
+Rotas de leitura do plugin podem ser oferecidas a assistentes de IA pelo servidor MCP
+([ADR 0002](adr/0002-mcp-server.md)). É só declaração no manifesto:
+
+```json
+"mcpTools": [
+  {
+    "name": "list_contacts",
+    "description": "Contatos de emergência da equipe.",
+    "path": "/contacts",
+    "permission": { "resource": "contact", "action": "view" },
+    "sharesContactData": true
+  }
+]
+```
+
+- O nome publicado é `<id>_<name>`; `path` é uma rota `GET` do plugin e cada `:param` vira argumento.
+- `permission` precisa estar em `permissions`; a rota continua fazendo a própria checagem.
+- E-mail e telefone são removidos da resposta, salvo com `sharesContactData: true`, mostrado ao
+  administrador na revisão. Matrícula e foto nunca saem.
+- Não exige subir o `kernelApi`: versões anteriores do app ignoram o campo.
+- Em **Plugins → Editar**, o administrador liga ou desliga o MCP de cada plugin (ligado por padrão),
+  sem desabilitar o plugin. A mudança vale na requisição seguinte e fica na auditoria.

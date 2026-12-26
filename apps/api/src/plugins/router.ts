@@ -20,6 +20,8 @@ export interface PluginsRouterDeps {
   store?: PluginStore;
   /** Token da CLI (`plantao-plugin install --token`); sem valor, só `plugin:install` instala. */
   installToken?: string;
+  /** O servidor MCP está ligado nesta instalação (a tela avisa quando não). */
+  mcpServer?: boolean;
 }
 
 const sameSecret = (a: string, b: string) => {
@@ -60,6 +62,7 @@ export function createPluginsRouter({
   registry,
   store,
   installToken,
+  mcpServer = false,
 }: PluginsRouterDeps): Hono<AuthEnv> {
   const router = new Hono<AuthEnv>();
 
@@ -181,7 +184,7 @@ export function createPluginsRouter({
 
   router.get('/plugins/:id', view, async (c) => {
     try {
-      return c.json({ plugin: await registry.get(c.req.param('id')) });
+      return c.json({ plugin: await registry.get(c.req.param('id')), mcpServer });
     } catch (err) {
       return fail(c, err);
     }
@@ -285,6 +288,19 @@ export function createPluginsRouter({
     try {
       await registry.disable(c.req.param('id'), c.get('user')!.id);
       return c.json({ message: 'Plugin desabilitado.' });
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  router.put('/plugins/:id/mcp', enable, async (c) => {
+    const body = z.object({ enabled: z.boolean() }).safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return invalidBody(c, 'Informe enabled.');
+    try {
+      await registry.setMcpEnabled(c.req.param('id'), body.data.enabled, c.get('user')!.id);
+      return c.json({
+        message: body.data.enabled ? 'MCP do plugin ativado.' : 'MCP do plugin desativado.',
+      });
     } catch (err) {
       return fail(c, err);
     }
