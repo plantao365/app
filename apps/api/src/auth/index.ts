@@ -12,7 +12,7 @@ export { CSRF_HEADER, CSRF_HEADER_VALUE, csrfProtection, type CsrfOptions } from
 export { sessionMiddleware, type SessionMiddlewareDeps } from './middleware.js';
 export { createAuthRouter, type AuthRouterDeps } from './router.js';
 export type { OidcProvider } from './oidc.js';
-export { SESSION_COOKIE } from './sessions.js';
+export { API_TOKEN_PREFIX, SESSION_COOKIE, hashToken, newToken } from './sessions.js';
 export type {
   AuthEnv,
   AuthOptions,

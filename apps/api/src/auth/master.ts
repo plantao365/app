@@ -31,7 +31,7 @@ export async function syncMasterUser(
 ): Promise<string | null> {
   return db.begin(async (tx) => {
     const [existing] = await tx<{ id: string; name: string; active: boolean }[]>`
-      select id, name, active from users where is_master for update`;
+      select id, name, active from users where is_master and not is_service for update`;
     if (!master) {
       if (existing?.active) {
         await tx`update users set active = false, updated_at = now() where id = ${existing.id}`;

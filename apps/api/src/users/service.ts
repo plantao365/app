@@ -311,7 +311,9 @@ export async function assertNotLastAdmin(
   userId: string,
   message = 'Não é possível desativar o último Admin ativo',
 ): Promise<void> {
-  const admins = () => tx`users u join roles r on r.id = u.role_id and r.system_key = 'admin'`;
+  // Conta de serviço não conta: o sistema precisa de um Admin humano.
+  const admins = () =>
+    tx`users u join roles r on r.id = u.role_id and r.system_key = 'admin' and not u.is_service`;
   const [target] = await tx`select 1 from ${admins()} where u.id = ${userId}`;
   if (!target) return;
   await tx`select pg_advisory_xact_lock(hashtext('users:last-admin'))`;

@@ -11,6 +11,7 @@ import {
   type AuthOptions,
   type OidcProvider,
 } from './auth/index.js';
+import { createApiTokensRouter } from './api-tokens/index.js';
 import { createAuditRouter } from './audit/index.js';
 import { createBalanceRouter } from './balance/index.js';
 import { createOnPublished, createOnShiftChanged } from './notifications/schedule-events.js';
@@ -153,6 +154,7 @@ export function createApp({
       }),
     );
     app.route('/api', createRolesRouter({ db }));
+    app.route('/api', createApiTokensRouter({ db }));
     app.route('/api', createAuditRouter({ db, guard: requirePermission('audit:view') }));
     app.route(
       '/api',

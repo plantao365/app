@@ -72,6 +72,9 @@ export const CORE_PERMISSIONS = [
   'role:create',
   'role:edit',
   'role:delete',
+  'api-token:view',
+  'api-token:create',
+  'api-token:delete',
   'system-warning:view',
   'system-version:view',
 ] as const;
