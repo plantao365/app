@@ -202,6 +202,10 @@ export interface PluginMcpToolSummary {
   sharesContactData: boolean;
   /** Nome da permissão que o usuário precisa ter para usar a ferramenta. */
   permissionLabel: string;
+  /** Falso quando o administrador desligou esta ferramenta. */
+  enabled: boolean;
+  /** Na revisão de uma atualização: a versão instalada não tinha a ferramenta. */
+  isNew: boolean;
 }
 
 export interface PluginSummary {
@@ -231,6 +235,7 @@ export type PluginErrorCode =
   | 'incompatible_kernel'
   | 'incompatible_app'
   | 'invalid_grants'
+  | 'invalid_mcp_tools'
   | 'version_conflict'
   | 'not_newer'
   | 'plugin_not_found'
@@ -245,6 +250,7 @@ const STATUS: Record<PluginErrorCode, 400 | 404 | 409 | 422 | 502 | 503> = {
   incompatible_kernel: 422,
   incompatible_app: 422,
   invalid_grants: 400,
+  invalid_mcp_tools: 400,
   version_conflict: 409,
   not_newer: 409,
   plugin_not_found: 404,
