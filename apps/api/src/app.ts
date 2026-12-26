@@ -8,11 +8,14 @@ import {
   csrfProtection,
   requirePermission,
   sessionMiddleware,
+  type AuthEnv,
   type AuthOptions,
   type OidcProvider,
 } from './auth/index.js';
 import { createApiTokensRouter } from './api-tokens/index.js';
 import { createAuditRouter } from './audit/index.js';
+import { createMcpRouter } from './mcp/index.js';
+import { createOAuthConsentRouter, createOAuthRouter } from './oauth/index.js';
 import { createBalanceRouter } from './balance/index.js';
 import { createOnPublished, createOnShiftChanged } from './notifications/schedule-events.js';
 import {
@@ -62,6 +65,8 @@ export interface AppDeps {
   pluginInstallToken?: string;
   /** Loja de plugins (catálogo). */
   pluginStore?: PluginStore;
+  /** Servidor MCP em /mcp, com OAuth (ADR 0002); `publicUrl` é a origem pública da API. */
+  mcp?: { publicUrl: string };
 }
 
 export function createApp({
@@ -76,6 +81,7 @@ export function createApp({
   plugins,
   pluginInstallToken,
   pluginStore,
+  mcp,
 }: AppDeps): Hono {
   const app = new Hono();
 
@@ -104,6 +110,9 @@ export function createApp({
   });
 
   if (db && authOptions) {
+    // Para `mountApi`, que é içada e não herda o estreitamento de tipo.
+    const sql = db;
+    const options = authOptions;
     const csrfOrigins = [
       ...(allowedOrigins ?? [new URL(authOptions.appBaseUrl).origin]),
       ...corsOrigins,
@@ -116,6 +125,35 @@ export function createApp({
           allowMethods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
           allowHeaders: ['Content-Type', 'Accept', 'X-Requested-With'],
           maxAge: 600,
+        }),
+      );
+    }
+    const scheduleImpactNotifier = createScheduleImpactNotifier();
+    if (mcp) {
+      // Antes do CSRF e da sessão: o cliente MCP não tem cookie e autentica por Bearer.
+      const { publicUrl } = mcp;
+      app.route('/', createOAuthRouter({ db, publicUrl, appBaseUrl: authOptions.appBaseUrl }));
+      // Rotas REST só para o despacho das ferramentas: o usuário vem do token, nunca da requisição.
+      const internal = new Hono<AuthEnv>();
+      internal.onError((err, c) => {
+        logger.error({ err, path: c.req.path }, 'unhandled error (mcp)');
+        return c.json({ error: 'internal_error' }, 500);
+      });
+      internal.use(async (c, next) => {
+        c.set('user', (c.env as AuthEnv['Variables']).user);
+        await next();
+      });
+      internal.use('/api/*', teamMiddleware({ db }));
+      mountApi(internal);
+      app.route(
+        '/',
+        createMcpRouter({
+          db,
+          logger,
+          publicUrl,
+          allowedOrigins: csrfOrigins,
+          internalGet: async (path, user, headers) =>
+            internal.request(path, { method: 'GET', headers }, { user }),
         }),
       );
     }
@@ -144,76 +182,82 @@ export function createApp({
       );
       app.route('/', createPluginAssetsRouter({ registry: plugins }));
     }
-    const scheduleImpactNotifier = createScheduleImpactNotifier();
-    app.route('/api', createTeamsRouter({ db, scheduleImpactNotifier, logger }));
-    app.route(
-      '/api',
-      createSystemRouter({
-        warnings: configWarnings,
-        emailByPlugin: plugins && (() => plugins.hasEmailTransport()),
-      }),
-    );
-    app.route('/api', createRolesRouter({ db }));
-    app.route('/api', createApiTokensRouter({ db }));
-    app.route('/api', createAuditRouter({ db, guard: requirePermission('audit:view') }));
-    app.route(
-      '/api',
-      createUsersRouter({
-        db,
-        futureShiftsFinder: findPublishedShiftsForUser,
-        appBaseUrl: authOptions.appBaseUrl,
-      }),
-    );
-    const notifyDeps = { db, appBaseUrl: authOptions.appBaseUrl, logger };
-    app.route(
-      '/api',
-      createHolidaysRouter({
-        db,
-        impactChecker: (sql, dates) => countPublishedShiftsOnDates(sql, dates),
-        onShiftsRecalculated: createOnShiftsRecalculated(notifyDeps),
-        scheduleImpactNotifier,
-        logger,
-      }),
-    );
-    app.route(
-      '/api',
-      createUnavailabilityRouter({
-        db,
-        logger,
-        conflictChecker: async (sql, args) => {
-          const rows = await findPublishedShiftsForUser(sql, args);
-          return rows.flatMap((r) => (r.userId ? [{ date: r.date, userId: r.userId }] : []));
-        },
-        collectiveImpactChecker: (sql, dates, teamId) =>
-          countPublishedShiftsOnDates(sql, dates, teamId),
-        scheduleImpactNotifier,
-      }),
-    );
-    app.route(
-      '/api',
-      createSchedulesRouter({
-        db,
-        onPublished: createOnPublished(notifyDeps),
-        onShiftChanged: createOnShiftChanged(notifyDeps),
-        scheduleImpactNotifier,
-        ...(plugins && {
-          rotationAdjusters: plugins.rotationAdjusters,
-          scheduleGuard: plugins.scheduleGuard,
+    if (mcp) app.route('/api', createOAuthConsentRouter({ db, publicUrl: mcp.publicUrl }));
+    mountApi(app as unknown as Hono<AuthEnv>);
+
+    // Rotas REST de domínio: montadas no app público e, com MCP, no app interno.
+    function mountApi(app: Hono<AuthEnv>) {
+      const { appBaseUrl } = options;
+      app.route('/api', createTeamsRouter({ db: sql, scheduleImpactNotifier, logger }));
+      app.route(
+        '/api',
+        createSystemRouter({
+          warnings: configWarnings,
+          emailByPlugin: plugins && (() => plugins.hasEmailTransport()),
         }),
-        logger,
-      }),
-    );
-    app.route(
-      '/api',
-      createSwapsRouter({
-        db,
-        onSwapEvent: createOnSwapEvent(notifyDeps),
-        ...(plugins && { swapGuard: plugins.swapGuard }),
-      }),
-    );
-    app.route('/api', createPreferencesRouter({ db }));
-    app.route('/api', createParametersRouter({ db }));
-    app.route('/api', createBalanceRouter({ db }));
+      );
+      app.route('/api', createRolesRouter({ db: sql }));
+      app.route('/api', createApiTokensRouter({ db: sql }));
+      app.route('/api', createAuditRouter({ db: sql, guard: requirePermission('audit:view') }));
+      app.route(
+        '/api',
+        createUsersRouter({
+          db: sql,
+          futureShiftsFinder: findPublishedShiftsForUser,
+          appBaseUrl: appBaseUrl,
+        }),
+      );
+      const notifyDeps = { db: sql, appBaseUrl: appBaseUrl, logger };
+      app.route(
+        '/api',
+        createHolidaysRouter({
+          db: sql,
+          impactChecker: (sql, dates) => countPublishedShiftsOnDates(sql, dates),
+          onShiftsRecalculated: createOnShiftsRecalculated(notifyDeps),
+          scheduleImpactNotifier,
+          logger,
+        }),
+      );
+      app.route(
+        '/api',
+        createUnavailabilityRouter({
+          db: sql,
+          logger,
+          conflictChecker: async (sql, args) => {
+            const rows = await findPublishedShiftsForUser(sql, args);
+            return rows.flatMap((r) => (r.userId ? [{ date: r.date, userId: r.userId }] : []));
+          },
+          collectiveImpactChecker: (sql, dates, teamId) =>
+            countPublishedShiftsOnDates(sql, dates, teamId),
+          scheduleImpactNotifier,
+        }),
+      );
+      app.route(
+        '/api',
+        createSchedulesRouter({
+          db: sql,
+          onPublished: createOnPublished(notifyDeps),
+          onShiftChanged: createOnShiftChanged(notifyDeps),
+          scheduleImpactNotifier,
+          ...(plugins && {
+            rotationAdjusters: plugins.rotationAdjusters,
+            scheduleGuard: plugins.scheduleGuard,
+          }),
+          logger,
+        }),
+      );
+      app.route(
+        '/api',
+        createSwapsRouter({
+          db: sql,
+          onSwapEvent: createOnSwapEvent(notifyDeps),
+          ...(plugins && { swapGuard: plugins.swapGuard }),
+        }),
+      );
+      app.route('/api', createPreferencesRouter({ db: sql }));
+      app.route('/api', createParametersRouter({ db: sql }));
+      app.route('/api', createBalanceRouter({ db: sql }));
+    }
   }
 
   app.get('/health', (c) => {

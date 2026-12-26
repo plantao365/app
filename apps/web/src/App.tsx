@@ -3,6 +3,8 @@ import { Navigate, Route, Routes } from 'react-router';
 import { api } from './api/client';
 import { ACCESS } from './auth/access';
 import { RequireAuth, RequirePermission } from './auth/guards';
+import { ConsentPage } from './oauth/ConsentPage';
+import { pendingOAuthRequest } from './oauth/pending';
 import { usePermissions } from './auth/usePermissions';
 import { firstAllowedPath } from './layout/nav';
 import { Layout } from './layout/Layout';
@@ -78,6 +80,11 @@ function InitialRoute() {
       });
     return () => controller.abort();
   }, []);
+  // Login iniciado por uma autorização OAuth: volta para o consentimento.
+  const oauthRequest = pendingOAuthRequest();
+  if (oauthRequest) {
+    return <Navigate to={`/oauth/consent?request=${encodeURIComponent(oauthRequest)}`} replace />;
+  }
   if (pending === null) return null;
   if (pending) return <Navigate to="/invitations" replace />;
   return <Navigate to={firstAllowedPath(can)} replace />;
@@ -87,6 +94,7 @@ export function App() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/oauth/consent" element={<ConsentPage />} />
       <Route element={<RequireAuth />}>
         <Route element={<Layout />}>
           <Route index element={<InitialRoute />} />
