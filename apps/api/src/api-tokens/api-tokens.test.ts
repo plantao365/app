@@ -66,6 +66,28 @@ describe.skipIf(!TEST_DATABASE_URL)('tokens de API', () => {
     expect((await call('GET', '/api/users', bearer(token))).status).toBe(401);
   });
 
+  it('edita nome, papel e prazo sem trocar o segredo', async () => {
+    const { id, token } = await create(MANAGER_ROLE_ID);
+    const patch = (body: unknown, cookie = admin.cookie) =>
+      call('PATCH', `/api/api-tokens/${id}`, { cookie }, body);
+
+    const res = await patch({ name: 'ci', roleId: ADMIN_ROLE_ID, expiresInDays: 30 });
+    expect(res.status).toBe(200);
+    const updated = (await res.json()) as { name: string; roleId: string; expiresAt: string };
+    expect(updated).toMatchObject({ name: 'ci', roleId: ADMIN_ROLE_ID });
+    expect(updated.expiresAt).toBeTruthy();
+    expect((await call('GET', '/api/roles', bearer(token))).status).toBe(200);
+
+    const kept = await patch({ name: 'ci', roleId: ADMIN_ROLE_ID });
+    expect(((await kept.json()) as { expiresAt: string }).expiresAt).toBe(updated.expiresAt);
+    const never = await patch({ name: 'ci', roleId: ADMIN_ROLE_ID, expiresInDays: null });
+    expect(((await never.json()) as { expiresAt: string | null }).expiresAt).toBeNull();
+
+    expect((await patch({ name: 'x', roleId: ADMIN_ROLE_ID }, manager.cookie)).status).toBe(403);
+    await call('DELETE', `/api/api-tokens/${id}`, { cookie: admin.cookie });
+    expect((await patch({ name: 'x', roleId: ADMIN_ROLE_ID })).status).toBe(404);
+  });
+
   it('só quem tem a permissão cria token', async () => {
     const res = await call(
       'POST',

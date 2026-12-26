@@ -7,6 +7,7 @@ import { usePermissions } from './auth/usePermissions';
 import { firstAllowedPath } from './layout/nav';
 import { Layout } from './layout/Layout';
 import { AuditPage } from './pages/AuditPage';
+import { ApiTokenForm } from './api-tokens/ApiTokenForm';
 import { AdjustmentForm } from './balance/AdjustmentForm';
 import { BalancePage } from './pages/BalancePage';
 import { MemberExceptionForm } from './exceptions/MemberExceptionForm';
@@ -116,6 +117,12 @@ export function App() {
           <Route element={<RequirePermission permission={ACCESS.ownUnavailabilityForm} />}>
             <Route path="profile/exceptions/new" element={<MemberExceptionForm />} />
             <Route path="profile/exceptions/:id" element={<MemberExceptionForm />} />
+          </Route>
+          <Route element={<RequirePermission permission="api-token:create" />}>
+            <Route path="profile/api-tokens/new" element={<ApiTokenForm />} />
+          </Route>
+          <Route element={<RequirePermission permission="api-token:view" />}>
+            <Route path="profile/api-tokens/:id" element={<ApiTokenForm />} />
           </Route>
           <Route element={<RequirePermission permission={ACCESS.teams} />}>
             <Route path="teams" element={<TeamsPage />} />

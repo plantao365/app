@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { recordAudit } from '../audit/index.js';
 import { API_TOKEN_PREFIX, hashToken, newToken, type AuthUser } from '../auth/index.js';
 import type { Sql } from '../db.js';
-import { assertCanAssignRole } from '../roles/index.js';
+import { assertCanAssignRole, assertCanChangeRoleFrom } from '../roles/index.js';
 
 // Os ids fixos dos papéis de sistema não passam em z.uuid(); basta o formato.
 const uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
@@ -17,6 +17,13 @@ export const apiTokenInputSchema = z
   .strict();
 
 export type ApiTokenInput = z.infer<typeof apiTokenInputSchema>;
+
+/** Edição: `expiresInDays` omitido mantém o prazo, `null` tira o prazo, número conta a partir de hoje. */
+export const apiTokenUpdateSchema = apiTokenInputSchema.extend({
+  expiresInDays: z.number().int().min(1).max(3650).nullish(),
+});
+
+export type ApiTokenUpdate = z.infer<typeof apiTokenUpdateSchema>;
 
 export interface ApiTokenDto {
   id: string;
@@ -68,6 +75,48 @@ export async function createApiToken(
       select ${columns(tx)} from api_tokens t join users u on u.id = t.user_id
       where t.id = ${row!.id}`;
     return { ...dto!, token };
+  });
+}
+
+/** Altera nome, papel e prazo sem trocar o segredo. Retorna null se não existe ou está revogado. */
+export async function updateApiToken(
+  db: Sql,
+  actor: AuthUser,
+  id: string,
+  input: ApiTokenUpdate,
+): Promise<ApiTokenDto | null> {
+  return db.begin(async (txRaw) => {
+    const tx = txRaw as unknown as Sql;
+    const [before] = await tx<{ userId: string; name: string; roleId: string | null }[]>`
+      select t.user_id as "userId", t.name, u.role_id as "roleId"
+      from api_tokens t join users u on u.id = t.user_id
+      where t.id = ${id} and t.revoked_at is null for update`;
+    if (!before) return null;
+    if (before.roleId !== input.roleId) await assertCanChangeRoleFrom(tx, actor, before.roleId);
+    // Vale o papel resultante mesmo sem troca: prolongar um token também concede acesso.
+    await assertCanAssignRole(tx, actor, input.roleId);
+    await tx`update users set name = ${input.name}, role_id = ${input.roleId}, updated_at = now()
+      where id = ${before.userId}`;
+    await tx`update api_tokens set name = ${input.name} where id = ${id}`;
+    if (input.expiresInDays !== undefined) {
+      await tx`update api_tokens
+        set expires_at = now() + ${input.expiresInDays}::int * interval '1 day' where id = ${id}`;
+    }
+    await recordAudit(tx, {
+      actorId: actor.id,
+      action: 'update',
+      entityType: 'api_token',
+      entityId: id,
+      before: { name: before.name, roleId: before.roleId },
+      after: {
+        name: input.name,
+        roleId: input.roleId,
+        ...(input.expiresInDays !== undefined && { expiresInDays: input.expiresInDays }),
+      },
+    });
+    const [dto] = await tx<ApiTokenDto[]>`
+      select ${columns(tx)} from api_tokens t join users u on u.id = t.user_id where t.id = ${id}`;
+    return dto!;
   });
 }
 
