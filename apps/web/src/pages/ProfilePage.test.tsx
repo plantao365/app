@@ -243,7 +243,12 @@ describe('aba de assistentes de IA', () => {
     render(<ProfilePage />);
     await user.click(await screen.findByRole('tab', { name: 'Assistentes de IA' }));
     expect(screen.queryByLabelText(/Telefone/)).toBeNull();
+    await user.type(screen.getByPlaceholderText('Buscar por assistente'), 'outro');
+    expect(screen.getByText('Nenhum registro encontrado para os filtros aplicados.')).toBeTruthy();
+    await user.clear(screen.getByPlaceholderText('Buscar por assistente'));
     await user.click(screen.getByRole('button', { name: 'Revogar acesso de Claude Code' }));
+    expect(fetchMock.mock.calls.some(([url]) => url === '/api/me/connections/c1')).toBe(false);
+    await user.click(screen.getByRole('button', { name: 'Revogar acesso' }));
     expect(await screen.findByText(/Nenhum assistente conectado/)).toBeTruthy();
     expect(fetchMock.mock.calls.some(([url]) => url === '/api/me/connections/c1')).toBe(true);
   });
