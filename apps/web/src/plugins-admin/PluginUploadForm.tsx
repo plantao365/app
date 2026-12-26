@@ -4,6 +4,7 @@ import { ConfirmDialog, FormActions, FormPage, FormSection } from '@plantao365/w
 import { api } from '../api/client';
 import { usePlugins } from '../plugins/PluginContext';
 import { AccessReview } from './AccessReview';
+import { AccessStatusIcon } from './AccessStatus';
 import { McpSection } from './McpSection';
 import { PLUGINS_PATH, pluginAdminPath } from './paths';
 import type { PluginReview } from './types';
@@ -25,6 +26,18 @@ const toBase64 = (file: File) =>
     reader.onerror = () => reject(new Error('Não foi possível ler o arquivo.'));
     reader.readAsDataURL(file);
   });
+
+/** Ícone do estado; compatível só é lido pelo leitor de tela, incompatível também aparece escrito. */
+function Compatibility({ ok }: { ok: boolean }) {
+  return (
+    <>
+      <AccessStatusIcon granted={ok} />{' '}
+      <strong className={ok ? 'sr-only' : 'plugins-access-denied'}>
+        {ok ? 'Compatível' : 'Incompatível'}
+      </strong>
+    </>
+  );
+}
 
 /**
  * Install manual de um pacote local (.p365) em duas etapas: escolher o arquivo e revisar
@@ -129,17 +142,26 @@ export function PluginUploadForm() {
           } · ${review.plugin.description ?? review.plugin.id}`}
           onSubmit={() => setConfirming(true)}
         >
-          <p
-            className={incompatible ? 'alert' : 'plugins-access-ok'}
-            {...(incompatible && { role: 'alert' })}
-          >
-            {incompatible ? 'Este pacote não é compatível com esta instalação' : 'Compatível'}:{' '}
-            {review.app.required
-              ? `exige ${review.app.required}`
-              : 'o pacote não declara uma faixa de versões'}
-            ; esta instalação é a {review.app.current}. Kernel: exige {review.kernel.required}; esta
-            instalação é a {review.kernel.current}.
-          </p>
+          <ul className="plugins-review-list">
+            <li>
+              Plantão365:{' '}
+              {review.app.required
+                ? `exige ${review.app.required}`
+                : 'o pacote não declara uma faixa de versões'}
+              ; esta instalação é a {review.app.current}.{' '}
+              <Compatibility ok={review.app.compatible} />
+            </li>
+            <li>
+              Contrato do kernel: exige {review.kernel.required}; esta instalação é a{' '}
+              {review.kernel.current}. <Compatibility ok={review.kernel.compatible} />
+            </li>
+          </ul>
+          {incompatible && (
+            <p className="alert" role="alert">
+              Este pacote não é compatível com esta instalação e não pode ser instalado. Use uma
+              versão do plugin feita para esta versão do Plantão365.
+            </p>
+          )}
           {review.mcpTools && review.mcpTools.length > 0 && (
             <McpSection
               tools={review.mcpTools}

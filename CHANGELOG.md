@@ -1,3 +1,8 @@
+# [v2.17.0](https://github.com/plantao365/app/compare/v2.16.0...v2.17.0) (2026-12-26)
+
+## ✨ New Features
+- [`68d9623`](https://github.com/plantao365/app/commit/68d9623)  feat(web): ícones de compatibilidade na revisão do plugin
+
 # [v2.16.0](https://github.com/plantao365/app/compare/v2.15.1...v2.16.0) (2026-12-26)
 
 ## ✨ New Features
