@@ -61,8 +61,10 @@ export const CORE_ACCESS: Record<CoreScope, { label: string; description: string
 export const isCoreScope = (v: string): v is CoreScope =>
   (CORE_SCOPES as readonly string[]).includes(v);
 
-/** Versão do build do app: a de `apps/api/package.json` (atualizada pelo semantic-release). */
-export function readAppVersion(): string {
+/** Versão do build: `APP_VERSION` da imagem (a RC não commita versão) ou a do `package.json`. */
+export function readAppVersion(env: { APP_VERSION?: string | undefined } = process.env): string {
+  const fromImage = env.APP_VERSION?.trim().replace(/^v/, '');
+  if (fromImage) return fromImage;
   const file = new URL('../../package.json', import.meta.url);
   return (JSON.parse(readFileSync(file, 'utf8')) as { version: string }).version;
 }

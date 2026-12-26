@@ -200,6 +200,8 @@ export interface PluginMcpToolSummary {
   name: string;
   description: string;
   sharesContactData: boolean;
+  /** Nome da permissão que o usuário precisa ter para usar a ferramenta. */
+  permissionLabel: string;
 }
 
 export interface PluginSummary {

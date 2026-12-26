@@ -364,7 +364,7 @@ describe('MCP do plugin', () => {
     );
     const user = userEvent.setup();
     open();
-    await user.click(await screen.findByRole('checkbox', { name: 'Disponível via MCP' }));
+    await user.click(await screen.findByRole('checkbox', { name: 'Disponibilizar via MCP' }));
     await user.click(screen.getByRole('button', { name: 'Salvar' }));
     await screen.findByText('lista');
     expect(writes(fetchMock)).toEqual([
@@ -378,6 +378,6 @@ describe('MCP do plugin', () => {
     );
     open();
     await screen.findByText('Este plugin não oferece ferramentas MCP.');
-    expect(screen.queryByRole('checkbox', { name: 'Disponível via MCP' })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: 'Disponibilizar via MCP' })).toBeNull();
   });
 });

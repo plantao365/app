@@ -5,6 +5,7 @@ import { api } from '../api/client';
 import { usePlugins } from '../plugins/PluginContext';
 import { AccessReview } from './AccessReview';
 import { LoadError } from './LoadError';
+import { McpSection } from './McpSection';
 import { pluginAdminPath, pluginsTabPath } from './paths';
 import type { PluginReview, StoreItem } from './types';
 import { useLoad } from './useLoad';
@@ -19,6 +20,8 @@ export function StorePluginForm() {
   const [busy, setBusy] = useState(false);
   const [review, setReview] = useState<PluginReview | null>(null);
   const [granted, setGranted] = useState<ReadonlySet<string>>(new Set());
+  const [mcp, setMcp] = useState(true);
+  const [mcpServer, setMcpServer] = useState(true);
   const { reload } = usePlugins();
   const item = data?.plugins.find((p) => p.id === id);
   const crumbs = [{ label: 'Loja de plugins', to: back }, { label: item?.name ?? 'Plugin' }];
@@ -40,21 +43,24 @@ export function StorePluginForm() {
   const installed = version !== '' && version === item.installedVersion;
 
   /**
-   * Primeiro envio revisa a versão; se ela pede acesso ao core, mostra a escolha antes de instalar.
+   * Primeiro envio revisa a versão; se ela pede acesso ao core ou oferece ferramentas MCP, mostra a
+   * escolha antes de instalar.
    */
   const submit = async () => {
     setBusy(true);
     try {
       let grants: string[] | undefined;
       if (!review) {
-        const result = await api.post<{ review: PluginReview }>(
+        const result = await api.post<{ review: PluginReview; mcpServer?: boolean }>(
           `/api/plugins/catalog/${item.id}/inspect`,
           { version },
           { silentSuccess: true },
         );
-        const { requires } = result.review;
-        if (requires.length > 0) {
+        const { requires, mcpTools } = result.review;
+        if (requires.length > 0 || mcpTools?.length) {
           setReview(result.review);
+          setMcp(result.review.mcpEnabled ?? true);
+          setMcpServer(result.mcpServer !== false);
           setGranted(new Set(requires.filter((r) => r.granted).map((r) => r.scope)));
           return;
         }
@@ -64,6 +70,7 @@ export function StorePluginForm() {
       await api.post(`/api/plugins/catalog/${item.id}/install`, {
         version,
         ...(grants && { grants }),
+        ...(review?.mcpTools?.length && { mcpEnabled: mcp }),
       });
       void navigate(pluginAdminPath(item.id));
     } catch {
@@ -125,7 +132,10 @@ export function StorePluginForm() {
           </p>
         )}
       </FormSection>
-      {review && (
+      {review?.mcpTools && review.mcpTools.length > 0 && (
+        <McpSection tools={review.mcpTools} enabled={mcp} serverOn={mcpServer} onChange={setMcp} />
+      )}
+      {review && review.requires.length > 0 && (
         <FormSection
           title="Acesso aos recursos do core"
           description="O que esta versão pede para consultar no Plantão365. Marque só o que você autoriza."

@@ -40,12 +40,16 @@ const installSchema = z.object({
   acceptRisk: z.literal(true),
   /** Acessos ao core autorizados na revisão; sem a lista, só se mantém o já autorizado. */
   grants: z.array(z.string().max(60)).max(20).optional(),
+  mcpEnabled: z.boolean().optional(),
 });
 const inspectSchema = z.object({ archive: base64 });
 const settingsSchema = z.object({ settings: z.record(z.string(), z.unknown()) });
 const versionSchema = z.object({ version: z.string().min(1).max(50) });
 const scopesSchema = z.array(z.string().max(60)).max(20);
-const catalogInstallSchema = versionSchema.extend({ grants: scopesSchema.optional() });
+const catalogInstallSchema = versionSchema.extend({
+  grants: scopesSchema.optional(),
+  mcpEnabled: z.boolean().optional(),
+});
 const grantsSchema = z.object({ scopes: scopesSchema.min(1) });
 
 const fail = (c: Context, err: unknown) => {
@@ -125,7 +129,8 @@ export function createPluginsRouter({
       const body = inspectSchema.safeParse(await c.req.json().catch(() => null));
       if (!body.success) return invalidBody(c, 'Envie archive em base64.');
       try {
-        return c.json({ review: await registry.inspect(Buffer.from(body.data.archive, 'base64')) });
+        const review = await registry.inspect(Buffer.from(body.data.archive, 'base64'));
+        return c.json({ review, mcpServer });
       } catch (err) {
         return fail(c, err);
       }
@@ -155,7 +160,7 @@ export function createPluginsRouter({
     if (!body.success) return invalidBody(c, 'Informe a versão.');
     try {
       const { archive } = await requireStore().download(c.req.param('id'), body.data.version);
-      return c.json({ review: await registry.inspect(archive) });
+      return c.json({ review: await registry.inspect(archive), mcpServer });
     } catch (err) {
       return fail(c, err);
     }
@@ -172,6 +177,7 @@ export function createPluginsRouter({
         c.get('user')!.id,
         { id, version: body.data.version },
         body.data.grants,
+        body.data.mcpEnabled,
       );
       return c.json(
         { plugin: manifest, message: `Plugin ${manifest.name} ${manifest.version} instalado.` },
@@ -215,6 +221,7 @@ export function createPluginsRouter({
           c.get('user')?.id ?? null,
           undefined,
           body.data.grants,
+          body.data.mcpEnabled,
         );
         return c.json(
           { plugin: manifest, message: `Plugin ${manifest.name} ${manifest.version} instalado.` },
@@ -246,6 +253,7 @@ export function createPluginsRouter({
           c.get('user')!.id,
           { id, upgrade: true },
           body.data.grants,
+          body.data.mcpEnabled,
         );
         return c.json({
           plugin: manifest,

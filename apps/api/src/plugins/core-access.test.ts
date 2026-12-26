@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { Sql } from '../db.js';
-import { createCoreContext, describeRequires, isAppCompatible } from './core-access.js';
+import {
+  createCoreContext,
+  describeRequires,
+  isAppCompatible,
+  readAppVersion,
+} from './core-access.js';
 import { decodePackage, encodePackage } from './package.js';
 import type { PluginManifest } from './types.js';
 
@@ -185,5 +190,12 @@ describe('ctx.core', () => {
         core.members!.listIdentities!('00000000-0000-0000-0000-000000000001'),
       ).resolves.toEqual(rows);
     });
+  });
+});
+
+describe('readAppVersion', () => {
+  it('usa a versão da imagem, que na RC difere da do package.json', () => {
+    expect(readAppVersion({ APP_VERSION: 'v9.9.9-rc.1' })).toBe('9.9.9-rc.1');
+    expect(readAppVersion({})).toMatch(/^\d+\.\d+\.\d+/);
   });
 });

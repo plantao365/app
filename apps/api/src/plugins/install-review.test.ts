@@ -121,6 +121,22 @@ describe.skipIf(!TEST_DATABASE_URL)(
       expect(await sql`select id from plugins`).toHaveLength(0);
     });
 
+    it('grava a escolha do MCP feita na revisão e a devolve na próxima', async () => {
+      const review = async () =>
+        (await call('POST', '/plugins/inspect', manager, { archive: pkg() })).json();
+      expect(await review()).toMatchObject({ review: { mcpEnabled: true }, mcpServer: false });
+      const res = await call('POST', '/plugins', manager, {
+        archive: pkg(),
+        acceptRisk: true,
+        mcpEnabled: false,
+      });
+      expect(res.status).toBe(201);
+      expect(await review()).toMatchObject({ review: { mcpEnabled: false } });
+      expect((await install(pkg())).status).toBe(201);
+      expect(await review()).toMatchObject({ review: { mcpEnabled: false } });
+      await call('DELETE', '/plugins/acesso', manager);
+    });
+
     it('recusa autorizar acesso que o plugin não pede', async () => {
       const res = await install(pkg({ requires: [] }), ['schedule:read']);
       expect(res.status).toBe(400);
