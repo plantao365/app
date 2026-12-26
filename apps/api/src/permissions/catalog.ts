@@ -276,6 +276,7 @@ export const CORE_PERMISSIONS = [
 
   permission('api-token:view', ADMIN_ONLY, 'Ver tokens de API', 'Listar os tokens de API.'),
   permission('api-token:create', ADMIN_ONLY, 'Criar token de API', 'Criar um token de API.'),
+  permission('api-token:edit', ADMIN_ONLY, 'Editar token de API', 'Alterar um token de API.'),
   permission('api-token:delete', ADMIN_ONLY, 'Revogar token de API', 'Revogar um token de API.'),
 
   permission(

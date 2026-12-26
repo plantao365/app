@@ -2,7 +2,14 @@ import { Hono } from 'hono';
 import { requirePermission, type AuthEnv } from '../auth/index.js';
 import type { Sql } from '../db.js';
 import { RolesError } from '../roles/index.js';
-import { apiTokenInputSchema, createApiToken, listApiTokens, revokeApiToken } from './service.js';
+import {
+  apiTokenInputSchema,
+  apiTokenUpdateSchema,
+  createApiToken,
+  listApiTokens,
+  revokeApiToken,
+  updateApiToken,
+} from './service.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -29,6 +36,20 @@ export function createApiTokensRouter({ db }: { db: Sql }): Hono<AuthEnv> {
       );
     }
     return c.json(await createApiToken(db, c.get('user')!, parsed.data), 201);
+  });
+
+  router.patch('/api-tokens/:id', requirePermission('api-token:edit'), async (c) => {
+    const id = c.req.param('id');
+    const parsed = apiTokenUpdateSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      return c.json(
+        { error: 'invalid_request', message: parsed.error.issues[0]?.message ?? 'Dados inválidos' },
+        400,
+      );
+    }
+    const token = UUID.test(id) && (await updateApiToken(db, c.get('user')!, id, parsed.data));
+    if (!token) return c.json({ error: 'token_not_found', message: 'Token não encontrado' }, 404);
+    return c.json(token);
   });
 
   router.delete('/api-tokens/:id', requirePermission('api-token:delete'), async (c) => {
