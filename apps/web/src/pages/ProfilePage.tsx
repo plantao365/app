@@ -4,25 +4,30 @@ import { useSearchParams } from 'react-router';
 import { api } from '../api/client';
 import { ExceptionsSection } from '../exceptions/ExceptionsSection';
 import { PreferencesSection } from '../exceptions/PreferencesSection';
+import { ConnectionsSection, type Connection } from '../oauth/ConnectionsSection';
 import { PersonalDataSection } from '../profile/PersonalDataSection';
 import type { Profile } from '../profile/types';
 
 import '../schedule-admin/schedule-admin.css';
 
 type Loaded = { profile: Profile } | { error: string } | null;
-type Tab = 'profile' | 'preferences' | 'exceptions';
+type Tab = 'profile' | 'preferences' | 'exceptions' | 'assistants';
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'profile', label: 'Perfil' },
   { id: 'preferences', label: 'Preferências' },
   { id: 'exceptions', label: 'Exceções' },
+  { id: 'assistants', label: 'Assistentes de IA' },
 ];
 
 export function ProfilePage() {
   const [loaded, setLoaded] = useState<Loaded>(null);
+  // `null` = MCP desligado nesta instalação (ou ainda carregando): a aba não aparece.
+  const [connections, setConnections] = useState<Connection[] | null>(null);
   const [params, setParams] = useSearchParams();
   const tabParam = params.get('tab');
-  const tab: Tab = TABS.find((t) => t.id === tabParam)?.id ?? 'profile';
+  const tabs = TABS.filter((t) => t.id !== 'assistants' || connections !== null);
+  const tab: Tab = tabs.find((t) => t.id === tabParam)?.id ?? 'profile';
   const setTab = (next: Tab) => setParams(next === 'profile' ? {} : { tab: next });
 
   useEffect(() => {
@@ -36,6 +41,15 @@ export function ProfilePage() {
           error: err instanceof Error ? err.message : 'Não foi possível carregar o perfil.',
         });
       });
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    api
+      .get<Connection[]>('/api/me/connections', controller.signal)
+      .then((list) => Array.isArray(list) && setConnections(list))
+      .catch(() => undefined);
     return () => controller.abort();
   }, []);
 
@@ -55,7 +69,7 @@ export function ProfilePage() {
       {loaded !== null && 'profile' in loaded && (
         <>
           <div className="sad-tabs" role="tablist" aria-label="Seções do perfil">
-            {TABS.map((t) => (
+            {tabs.map((t) => (
               <button
                 key={t.id}
                 type="button"
@@ -79,6 +93,12 @@ export function ProfilePage() {
             )}
             {tab === 'preferences' && <PreferencesSection />}
             {tab === 'exceptions' && <ExceptionsSection />}
+            {tab === 'assistants' && connections && (
+              <ConnectionsSection
+                connections={connections}
+                onRevoked={(id) => setConnections(connections.filter((c) => c.id !== id))}
+              />
+            )}
           </div>
           <Slot name="profile.sections" />
         </>

@@ -69,6 +69,7 @@ import {
   pluginPermissionKey,
   type PluginCoreAccessSummary,
   type PluginManifest,
+  type PluginMcpToolSummary,
   type PluginStatus,
   type PluginSummary,
 } from './types.js';
@@ -85,6 +86,17 @@ export interface PluginReview {
   requires: PluginCoreAccessSummary[];
   /** Permissões que o plugin oferece ao cadastro de papéis. */
   permissions: { key: string; label: string; description: string }[];
+  /** Ferramentas que o plugin oferece a assistentes de IA (servidor MCP). */
+  mcpTools: PluginMcpToolSummary[];
+}
+
+/** Ferramenta MCP de um plugin ativo, com a permissão já completa. */
+export interface PluginMcpTool {
+  name: string;
+  description: string;
+  path: string;
+  permission: string;
+  sharesContactData: boolean;
 }
 
 export type EmailTransportState =
@@ -181,6 +193,13 @@ function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
  * e expõe rotas, assinaturas de evento e jobs. Falha de um plugin vira status `failed`, nunca
  * derruba o core.
  */
+const describeMcpTools = (manifest: PluginManifest): PluginMcpToolSummary[] =>
+  (manifest.mcpTools ?? []).map((tool) => ({
+    name: `${manifest.id}_${tool.name}`,
+    description: tool.description,
+    sharesContactData: tool.sharesContactData ?? false,
+  }));
+
 export class PluginRegistry implements DeliveryTarget {
   private readonly active = new Map<string, ActivePlugin>();
   /** Serializa as mutações (install/enable/disable…) desta instância. */
@@ -366,6 +385,45 @@ export class PluginRegistry implements DeliveryTarget {
     return path.join(plugin.dir, rel);
   }
 
+  /** Ferramentas MCP publicadas: plugins ativos nesta instância e não desligados no MCP. */
+  async mcpTools(): Promise<PluginMcpTool[]> {
+    // Lido do banco a cada requisição MCP: a escolha vale na hora em todas as réplicas.
+    const off = new Set(
+      (await this.deps.sql<{ id: string }[]>`select id from plugins where not mcp_enabled`).map(
+        (row) => row.id,
+      ),
+    );
+    const published = [...this.active.values()].filter((p) => !off.has(p.manifest.id));
+    return published.flatMap(({ manifest }) =>
+      (manifest.mcpTools ?? []).map((tool) => ({
+        name: `${manifest.id}_${tool.name}`,
+        description: tool.description,
+        path: `/api/extensions/${manifest.id}${tool.path}`,
+        permission: pluginPermissionKey(manifest.id, tool.permission),
+        sharesContactData: tool.sharesContactData ?? false,
+      })),
+    );
+  }
+
+  /** Liga ou desliga as ferramentas MCP do plugin, sem mexer no restante dele. */
+  async setMcpEnabled(id: string, enabled: boolean, actorId: string): Promise<void> {
+    await this.deps.sql.begin(async (tx) => {
+      const [before] = await tx<{ mcp_enabled: boolean }[]>`
+        select mcp_enabled from plugins where id = ${id} for update`;
+      if (!before) throw new PluginError('plugin_not_found', 'Plugin não encontrado.');
+      if (before.mcp_enabled === enabled) return;
+      await tx`update plugins set mcp_enabled = ${enabled}, updated_at = now() where id = ${id}`;
+      await recordAudit(tx, {
+        actorId,
+        action: enabled ? 'plugin.mcp_enable' : 'plugin.mcp_disable',
+        entityType: 'plugin',
+        entityId: id,
+        before: { mcpEnabled: before.mcp_enabled },
+        after: { mcpEnabled: enabled },
+      });
+    });
+  }
+
   async list(): Promise<PluginSummary[]> {
     const rows = await this.deps.sql<
       {
@@ -374,12 +432,14 @@ export class PluginRegistry implements DeliveryTarget {
         status: PluginStatus;
         error: string | null;
         settings: Record<string, unknown>;
+        mcp_enabled: boolean;
         manifest: PluginManifest;
         installed_at: Date;
         updated_at: Date;
       }[]
     >`
-      select p.id, p.version, p.status, p.error, p.settings, k.manifest, p.installed_at,
+      select p.id, p.version, p.status, p.error, p.settings, p.mcp_enabled, k.manifest,
+        p.installed_at,
         p.updated_at
       from plugins p
       join plugin_packages k on k.plugin_id = p.id and k.version = p.version
@@ -399,6 +459,8 @@ export class PluginRegistry implements DeliveryTarget {
       settingsSchema: r.manifest.settingsSchema ?? null,
       plantao365: r.manifest.plantao365 ?? null,
       requires: describeRequires(r.manifest, grantsOf(r.id)),
+      mcpTools: describeMcpTools(r.manifest),
+      mcpEnabled: r.mcp_enabled,
       active: this.active.has(r.id),
       installedAt: r.installed_at.toISOString(),
       updatedAt: r.updated_at.toISOString(),
@@ -494,6 +556,7 @@ export class PluginRegistry implements DeliveryTarget {
         label: p.label,
         description: p.description,
       })),
+      mcpTools: describeMcpTools(manifest),
     };
   }
 

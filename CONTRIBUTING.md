@@ -69,7 +69,7 @@ A cada push em `main`, o workflow [Release](.github/workflows/release.yml) valid
 
 Um push na branch de milestone (`RC_BRANCH` em [release.config.js](release.config.js), a mesma de `on.push.branches` em `release.yml`) roda a mesma validação e publica um pré-release `X.Y.Z-rc.N`: tag, GitHub Release marcado como pré-release, pacotes npm na dist-tag `rc` e imagens Docker com a versão e a tag móvel `rc` (`latest` só muda pela `main`). A RC não gera commit de release nem altera o `CHANGELOG.md`; a versão final sai no merge para a `main`.
 
-A branch atual, `feat/microkernel-plugins`, já foi mesclada na 2.0.0 e não existe mais no remoto. Para uma nova milestone, troque a branch nos dois lugares.
+A branch atual é `feat/mcp` (milestone "Disponibilização MCP"). Para uma nova milestone, troque a branch nos dois lugares.
 
 ## Ambiente local
 

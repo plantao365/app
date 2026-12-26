@@ -339,3 +339,45 @@ describe('autorizar acesso ao core', () => {
     );
   });
 });
+
+describe('MCP do plugin', () => {
+  const tools = [
+    { name: 'contacts_list', description: 'Lista contatos.', sharesContactData: true },
+  ];
+  const open = () =>
+    render(
+      <MemoryRouter initialEntries={['/plugins/contacts']}>
+        <AuthProvider>
+          <Routes>
+            <Route path="/plugins/:id" element={<PluginForm />} />
+            <Route path="/plugins" element={<p>lista</p>} />
+          </Routes>
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+
+  it('desliga o MCP sem desabilitar o plugin', async () => {
+    const fetchMock = mockApi((url) =>
+      url === '/api/plugins/contacts'
+        ? json({ plugin: plugin({ mcpTools: tools, mcpEnabled: true }), mcpServer: true })
+        : undefined,
+    );
+    const user = userEvent.setup();
+    open();
+    await user.click(await screen.findByRole('checkbox', { name: 'Disponível via MCP' }));
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+    await screen.findByText('lista');
+    expect(writes(fetchMock)).toEqual([
+      ['/api/plugins/contacts/mcp', 'PUT', JSON.stringify({ enabled: false })],
+    ]);
+  });
+
+  it('plugin sem ferramentas não mostra a chave', async () => {
+    mockApi((url) =>
+      url === '/api/plugins/contacts' ? json({ plugin: plugin({ mcpTools: [] }) }) : undefined,
+    );
+    open();
+    await screen.findByText('Este plugin não oferece ferramentas MCP.');
+    expect(screen.queryByRole('checkbox', { name: 'Disponível via MCP' })).toBeNull();
+  });
+});
