@@ -1,6 +1,11 @@
 export { processPluginDeliveries, startPluginDeliveryWorker } from './deliveries.js';
 export { encodePackage } from './package.js';
-export { PluginRegistry, pluginSchema, type PluginRegistryDeps } from './registry.js';
+export {
+  PluginRegistry,
+  pluginSchema,
+  type PluginMcpTool,
+  type PluginRegistryDeps,
+} from './registry.js';
 export { createPluginsRouter, type PluginsRouterDeps } from './router.js';
 export { createPluginAssetsRouter } from './assets.js';
 export {

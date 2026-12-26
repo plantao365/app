@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import type { CorePermissionKey } from '../permissions/index.js';
 
 export interface ReadTool {
   name: string;
@@ -7,7 +6,9 @@ export interface ReadTool {
   /** Rota REST despachada (sempre GET); `:nome` vem dos argumentos. */
   path: string;
   /** Só aparece na lista para quem tem ao menos uma; a rota continua sendo quem decide. */
-  permissions: readonly CorePermissionKey[];
+  permissions: readonly string[];
+  /** Não remover e-mail e telefone (ferramenta de plugin que o declarou). */
+  sharesContactData?: boolean;
   input: Record<string, z.ZodType>;
 }
 

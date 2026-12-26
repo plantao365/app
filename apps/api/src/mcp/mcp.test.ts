@@ -10,6 +10,7 @@ import {
   isAllowedRedirectUri,
   matchesRedirectUri,
 } from '../oauth/service.js';
+import { pluginManifestSchema } from '../plugins/types.js';
 import { csrfHeaders, loginAs, type TestUser } from '../test-app.js';
 import { createTestDb, TEST_DATABASE_URL, type TestDb } from '../test-utils.js';
 import { redact } from './router.js';
@@ -44,6 +45,44 @@ describe('redirect e redação', () => {
     expect(redact([{ name: 'A', email: 'a@b.c', user: { phone: '1', id: 'x' } }])).toEqual([
       { name: 'A', user: { id: 'x' } },
     ]);
+  });
+});
+
+describe('mcpTools no manifesto', () => {
+  const tool = {
+    name: 'list_contacts',
+    description: 'Contatos.',
+    path: '/contacts',
+    permission: { resource: 'contact', action: 'view' },
+  };
+  const manifest = {
+    id: 'emergency-contacts',
+    name: 'Contatos',
+    version: '1.0.0',
+    kernelApi: '^2.9.0',
+    permissions: [{ resource: 'contact', action: 'view', label: 'Ver', description: 'Ver.' }],
+    mcpTools: [tool],
+  };
+
+  it('aceita ferramenta com permissão declarada', () => {
+    expect(pluginManifestSchema.safeParse(manifest).success).toBe(true);
+  });
+
+  it('recusa permissão não declarada, nome repetido e caminho com `..`', () => {
+    const bad = [
+      [{ ...tool, permission: { resource: 'contact', action: 'delete' } }],
+      [tool, tool],
+      [{ ...tool, path: '/../users' }],
+    ];
+    for (const mcpTools of bad) {
+      expect(pluginManifestSchema.safeParse({ ...manifest, mcpTools }).success).toBe(false);
+    }
+  });
+
+  it('mantém e-mail e telefone só quando a ferramenta declara; matrícula nunca', () => {
+    const row = { phone: '1', badgeNumber: '2' };
+    expect(redact(row, true)).toEqual({ phone: '1' });
+    expect(redact(row)).toEqual({});
   });
 });
 

@@ -5,6 +5,7 @@ import { z } from 'zod';
 import type { AuthUser } from '../auth/types.js';
 import type { Sql } from '../db.js';
 import type { Logger } from '../logger.js';
+import type { PluginMcpTool } from '../plugins/index.js';
 import { loadTokenUser, oauthUrls, SCOPE } from '../oauth/index.js';
 import { permissionsOfUser } from '../permissions/index.js';
 import { resolveTeamAccess, TEAM_HEADER } from '../teams/index.js';
@@ -20,14 +21,15 @@ export type InternalGet = (
 
 /** Dados pessoais que não saem para o provedor de IA. */
 const PRIVATE_KEYS = new Set(['email', 'phone', 'badgeNumber', 'userBadgeNumber', 'photo']);
+const CONTACT_KEYS = new Set(['email', 'phone']);
 
-export const redact = (value: unknown): unknown => {
-  if (Array.isArray(value)) return value.map(redact);
+export const redact = (value: unknown, contacts = false): unknown => {
+  if (Array.isArray(value)) return value.map((item) => redact(item, contacts));
   if (value === null || typeof value !== 'object') return value;
   return Object.fromEntries(
     Object.entries(value)
-      .filter(([key]) => !PRIVATE_KEYS.has(key))
-      .map(([key, item]) => [key, redact(item)]),
+      .filter(([key]) => !PRIVATE_KEYS.has(key) || (contacts && CONTACT_KEYS.has(key)))
+      .map(([key, item]) => [key, redact(item, contacts)]),
   );
 };
 
@@ -47,6 +49,10 @@ async function callTool(
   let path = tool.path;
   for (const [key, value] of Object.entries(rest)) {
     if (value === undefined) continue;
+    // `.` e `..` mudariam o caminho despachado.
+    if (value === '.' || value === '..') {
+      return { content: [{ type: 'text' as const, text: 'Argumento inválido.' }], isError: true };
+    }
     if (path.includes(`:${key}`)) path = path.replace(`:${key}`, encodeURIComponent(String(value)));
     else query.set(key, String(value));
   }
@@ -54,10 +60,24 @@ async function callTool(
   const res = await get(url, user, team ? { [TEAM_HEADER]: String(team) } : {});
   const body = (await res.json().catch(() => null)) as unknown;
   return {
-    content: [{ type: 'text' as const, text: JSON.stringify(redact(body)) }],
+    content: [
+      { type: 'text' as const, text: JSON.stringify(redact(body, tool.sharesContactData)) },
+    ],
     isError: !res.ok,
   };
 }
+
+const toReadTool = ({ permission, path, ...tool }: PluginMcpTool): ReadTool => ({
+  ...tool,
+  path,
+  permissions: [permission],
+  input: Object.fromEntries(
+    [...path.matchAll(/:([A-Za-z0-9_-]+)/g)].map((match) => [
+      match[1]!,
+      z.string().min(1).max(200),
+    ]),
+  ),
+});
 
 export function createMcpRouter({
   db,
@@ -65,6 +85,7 @@ export function createMcpRouter({
   publicUrl,
   allowedOrigins,
   internalGet,
+  pluginTools = () => [],
 }: {
   db: Sql;
   logger: Logger;
@@ -72,6 +93,8 @@ export function createMcpRouter({
   /** Origens de navegador aceitas; requisição sem `Origin` (cliente de servidor) passa. */
   allowedOrigins: string[];
   internalGet: InternalGet;
+  /** Ferramentas dos plugins ativos; relido a cada requisição (habilitar e desabilitar). */
+  pluginTools?: () => PluginMcpTool[];
 }): Hono {
   const { issuer, resource } = oauthUrls(publicUrl);
   const version = readAppVersion();
@@ -98,7 +121,7 @@ export function createMcpRouter({
     const handler = createMcpHandler(
       () => {
         const server = new McpServer({ name: 'plantao365', version });
-        for (const tool of READ_TOOLS) {
+        for (const tool of [...READ_TOOLS, ...pluginTools().map(toReadTool)]) {
           if (!tool.permissions.some((p) => granted.has(p))) continue;
           server.registerTool(
             tool.name,

@@ -85,6 +85,17 @@ export interface PluginReview {
   requires: PluginCoreAccessSummary[];
   /** Permissões que o plugin oferece ao cadastro de papéis. */
   permissions: { key: string; label: string; description: string }[];
+  /** Ferramentas que o plugin oferece a assistentes de IA (servidor MCP). */
+  mcpTools: { name: string; description: string; sharesContactData: boolean }[];
+}
+
+/** Ferramenta MCP de um plugin ativo, com a permissão já completa. */
+export interface PluginMcpTool {
+  name: string;
+  description: string;
+  path: string;
+  permission: string;
+  sharesContactData: boolean;
 }
 
 export type EmailTransportState =
@@ -366,6 +377,19 @@ export class PluginRegistry implements DeliveryTarget {
     return path.join(plugin.dir, rel);
   }
 
+  /** Ferramentas MCP dos plugins ativos nesta instância. */
+  mcpTools(): PluginMcpTool[] {
+    return [...this.active.values()].flatMap(({ manifest }) =>
+      (manifest.mcpTools ?? []).map((tool) => ({
+        name: `${manifest.id}_${tool.name}`,
+        description: tool.description,
+        path: `/api/extensions/${manifest.id}${tool.path}`,
+        permission: pluginPermissionKey(manifest.id, tool.permission),
+        sharesContactData: tool.sharesContactData ?? false,
+      })),
+    );
+  }
+
   async list(): Promise<PluginSummary[]> {
     const rows = await this.deps.sql<
       {
@@ -493,6 +517,11 @@ export class PluginRegistry implements DeliveryTarget {
         key: pluginPermissionKey(manifest.id, p),
         label: p.label,
         description: p.description,
+      })),
+      mcpTools: (manifest.mcpTools ?? []).map((tool) => ({
+        name: `${manifest.id}_${tool.name}`,
+        description: tool.description,
+        sharesContactData: tool.sharesContactData ?? false,
       })),
     };
   }

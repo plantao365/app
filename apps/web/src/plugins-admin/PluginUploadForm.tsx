@@ -185,6 +185,24 @@ export function PluginUploadForm() {
               </ul>
             )}
           </FormSection>
+          {review.mcpTools && review.mcpTools.length > 0 && (
+            <FormSection
+              title="Ferramentas para assistentes de IA"
+              description="Consultas que ficam disponíveis pelo servidor MCP a quem tem a permissão."
+            >
+              <ul className="plugins-review-list ui-field--wide">
+                {review.mcpTools.map((tool) => (
+                  <li key={tool.name}>
+                    <strong>{tool.name}</strong>
+                    <span className="muted block">{tool.description}</span>
+                    {tool.sharesContactData && (
+                      <span className="block">Envia e-mail e telefone ao assistente.</span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </FormSection>
+          )}
           {!updateId && (
             <FormSection title="Depois de instalar">
               <label className="ui-field ui-field--wide">

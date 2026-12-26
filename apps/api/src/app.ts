@@ -144,6 +144,8 @@ export function createApp({
         await next();
       });
       internal.use('/api/*', teamMiddleware({ db }));
+      // Rotas dos plugins (e as de administração, que nenhuma ferramenta alcança).
+      if (plugins) internal.route('/api', createPluginsRouter({ registry: plugins }));
       mountApi(internal);
       app.route(
         '/',
@@ -152,6 +154,7 @@ export function createApp({
           logger,
           publicUrl,
           allowedOrigins: csrfOrigins,
+          ...(plugins && { pluginTools: () => plugins.mcpTools() }),
           internalGet: async (path, user, headers) =>
             internal.request(path, { method: 'GET', headers }, { user }),
         }),

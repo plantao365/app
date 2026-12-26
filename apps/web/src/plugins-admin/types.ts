@@ -36,6 +36,8 @@ export interface PluginReview {
   compatible: boolean;
   requires: PluginCoreAccess[];
   permissions: { key: string; label: string; description: string }[];
+  /** Ausente em API anterior ao kernel 2.11.0. */
+  mcpTools?: { name: string; description: string; sharesContactData: boolean }[];
 }
 
 /** Plugins que pedem um acesso ao core (tela de permissões). */
