@@ -46,7 +46,17 @@ export interface McpTool {
   description: string;
   sharesContactData: boolean;
   permissionLabel?: string;
+  enabled?: boolean;
+  isNew?: boolean;
 }
+
+/** Ferramentas que começam desmarcadas: as já desligadas e as que a atualização acrescenta. */
+export const toolsOff = (tools: McpTool[] = []) =>
+  new Set(tools.filter((t) => t.enabled === false || t.isNew).map((t) => t.name));
+
+/** Listas longas começam recolhidas, salvo se há algo para o administrador ver. */
+export const opensByDefault = (count: number, needsAttention: boolean) =>
+  count <= 5 || needsAttention;
 
 /** Plugins que pedem um acesso ao core (tela de permissões). */
 export interface CoreAccessUsage {

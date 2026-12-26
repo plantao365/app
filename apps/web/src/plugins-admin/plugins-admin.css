@@ -107,3 +107,25 @@
   margin: 4px 0;
   font-size: 13px;
 }
+
+.plugins-tools-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.plugins-tool-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+.plugins-tool-list li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.plugins-compat {
+  margin-bottom: var(--space);
+}

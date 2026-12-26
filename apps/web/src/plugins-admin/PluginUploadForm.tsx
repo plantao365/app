@@ -7,7 +7,7 @@ import { AccessReview } from './AccessReview';
 import { AccessStatusIcon } from './AccessStatus';
 import { McpSection } from './McpSection';
 import { PLUGINS_PATH, pluginAdminPath } from './paths';
-import type { PluginReview } from './types';
+import { toolsOff, type PluginReview } from './types';
 import './plugins-admin.css';
 
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -55,6 +55,7 @@ export function PluginUploadForm() {
   const [enable, setEnable] = useState(false);
   const [mcp, setMcp] = useState(true);
   const [mcpServer, setMcpServer] = useState(true);
+  const [off, setOff] = useState<ReadonlySet<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -84,6 +85,7 @@ export function PluginUploadForm() {
       setEncoded(base64);
       setReview(result.review);
       setMcp(result.review.mcpEnabled ?? true);
+      setOff(toolsOff(result.review.mcpTools));
       setMcpServer(result.mcpServer !== false);
       // Autorização é explícita: começa só com o que já havia sido concedido a este plugin.
       setGranted(new Set(result.review.requires.filter((r) => r.granted).map((r) => r.scope)));
@@ -102,7 +104,7 @@ export function PluginUploadForm() {
         archive: encoded,
         acceptRisk: true,
         grants: review.requires.filter((r) => granted.has(r.scope)).map((r) => r.scope),
-        ...(review.mcpTools?.length && { mcpEnabled: mcp }),
+        ...(review.mcpTools?.length && { mcpEnabled: mcp, mcpDisabledTools: [...off] }),
       });
       // Se só a habilitação falhar, o plugin já está instalado: volta à lista, que mostra a situação.
       if (enable && !updateId) {
@@ -142,7 +144,7 @@ export function PluginUploadForm() {
           } · ${review.plugin.description ?? review.plugin.id}`}
           onSubmit={() => setConfirming(true)}
         >
-          <ul className="plugins-review-list">
+          <ul className="plugins-review-list plugins-compat">
             <li>
               Plantão365:{' '}
               {review.app.required
@@ -166,8 +168,10 @@ export function PluginUploadForm() {
             <McpSection
               tools={review.mcpTools}
               enabled={mcp}
+              off={off}
               serverOn={mcpServer}
               onChange={setMcp}
+              onOffChange={setOff}
             />
           )}
           <FormSection

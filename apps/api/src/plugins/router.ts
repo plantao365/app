@@ -41,7 +41,10 @@ const installSchema = z.object({
   /** Acessos ao core autorizados na revisão; sem a lista, só se mantém o já autorizado. */
   grants: z.array(z.string().max(60)).max(20).optional(),
   mcpEnabled: z.boolean().optional(),
+  mcpDisabledTools: z.array(z.string().max(150)).max(200).optional(),
 });
+const toolsSchema = z.array(z.string().max(150)).max(200);
+const mcpSchema = z.object({ enabled: z.boolean(), disabledTools: toolsSchema.optional() });
 const inspectSchema = z.object({ archive: base64 });
 const settingsSchema = z.object({ settings: z.record(z.string(), z.unknown()) });
 const versionSchema = z.object({ version: z.string().min(1).max(50) });
@@ -49,6 +52,7 @@ const scopesSchema = z.array(z.string().max(60)).max(20);
 const catalogInstallSchema = versionSchema.extend({
   grants: scopesSchema.optional(),
   mcpEnabled: z.boolean().optional(),
+  mcpDisabledTools: toolsSchema.optional(),
 });
 const grantsSchema = z.object({ scopes: scopesSchema.min(1) });
 
@@ -178,6 +182,7 @@ export function createPluginsRouter({
         { id, version: body.data.version },
         body.data.grants,
         body.data.mcpEnabled,
+        body.data.mcpDisabledTools,
       );
       return c.json(
         { plugin: manifest, message: `Plugin ${manifest.name} ${manifest.version} instalado.` },
@@ -222,6 +227,7 @@ export function createPluginsRouter({
           undefined,
           body.data.grants,
           body.data.mcpEnabled,
+          body.data.mcpDisabledTools,
         );
         return c.json(
           { plugin: manifest, message: `Plugin ${manifest.name} ${manifest.version} instalado.` },
@@ -254,6 +260,7 @@ export function createPluginsRouter({
           { id, upgrade: true },
           body.data.grants,
           body.data.mcpEnabled,
+          body.data.mcpDisabledTools,
         );
         return c.json({
           plugin: manifest,
@@ -302,10 +309,10 @@ export function createPluginsRouter({
   });
 
   router.put('/plugins/:id/mcp', enable, async (c) => {
-    const body = z.object({ enabled: z.boolean() }).safeParse(await c.req.json().catch(() => null));
+    const body = mcpSchema.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return invalidBody(c, 'Informe enabled.');
     try {
-      await registry.setMcpEnabled(c.req.param('id'), body.data.enabled, c.get('user')!.id);
+      await registry.setMcp(c.req.param('id'), body.data, c.get('user')!.id);
       return c.json({
         message: body.data.enabled ? 'MCP do plugin ativado.' : 'MCP do plugin desativado.',
       });

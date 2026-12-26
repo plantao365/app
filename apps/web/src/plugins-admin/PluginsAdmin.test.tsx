@@ -368,7 +368,7 @@ describe('MCP do plugin', () => {
     await user.click(screen.getByRole('button', { name: 'Salvar' }));
     await screen.findByText('lista');
     expect(writes(fetchMock)).toEqual([
-      ['/api/plugins/contacts/mcp', 'PUT', JSON.stringify({ enabled: false })],
+      ['/api/plugins/contacts/mcp', 'PUT', JSON.stringify({ enabled: false, disabledTools: [] })],
     ]);
   });
 

@@ -137,6 +137,44 @@ describe.skipIf(!TEST_DATABASE_URL)(
       await call('DELETE', '/plugins/acesso', manager);
     });
 
+    it('grava as ferramentas desmarcadas e aponta na revisão as novas da atualização', async () => {
+      const permission = { resource: 'item', action: 'view' };
+      const withTools = (version: string, names: string[]) =>
+        pkg(
+          {
+            permissions: [{ ...permission, label: 'Ver', description: 'Ver.' }],
+            mcpTools: names.map((name) => ({
+              name,
+              description: 'Consulta.',
+              path: `/${name}`,
+              permission,
+            })),
+          },
+          version,
+        );
+      const send = (mcpDisabledTools: string[]) =>
+        call('POST', '/plugins', manager, {
+          archive: withTools('1.0.0', ['a']),
+          acceptRisk: true,
+          mcpDisabledTools,
+        });
+
+      expect((await send(['outro_a'])).status).toBe(400);
+      expect((await send(['acesso_a'])).status).toBe(201);
+      const res = await call('POST', '/plugins/inspect', manager, {
+        archive: withTools('1.1.0', ['a', 'b']),
+      });
+      expect(await res.json()).toMatchObject({
+        review: {
+          mcpTools: [
+            { name: 'acesso_a', enabled: false, isNew: false },
+            { name: 'acesso_b', enabled: true, isNew: true },
+          ],
+        },
+      });
+      await call('DELETE', '/plugins/acesso', manager);
+    });
+
     it('recusa autorizar acesso que o plugin não pede', async () => {
       const res = await install(pkg({ requires: [] }), ['schedule:read']);
       expect(res.status).toBe(400);

@@ -318,10 +318,20 @@ describe.skipIf(!TEST_DATABASE_URL)('MCP de plugin', () => {
       },
     ]);
 
-    await registry.setMcpEnabled('demo', false, admin.id);
+    await registry.setMcp('demo', { enabled: false }, admin.id);
     expect(await registry.mcpTools()).toEqual([]);
     expect(await registry.get('demo')).toMatchObject({ status: 'enabled', mcpEnabled: false });
-    await registry.setMcpEnabled('demo', true, admin.id);
+    await registry.setMcp('demo', { enabled: true }, admin.id);
+    expect(await registry.mcpTools()).toHaveLength(1);
+
+    const [tool] = await registry.mcpTools();
+    await registry.setMcp('demo', { enabled: true, disabledTools: [tool!.name] }, admin.id);
+    expect(await registry.mcpTools()).toEqual([]);
+    expect(await registry.get('demo')).toMatchObject({ mcpTools: [{ enabled: false }] });
+    await expect(
+      registry.setMcp('demo', { enabled: true, disabledTools: ['outro_x'] }, admin.id),
+    ).rejects.toMatchObject({ code: 'invalid_mcp_tools' });
+    await registry.setMcp('demo', { enabled: true, disabledTools: [] }, admin.id);
     expect(await registry.mcpTools()).toHaveLength(1);
   });
 });
