@@ -38,6 +38,15 @@ server {
     proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
   }
 
+  # Servidor MCP e OAuth (ADR 0002). /oauth/consent é tela do front e não entra aqui.
+  location ~ ^/(mcp$|oauth/(authorize|register|token)$|\.well-known/oauth-) {
+    proxy_pass ${API_UPSTREAM};
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
+  }
+
   # O mime.types do nginx não conhece .webmanifest; sem isso sai application/octet-stream.
   location = /site.webmanifest {
     default_type application/manifest+json;

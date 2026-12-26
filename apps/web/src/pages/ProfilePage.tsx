@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router';
 import { api } from '../api/client';
 import { ExceptionsSection } from '../exceptions/ExceptionsSection';
 import { PreferencesSection } from '../exceptions/PreferencesSection';
+import { ConnectionsSection } from '../oauth/ConnectionsSection';
 import { PersonalDataSection } from '../profile/PersonalDataSection';
 import type { Profile } from '../profile/types';
 
@@ -80,6 +81,7 @@ export function ProfilePage() {
             {tab === 'preferences' && <PreferencesSection />}
             {tab === 'exceptions' && <ExceptionsSection />}
           </div>
+          {tab === 'profile' && <ConnectionsSection />}
           <Slot name="profile.sections" />
         </>
       )}

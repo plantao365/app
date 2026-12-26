@@ -93,6 +93,10 @@ const schema = z
     PLUGIN_CATALOG_URL: optional(z.union([z.literal('off'), z.url({ protocol: /^https?$/ })])),
     /** Token da CLI (`plantao-plugin install --token`); vazio: só gestor logado instala. */
     PLUGIN_INSTALL_TOKEN: optional(z.string().min(32, 'use ao menos 32 caracteres')),
+    /** Liga o servidor MCP em `/mcp`, com OAuth (ADR 0002). */
+    MCP_ENABLED: bool,
+    /** Origem pública de `/mcp` quando a API não está em APP_BASE_URL (front em outro domínio). */
+    MCP_PUBLIC_URL: optional(z.url()),
     /**
      * Chave mestra de criptografia de segredos em repouso (AES-256-GCM), usada pelo core e pelos
      * plugins (`ctx.crypto`): `"<versão>:<base64 de 32 bytes>[,<versão>:<...>]"`, ex.:

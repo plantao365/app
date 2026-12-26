@@ -34,6 +34,42 @@ spec:
                 name: plantao365-api
                 port:
                   name: http
+          # Servidor MCP e OAuth (ADR 0002). /oauth/consent é tela do front.
+          - path: /mcp
+            pathType: Exact
+            backend:
+              service:
+                name: plantao365-api
+                port:
+                  name: http
+          - path: /oauth/authorize
+            pathType: Exact
+            backend:
+              service:
+                name: plantao365-api
+                port:
+                  name: http
+          - path: /oauth/register
+            pathType: Exact
+            backend:
+              service:
+                name: plantao365-api
+                port:
+                  name: http
+          - path: /oauth/token
+            pathType: Exact
+            backend:
+              service:
+                name: plantao365-api
+                port:
+                  name: http
+          - path: /.well-known
+            pathType: Prefix
+            backend:
+              service:
+                name: plantao365-api
+                port:
+                  name: http
           - path: /plugins-assets
             pathType: Prefix
             backend:

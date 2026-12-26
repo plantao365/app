@@ -9,6 +9,8 @@ data:
   PORT: '3000'
   LOG_LEVEL: info
   APP_BASE_URL: https://plantao.example.com
+  # Servidor MCP em /mcp (ADR 0002).
+  MCP_ENABLED: 'false'
   MANAGER_EMAILS: gestor@example.com
   SESSION_TTL_SECONDS: '28800'
   OIDC_ISSUER: https://login.microsoftonline.com/TENANT_ID/v2.0
