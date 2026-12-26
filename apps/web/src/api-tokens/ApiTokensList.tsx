@@ -14,7 +14,7 @@ import type { Role } from '../roles-admin/types';
 import { API_TOKENS_NEW_PATH, apiTokenPath } from './paths';
 import { formatTokenDate, STATUS_LABEL, statusOf, type ApiToken } from './types';
 
-/** Aba "Tokens de API" do perfil. O cadastro e a revogação ficam em rotas próprias. */
+/** Aba "Integrações" do perfil: tokens de API. O cadastro e a revogação ficam em rotas próprias. */
 export function ApiTokensList() {
   const { can } = usePermissions();
   const { data: all, error } = useLoad<ApiToken[]>('/api/api-tokens');

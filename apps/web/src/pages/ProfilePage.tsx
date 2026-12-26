@@ -18,7 +18,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'profile', label: 'Perfil' },
   { id: 'preferences', label: 'Preferências' },
   { id: 'exceptions', label: 'Exceções' },
-  { id: 'api-tokens', label: 'Tokens de API' },
+  { id: 'api-tokens', label: 'Integrações' },
 ];
 
 export function ProfilePage() {

@@ -10,7 +10,7 @@ import { formatTokenDate, MAX_EXPIRES_DAYS, type ApiToken } from './types';
 
 const crumbs = (label: string) => [
   { label: 'Perfil', to: '/profile' },
-  { label: 'Tokens de API', to: API_TOKENS_PATH },
+  { label: 'Integrações', to: API_TOKENS_PATH },
   { label },
 ];
 
