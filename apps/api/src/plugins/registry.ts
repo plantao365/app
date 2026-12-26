@@ -88,6 +88,8 @@ export interface PluginReview {
   permissions: { key: string; label: string; description: string }[];
   /** Ferramentas que o plugin oferece a assistentes de IA (servidor MCP). */
   mcpTools: PluginMcpToolSummary[];
+  /** Escolha atual do administrador; um plugin novo começa disponível. */
+  mcpEnabled: boolean;
 }
 
 /** Ferramenta MCP de um plugin ativo, com a permissão já completa. */
@@ -198,6 +200,11 @@ const describeMcpTools = (manifest: PluginManifest): PluginMcpToolSummary[] =>
     name: `${manifest.id}_${tool.name}`,
     description: tool.description,
     sharesContactData: tool.sharesContactData ?? false,
+    permissionLabel:
+      manifest.permissions?.find(
+        (p) =>
+          pluginPermissionKey(manifest.id, p) === pluginPermissionKey(manifest.id, tool.permission),
+      )?.label ?? pluginPermissionKey(manifest.id, tool.permission),
   }));
 
 export class PluginRegistry implements DeliveryTarget {
@@ -529,8 +536,8 @@ export class PluginRegistry implements DeliveryTarget {
     const pkg = decodePackage(archive);
     const { manifest } = pkg;
     assertStyleCheck(pkg);
-    const [installed] = await this.deps.sql<{ version: string }[]>`
-      select version from plugins where id = ${manifest.id}`;
+    const [installed] = await this.deps.sql<{ version: string; mcp_enabled: boolean }[]>`
+      select version, mcp_enabled from plugins where id = ${manifest.id}`;
     const granted = new Set(
       (
         await this.deps.sql<{ scope: string }[]>`
@@ -557,6 +564,7 @@ export class PluginRegistry implements DeliveryTarget {
         description: p.description,
       })),
       mcpTools: describeMcpTools(manifest),
+      mcpEnabled: installed?.mcp_enabled ?? true,
     };
   }
 
@@ -592,6 +600,8 @@ export class PluginRegistry implements DeliveryTarget {
      * Sem a lista (loja, CLI sem `--grant-all`): mantém só o já autorizado que o plugin ainda pede.
      */
     grants?: readonly string[],
+    /** Escolha do MCP feita na revisão; sem ela, mantém a atual (plugin novo: disponível). */
+    mcpEnabled?: boolean,
   ): Promise<PluginManifest> {
     return this.exclusive(async () => {
       const pkg = decodePackage(archive);
@@ -661,6 +671,9 @@ export class PluginRegistry implements DeliveryTarget {
           insert into plugins (id, version) values (${manifest.id}, ${manifest.version})
           on conflict (id) do update set version = excluded.version, updated_at = now()
           returning status`;
+        if (mcpEnabled !== undefined) {
+          await tx`update plugins set mcp_enabled = ${mcpEnabled} where id = ${manifest.id}`;
+        }
         if (!existing) {
           await tx`
             insert into plugin_packages (plugin_id, version, sha256, manifest, archive)
@@ -701,7 +714,12 @@ export class PluginRegistry implements DeliveryTarget {
           action: 'plugin.install',
           entityType: 'plugin',
           entityId: manifest.id,
-          after: { version: manifest.version, sha256: hash, grants: next },
+          after: {
+            version: manifest.version,
+            sha256: hash,
+            grants: next,
+            ...(mcpEnabled !== undefined && { mcpEnabled }),
+          },
         });
         return row!.status;
       });

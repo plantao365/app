@@ -4,6 +4,7 @@ import { ConfirmDialog, FormActions, FormPage, FormSection } from '@plantao365/w
 import { api } from '../api/client';
 import { usePlugins } from '../plugins/PluginContext';
 import { AccessReview } from './AccessReview';
+import { McpSection } from './McpSection';
 import { PLUGINS_PATH, pluginAdminPath } from './paths';
 import type { PluginReview } from './types';
 import './plugins-admin.css';
@@ -39,6 +40,8 @@ export function PluginUploadForm() {
   const [review, setReview] = useState<PluginReview | null>(null);
   const [granted, setGranted] = useState<ReadonlySet<string>>(new Set());
   const [enable, setEnable] = useState(false);
+  const [mcp, setMcp] = useState(true);
+  const [mcpServer, setMcpServer] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -52,9 +55,10 @@ export function PluginUploadForm() {
     setBusy(true);
     try {
       const base64 = await toBase64(archive);
-      const result = await api.post<{ review: PluginReview }>('/api/plugins/inspect', {
-        archive: base64,
-      });
+      const result = await api.post<{ review: PluginReview; mcpServer?: boolean }>(
+        '/api/plugins/inspect',
+        { archive: base64 },
+      );
       const { plugin, installedVersion } = result.review;
       if (updateId && plugin.id !== updateId) {
         return setError(`Este pacote é do plugin ${plugin.id}, não de ${updateId}.`);
@@ -66,6 +70,8 @@ export function PluginUploadForm() {
       }
       setEncoded(base64);
       setReview(result.review);
+      setMcp(result.review.mcpEnabled ?? true);
+      setMcpServer(result.mcpServer !== false);
       // Autorização é explícita: começa só com o que já havia sido concedido a este plugin.
       setGranted(new Set(result.review.requires.filter((r) => r.granted).map((r) => r.scope)));
     } catch {
@@ -83,6 +89,7 @@ export function PluginUploadForm() {
         archive: encoded,
         acceptRisk: true,
         grants: review.requires.filter((r) => granted.has(r.scope)).map((r) => r.scope),
+        ...(review.mcpTools?.length && { mcpEnabled: mcp }),
       });
       // Se só a habilitação falhar, o plugin já está instalado: volta à lista, que mostra a situação.
       if (enable && !updateId) {
@@ -117,40 +124,30 @@ export function PluginUploadForm() {
             { label: 'Revisão' },
           ]}
           title={`Revisar “${review.plugin.name}”`}
-          description={
-            review.plugin.description ??
-            `${review.plugin.id} · versão ${review.plugin.version}${
-              review.installedVersion ? ` (instalada: ${review.installedVersion})` : ''
-            }`
-          }
+          description={`Versão ${review.plugin.version}${
+            review.installedVersion ? ` (instalada: ${review.installedVersion})` : ''
+          } · ${review.plugin.description ?? review.plugin.id}`}
           onSubmit={() => setConfirming(true)}
         >
-          <FormSection
-            title="Compatibilidade"
-            description="Versão do Plantão365 e do contrato de plugins que o pacote aceita."
+          <p
+            className={incompatible ? 'alert' : 'plugins-access-ok'}
+            {...(incompatible && { role: 'alert' })}
           >
-            <ul className="plugins-review-list ui-field--wide">
-              <li>
-                Plantão365:{' '}
-                {review.app.required
-                  ? `exige ${review.app.required}`
-                  : 'o pacote não declara uma faixa de versões'}
-                ; esta instalação é a {review.app.current}.{' '}
-                <strong>{review.app.compatible ? 'Compatível.' : 'Incompatível.'}</strong>
-              </li>
-              <li>
-                Contrato do kernel: exige {review.kernel.required}; esta instalação é a{' '}
-                {review.kernel.current}.{' '}
-                <strong>{review.kernel.compatible ? 'Compatível.' : 'Incompatível.'}</strong>
-              </li>
-            </ul>
-            {incompatible && (
-              <p className="alert ui-field--wide" role="alert">
-                Este pacote não é compatível com esta instalação e não pode ser instalado. Use uma
-                versão do plugin feita para esta versão do Plantão365.
-              </p>
-            )}
-          </FormSection>
+            {incompatible ? 'Este pacote não é compatível com esta instalação' : 'Compatível'}:{' '}
+            {review.app.required
+              ? `exige ${review.app.required}`
+              : 'o pacote não declara uma faixa de versões'}
+            ; esta instalação é a {review.app.current}. Kernel: exige {review.kernel.required}; esta
+            instalação é a {review.kernel.current}.
+          </p>
+          {review.mcpTools && review.mcpTools.length > 0 && (
+            <McpSection
+              tools={review.mcpTools}
+              enabled={mcp}
+              serverOn={mcpServer}
+              onChange={setMcp}
+            />
+          )}
           <FormSection
             title="Acesso aos recursos do core"
             description="O que o plugin pede para consultar no Plantão365. Marque só o que você autoriza."
@@ -175,43 +172,22 @@ export function PluginUploadForm() {
             {review.permissions.length === 0 ? (
               <p className="muted ui-field--wide">Este plugin não declara permissões.</p>
             ) : (
-              <ul className="plugins-review-list ui-field--wide">
-                {review.permissions.map((p) => (
-                  <li key={p.key}>
-                    <strong>{p.label}</strong> <span className="muted">({p.key})</span>
-                    <span className="muted block">{p.description}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </FormSection>
-          {review.mcpTools && review.mcpTools.length > 0 && (
-            <FormSection
-              title="Ferramentas para assistentes de IA"
-              description="Consultas que ficam disponíveis pelo servidor MCP a quem tem a permissão."
-            >
-              {review.mcpTools.some((tool) => tool.sharesContactData) && (
-                <p className="ui-field--wide">Envia e-mail e telefone ao assistente.</p>
-              )}
               <details className="plugins-tools ui-field--wide">
                 <summary>
-                  Ver {review.mcpTools.length}{' '}
-                  {review.mcpTools.length === 1 ? 'ferramenta' : 'ferramentas'}
+                  {review.permissions.length}{' '}
+                  {review.permissions.length === 1 ? 'permissão' : 'permissões'}
                 </summary>
                 <ul className="plugins-review-list">
-                  {review.mcpTools.map((tool) => (
-                    <li key={tool.name}>
-                      <strong>{tool.name}</strong>
-                      <span className="muted block">{tool.description}</span>
-                      {tool.sharesContactData && (
-                        <span className="block">Inclui e-mail e telefone.</span>
-                      )}
+                  {review.permissions.map((p) => (
+                    <li key={p.key}>
+                      <strong>{p.label}</strong> <span className="muted">({p.key})</span>
+                      <span className="muted block">{p.description}</span>
                     </li>
                   ))}
                 </ul>
               </details>
-            </FormSection>
-          )}
+            )}
+          </FormSection>
           {!updateId && (
             <FormSection title="Depois de instalar">
               <label className="ui-field ui-field--wide">

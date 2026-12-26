@@ -37,7 +37,15 @@ export interface PluginReview {
   requires: PluginCoreAccess[];
   permissions: { key: string; label: string; description: string }[];
   /** Ausente em API anterior ao kernel 2.11.0. */
-  mcpTools?: { name: string; description: string; sharesContactData: boolean }[];
+  mcpTools?: McpTool[];
+  mcpEnabled?: boolean;
+}
+
+export interface McpTool {
+  name: string;
+  description: string;
+  sharesContactData: boolean;
+  permissionLabel?: string;
 }
 
 /** Plugins que pedem um acesso ao core (tela de permissões). */
@@ -61,7 +69,7 @@ export interface PluginSummary {
   plantao365: string | null;
   requires: PluginCoreAccess[];
   /** Ausentes em API anterior ao kernel 2.11.0. */
-  mcpTools?: { name: string; description: string; sharesContactData: boolean }[];
+  mcpTools?: McpTool[];
   mcpEnabled?: boolean;
   active: boolean;
   installedAt: string;

@@ -287,8 +287,8 @@ describe('instalar de arquivo', () => {
 });
 
 describe('ferramentas MCP na revisão', () => {
-  it('ficam recolhidas, com o aviso de contato à vista', async () => {
-    reviewApi(
+  it('mostra a chave ligada e envia a escolha na instalação', async () => {
+    const fetchMock = reviewApi(
       review({
         mcpTools: [{ name: 'contacts_list', description: 'Contatos.', sharesContactData: true }],
       }),
@@ -296,12 +296,15 @@ describe('ferramentas MCP na revisão', () => {
     const user = userEvent.setup();
     renderApp('/plugins/upload');
     await pick(user);
-    const details = screen.getByText('Ver 1 ferramenta').closest('details')!;
-    expect(details.open).toBe(false);
-    expect(details.textContent).toContain('contacts_list');
-    expect(screen.getByText('Envia e-mail e telefone ao assistente.')).toBeTruthy();
-    await user.click(screen.getByText('Ver 1 ferramenta'));
-    expect(details.open).toBe(true);
+    expect(screen.getByText('Envia e-mail e telefone ao provedor do assistente.')).toBeTruthy();
+    const toggle = screen.getByRole('checkbox', { name: 'Disponibilizar via MCP' });
+    expect((toggle as HTMLInputElement).checked).toBe(true);
+    await user.click(toggle);
+    await user.click(screen.getByRole('button', { name: 'Instalar' }));
+    await user.click(screen.getByRole('button', { name: 'Aceito o risco, instalar' }));
+    await screen.findByText(/^Nenhum plugin instalado\./);
+    const [, , body] = writes(fetchMock).find(([url]) => url === '/api/plugins')!;
+    expect(JSON.parse(body as string)).toMatchObject({ mcpEnabled: false });
   });
 });
 

@@ -6,6 +6,7 @@ import { usePermissions } from '../auth/usePermissions';
 import { usePlugins } from '../plugins/PluginContext';
 import { AccessHint } from './AccessHint';
 import { AccessStatusIcon, AccessStatusText } from './AccessStatus';
+import { McpSection } from './McpSection';
 import { PLUGINS_PATH, pluginUpdatePath } from './paths';
 import {
   STATUS_LABELS,
@@ -276,45 +277,13 @@ export function PluginForm() {
               </span>
             </label>
           </FormSection>
-          <FormSection
-            title="Assistentes de IA (MCP)"
-            description="Se as consultas do plugin ficam disponíveis a assistentes como ChatGPT e Claude."
-          >
-            {tools.length === 0 ? (
-              <p className="muted">Este plugin não oferece ferramentas MCP.</p>
-            ) : (
-              <>
-                {!mcpServer && (
-                  <p className="muted ui-field--wide">
-                    O servidor MCP está desligado nesta instalação; a escolha vale quando ele for
-                    ligado.
-                  </p>
-                )}
-                <label className="ui-field ui-field--wide">
-                  <span>
-                    <input
-                      type="checkbox"
-                      checked={mcp}
-                      disabled={!can('plugin:enable')}
-                      onChange={(e) => setMcp(e.target.checked)}
-                    />{' '}
-                    Disponível via MCP
-                  </span>
-                </label>
-                <ul className="plugins-review-list ui-field--wide" aria-label="Ferramentas MCP">
-                  {tools.map((tool) => (
-                    <li key={tool.name}>
-                      <strong>{tool.name}</strong>
-                      <span className="muted block">{tool.description}</span>
-                      {tool.sharesContactData && (
-                        <span className="block">Envia e-mail e telefone ao assistente.</span>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-          </FormSection>
+          <McpSection
+            tools={tools}
+            enabled={mcp}
+            serverOn={mcpServer}
+            disabled={!can('plugin:enable')}
+            onChange={setMcp}
+          />
           <FormSection
             title="Acesso ao core"
             description="Recursos do Plantão365 que o plugin pediu e se você os autorizou na instalação."
