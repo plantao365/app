@@ -8,6 +8,13 @@ import { MemoryRouter } from 'react-router';
 import { ProfilePage as Page } from './ProfilePage';
 import type { Profile } from '../profile/types';
 
+let permissions: string[] = [];
+vi.mock('../auth/usePermissions', () => ({
+  usePermissions: () => ({ can: (p: string) => permissions.includes(p) }),
+}));
+vi.mock('../api-tokens/ApiTokensList', () => ({
+  ApiTokensList: () => <p>seção de tokens</p>,
+}));
 vi.mock('../exceptions/PreferencesSection', () => ({
   PreferencesSection: () => <p>seção de preferências</p>,
 }));
@@ -32,6 +39,7 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
 afterEach(() => {
+  permissions = [];
   cleanup();
   toast.clear();
   vi.unstubAllGlobals();
@@ -79,6 +87,18 @@ describe('tela de perfil', () => {
     expect(screen.queryByLabelText(/Telefone/)).toBeNull();
     await user.click(screen.getByRole('tab', { name: 'Exceções' }));
     expect(screen.getByText('seção de exceções')).toBeTruthy();
+  });
+
+  it('mostra a aba Integrações só para quem pode ver tokens', async () => {
+    permissions = ['api-token:view'];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(json(profile))),
+    );
+    const user = userEvent.setup();
+    render(<ProfilePage />);
+    await user.click(await screen.findByRole('tab', { name: 'Integrações' }));
+    expect(screen.getByText('seção de tokens')).toBeTruthy();
   });
 
   it('mostra a foto do Entra ID e cai para as iniciais sem foto', async () => {

@@ -2,6 +2,8 @@ import { Slot } from '../plugins/Slot';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { api } from '../api/client';
+import { ApiTokensList } from '../api-tokens/ApiTokensList';
+import { usePermissions } from '../auth/usePermissions';
 import { ExceptionsSection } from '../exceptions/ExceptionsSection';
 import { PreferencesSection } from '../exceptions/PreferencesSection';
 import { PersonalDataSection } from '../profile/PersonalDataSection';
@@ -10,19 +12,22 @@ import type { Profile } from '../profile/types';
 import '../schedule-admin/schedule-admin.css';
 
 type Loaded = { profile: Profile } | { error: string } | null;
-type Tab = 'profile' | 'preferences' | 'exceptions';
+type Tab = 'profile' | 'preferences' | 'exceptions' | 'api-tokens';
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'profile', label: 'Perfil' },
   { id: 'preferences', label: 'Preferências' },
   { id: 'exceptions', label: 'Exceções' },
+  { id: 'api-tokens', label: 'Integrações' },
 ];
 
 export function ProfilePage() {
   const [loaded, setLoaded] = useState<Loaded>(null);
   const [params, setParams] = useSearchParams();
   const tabParam = params.get('tab');
-  const tab: Tab = TABS.find((t) => t.id === tabParam)?.id ?? 'profile';
+  const { can } = usePermissions();
+  const tabs = TABS.filter((t) => t.id !== 'api-tokens' || can('api-token:view'));
+  const tab: Tab = tabs.find((t) => t.id === tabParam)?.id ?? 'profile';
   const setTab = (next: Tab) => setParams(next === 'profile' ? {} : { tab: next });
 
   useEffect(() => {
@@ -55,7 +60,7 @@ export function ProfilePage() {
       {loaded !== null && 'profile' in loaded && (
         <>
           <div className="sad-tabs" role="tablist" aria-label="Seções do perfil">
-            {TABS.map((t) => (
+            {tabs.map((t) => (
               <button
                 key={t.id}
                 type="button"
@@ -79,6 +84,7 @@ export function ProfilePage() {
             )}
             {tab === 'preferences' && <PreferencesSection />}
             {tab === 'exceptions' && <ExceptionsSection />}
+            {tab === 'api-tokens' && <ApiTokensList />}
           </div>
           <Slot name="profile.sections" />
         </>
