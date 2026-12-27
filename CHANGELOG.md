@@ -1,3 +1,19 @@
+# [v2.19.0](https://github.com/plantao365/app/compare/v2.18.0...v2.19.0) (2026-12-27)
+
+## ✨ New Features
+- [`ad5a95c`](https://github.com/plantao365/app/commit/ad5a95c)  feat(api): servidor MCP com OAuth 2.1 e ferramentas de leitura 
+- [`39853d0`](https://github.com/plantao365/app/commit/39853d0)  feat(api): ferramentas MCP de plugins declaradas no manifesto (kernel 2.11.0) 
+- [`25d3fd1`](https://github.com/plantao365/app/commit/25d3fd1)  feat(web): administrador liga ou desliga o MCP de cada plugin 
+
+## 🐛 Bug Fixes
+- [`0fa44be`](https://github.com/plantao365/app/commit/0fa44be)  fix(api): responde MCP no modo automático, sem aviso por requisição 
+- [`261b725`](https://github.com/plantao365/app/commit/261b725)  fix(deploy): repassa MCP_ENABLED e roteia /mcp no compose e no ingress 
+- [`0ae1770`](https://github.com/plantao365/app/commit/0ae1770)  fix(web): assistentes de IA em aba própria e ferramentas recolhíveis na instalação (Issues: [`#184`](https://github.com/plantao365/app/issues/184))
+- [`ee02205`](https://github.com/plantao365/app/commit/ee02205)  fix(plugins): revisão com liga/desliga do MCP e versão correta na RC 
+- [`ccdd1fb`](https://github.com/plantao365/app/commit/ccdd1fb)  fix(web): mescla a main na feat/mcp mantendo os ícones de compatibilidade 
+- [`b21b6a5`](https://github.com/plantao365/app/commit/b21b6a5)  fix(plugins): liga/desliga por ferramenta MCP e seções recolhíveis na revisão 
+- [`d03b722`](https://github.com/plantao365/app/commit/d03b722)  fix(web): aba de assistentes de IA segue o padrão de listagem
+
 # [v2.18.0](https://github.com/plantao365/app/compare/v2.17.0...v2.18.0) (2026-12-27)
 
 ## ✨ New Features
