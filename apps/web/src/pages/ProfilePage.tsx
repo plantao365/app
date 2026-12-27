@@ -2,6 +2,8 @@ import { Slot } from '../plugins/Slot';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { api } from '../api/client';
+import { ApiTokensList } from '../api-tokens/ApiTokensList';
+import { usePermissions } from '../auth/usePermissions';
 import { ExceptionsSection } from '../exceptions/ExceptionsSection';
 import { PreferencesSection } from '../exceptions/PreferencesSection';
 import { ConnectionsSection, type Connection } from '../oauth/ConnectionsSection';
@@ -11,13 +13,14 @@ import type { Profile } from '../profile/types';
 import '../schedule-admin/schedule-admin.css';
 
 type Loaded = { profile: Profile } | { error: string } | null;
-type Tab = 'profile' | 'preferences' | 'exceptions' | 'assistants';
+type Tab = 'profile' | 'preferences' | 'exceptions' | 'assistants' | 'api-tokens';
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'profile', label: 'Perfil' },
   { id: 'preferences', label: 'Preferências' },
   { id: 'exceptions', label: 'Exceções' },
   { id: 'assistants', label: 'Assistentes de IA' },
+  { id: 'api-tokens', label: 'Integrações' },
 ];
 
 export function ProfilePage() {
@@ -26,7 +29,12 @@ export function ProfilePage() {
   const [connections, setConnections] = useState<Connection[] | null>(null);
   const [params, setParams] = useSearchParams();
   const tabParam = params.get('tab');
-  const tabs = TABS.filter((t) => t.id !== 'assistants' || connections !== null);
+  const { can } = usePermissions();
+  const tabs = TABS.filter(
+    (t) =>
+      (t.id !== 'assistants' || connections !== null) &&
+      (t.id !== 'api-tokens' || can('api-token:view')),
+  );
   const tab: Tab = tabs.find((t) => t.id === tabParam)?.id ?? 'profile';
   const setTab = (next: Tab) => setParams(next === 'profile' ? {} : { tab: next });
 
@@ -99,6 +107,7 @@ export function ProfilePage() {
                 onRevoked={(id) => setConnections(connections.filter((c) => c.id !== id))}
               />
             )}
+            {tab === 'api-tokens' && <ApiTokensList />}
           </div>
           <Slot name="profile.sections" />
         </>

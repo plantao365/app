@@ -250,5 +250,7 @@ Rotas de leitura do plugin podem ser oferecidas a assistentes de IA pelo servido
 - E-mail e telefone são removidos da resposta, salvo com `sharesContactData: true`, mostrado ao
   administrador na revisão. Matrícula e foto nunca saem.
 - Não exige subir o `kernelApi`: versões anteriores do app ignoram o campo.
-- Em **Plugins → Editar**, o administrador liga ou desliga o MCP de cada plugin (ligado por padrão),
-  sem desabilitar o plugin. A mudança vale na requisição seguinte e fica na auditoria.
+- Na revisão (instalação e atualização) e em **Plugins → Editar**, o administrador liga ou desliga o
+  MCP do plugin e cada ferramenta (ligados por padrão), sem desabilitar o plugin. Ferramenta nova
+  numa atualização vem desmarcada na tela; pela CLI entra ligada. A mudança vale na requisição
+  seguinte e fica na auditoria.
