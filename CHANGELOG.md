@@ -1,3 +1,8 @@
+# [v2.18.0](https://github.com/plantao365/app/compare/v2.17.0...v2.18.0) (2026-12-27)
+
+## ✨ New Features
+- [`c178256`](https://github.com/plantao365/app/commit/c178256)  feat: CRUD de tokens de API na aba do perfil
+
 # [v2.17.0](https://github.com/plantao365/app/compare/v2.16.0...v2.17.0) (2026-12-26)
 
 ## ✨ New Features
