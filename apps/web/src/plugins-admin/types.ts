@@ -36,7 +36,27 @@ export interface PluginReview {
   compatible: boolean;
   requires: PluginCoreAccess[];
   permissions: { key: string; label: string; description: string }[];
+  /** Ausente em API anterior ao kernel 2.11.0. */
+  mcpTools?: McpTool[];
+  mcpEnabled?: boolean;
 }
+
+export interface McpTool {
+  name: string;
+  description: string;
+  sharesContactData: boolean;
+  permissionLabel?: string;
+  enabled?: boolean;
+  isNew?: boolean;
+}
+
+/** Ferramentas que começam desmarcadas: as já desligadas e as que a atualização acrescenta. */
+export const toolsOff = (tools: McpTool[] = []) =>
+  new Set(tools.filter((t) => t.enabled === false || t.isNew).map((t) => t.name));
+
+/** Listas longas começam recolhidas, salvo se há algo para o administrador ver. */
+export const opensByDefault = (count: number, needsAttention: boolean) =>
+  count <= 5 || needsAttention;
 
 /** Plugins que pedem um acesso ao core (tela de permissões). */
 export interface CoreAccessUsage {
@@ -58,6 +78,9 @@ export interface PluginSummary {
   /** Faixa de versões do Plantão365 declarada pelo plugin. */
   plantao365: string | null;
   requires: PluginCoreAccess[];
+  /** Ausentes em API anterior ao kernel 2.11.0. */
+  mcpTools?: McpTool[];
+  mcpEnabled?: boolean;
   active: boolean;
   installedAt: string;
   updatedAt: string;

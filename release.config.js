@@ -1,5 +1,5 @@
 // Branch de milestone em andamento: publica X.Y.Z-rc.N (também listada no release.yml).
-const RC_BRANCH = 'feat/microkernel-plugins';
+const RC_BRANCH = 'feat/mcp';
 
 // A RC não commita versão nem CHANGELOG na branch: evita conflito ao sincronizar com a main.
 const isCandidate = process.env.GITHUB_REF_NAME === RC_BRANCH;

@@ -6,10 +6,13 @@ import { usePermissions } from '../auth/usePermissions';
 import { usePlugins } from '../plugins/PluginContext';
 import { AccessHint } from './AccessHint';
 import { AccessStatusIcon, AccessStatusText } from './AccessStatus';
+import { McpSection } from './McpSection';
 import { PLUGINS_PATH, pluginUpdatePath } from './paths';
 import {
   STATUS_LABELS,
+  opensByDefault,
   toFormValues,
+  toolsOff,
   toSettings,
   validateValues,
   type PluginCoreAccess,
@@ -30,6 +33,9 @@ export function PluginForm() {
   const [plugin, setPlugin] = useState<PluginSummary | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [enabled, setEnabled] = useState(false);
+  const [mcp, setMcp] = useState(false);
+  const [mcpServer, setMcpServer] = useState(true);
+  const [off, setOff] = useState<ReadonlySet<string>>(new Set());
   const [values, setValues] = useState<SettingsValues>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -40,9 +46,13 @@ export function PluginForm() {
   useEffect(() => {
     const controller = new AbortController();
     api
-      .get<{ plugin: PluginSummary }>(`/api/plugins/${id}`, controller.signal)
-      .then(({ plugin: p }) => {
+      .get<{ plugin: PluginSummary; mcpServer?: boolean }>(`/api/plugins/${id}`, controller.signal)
+      .then(({ plugin: p, mcpServer: server }) => {
         setPlugin(p);
+        setMcp(p.mcpEnabled ?? false);
+        // Na edição vale o que está gravado; `isNew` só existe na revisão.
+        setOff(toolsOff(p.mcpTools));
+        setMcpServer(server !== false);
         setEnabled(p.status === 'enabled');
         setValues(toFormValues(p.settingsSchema, p.settings));
       })
@@ -85,12 +95,18 @@ export function PluginForm() {
     toSettings(schema, toFormValues(schema, plugin.settings)),
   );
   const statusChanged = enabled !== (plugin.status === 'enabled');
+  const tools = plugin.mcpTools ?? [];
+  const toolsChanged = !sameJson(
+    tools.filter((t) => off.has(t.name)).map((t) => t.name),
+    tools.filter((t) => t.enabled === false).map((t) => t.name),
+  );
+  const mcpChanged = tools.length > 0 && (mcp !== plugin.mcpEnabled || toolsChanged);
 
   const save = async () => {
     const found = validateValues(schema, values);
     setErrors(found);
     if (Object.keys(found).length > 0) return;
-    if (!settingsChanged && !statusChanged) return back();
+    if (!settingsChanged && !statusChanged && !mcpChanged) return back();
     setBusy(true);
     try {
       // Configuração antes de habilitar: o plugin já sobe com os valores novos.
@@ -99,8 +115,26 @@ export function PluginForm() {
           `/api/plugins/${plugin.id}/settings`,
           { settings },
           {
-            ...(statusChanged ? { silentSuccess: true } : { successMessage: 'Plugin salvo.' }),
+            ...(statusChanged || mcpChanged
+              ? { silentSuccess: true }
+              : { successMessage: 'Plugin salvo.' }),
           },
+        );
+      }
+      if (mcpChanged) {
+        await api.put(
+          `/api/plugins/${plugin.id}/mcp`,
+          { enabled: mcp, disabledTools: [...off] },
+          statusChanged
+            ? { silentSuccess: true }
+            : {
+                successMessage:
+                  mcp === plugin.mcpEnabled
+                    ? 'Ferramentas MCP atualizadas.'
+                    : mcp
+                      ? 'MCP do plugin ativado.'
+                      : 'MCP do plugin desativado.',
+              },
         );
       }
       if (statusChanged) {
@@ -259,6 +293,15 @@ export function PluginForm() {
               </span>
             </label>
           </FormSection>
+          <McpSection
+            tools={tools}
+            enabled={mcp}
+            off={off}
+            serverOn={mcpServer}
+            disabled={!can('plugin:enable')}
+            onChange={setMcp}
+            onOffChange={setOff}
+          />
           <FormSection
             title="Acesso ao core"
             description="Recursos do Plantão365 que o plugin pediu e se você os autorizou na instalação."
@@ -266,33 +309,45 @@ export function PluginForm() {
             {plugin.requires.length === 0 ? (
               <p className="muted">Este plugin não pede acesso a recursos do core.</p>
             ) : (
-              <ul className="plugins-access-list ui-field--wide" aria-label="Acesso ao core">
-                {plugin.requires.map((r) => (
-                  <li key={r.scope}>
-                    <AccessStatusIcon granted={r.granted} />
-                    <span>
-                      <strong>{r.label}</strong> <span className="muted">({r.scope})</span>
-                      <AccessStatusText granted={r.granted} />
-                      <AccessHint label={r.label}>
-                        <span className="block">{r.description}</span>
-                        <span className="block">Motivo informado pelo plugin: {r.reason}</span>
-                      </AccessHint>
-                      {!r.granted && can('plugin:install') && (
-                        <span className="block">
-                          <button
-                            type="button"
-                            className="btn sm"
-                            aria-label={`Autorizar ${r.label}`}
-                            onClick={() => setAuthorizing(r)}
-                          >
-                            Autorizar
-                          </button>
-                        </span>
-                      )}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+              <details
+                className="plugins-tools ui-field--wide"
+                open={opensByDefault(
+                  plugin.requires.length,
+                  plugin.requires.some((r) => !r.granted),
+                )}
+              >
+                <summary>
+                  Acessos · {plugin.requires.filter((r) => r.granted).length} de{' '}
+                  {plugin.requires.length} autorizados
+                </summary>
+                <ul className="plugins-access-list" aria-label="Acesso ao core">
+                  {plugin.requires.map((r) => (
+                    <li key={r.scope}>
+                      <AccessStatusIcon granted={r.granted} />
+                      <span>
+                        <strong>{r.label}</strong> <span className="muted">({r.scope})</span>
+                        <AccessStatusText granted={r.granted} />
+                        <AccessHint label={r.label}>
+                          <span className="block">{r.description}</span>
+                          <span className="block">Motivo informado pelo plugin: {r.reason}</span>
+                        </AccessHint>
+                        {!r.granted && can('plugin:install') && (
+                          <span className="block">
+                            <button
+                              type="button"
+                              className="btn sm"
+                              aria-label={`Autorizar ${r.label}`}
+                              onClick={() => setAuthorizing(r)}
+                            >
+                              Autorizar
+                            </button>
+                          </span>
+                        )}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
             )}
             {plugin.plantao365 && (
               <p className="muted ui-field--wide">

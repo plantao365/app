@@ -121,6 +121,60 @@ describe.skipIf(!TEST_DATABASE_URL)(
       expect(await sql`select id from plugins`).toHaveLength(0);
     });
 
+    it('grava a escolha do MCP feita na revisão e a devolve na próxima', async () => {
+      const review = async () =>
+        (await call('POST', '/plugins/inspect', manager, { archive: pkg() })).json();
+      expect(await review()).toMatchObject({ review: { mcpEnabled: true }, mcpServer: false });
+      const res = await call('POST', '/plugins', manager, {
+        archive: pkg(),
+        acceptRisk: true,
+        mcpEnabled: false,
+      });
+      expect(res.status).toBe(201);
+      expect(await review()).toMatchObject({ review: { mcpEnabled: false } });
+      expect((await install(pkg())).status).toBe(201);
+      expect(await review()).toMatchObject({ review: { mcpEnabled: false } });
+      await call('DELETE', '/plugins/acesso', manager);
+    });
+
+    it('grava as ferramentas desmarcadas e aponta na revisão as novas da atualização', async () => {
+      const permission = { resource: 'item', action: 'view' };
+      const withTools = (version: string, names: string[]) =>
+        pkg(
+          {
+            permissions: [{ ...permission, label: 'Ver', description: 'Ver.' }],
+            mcpTools: names.map((name) => ({
+              name,
+              description: 'Consulta.',
+              path: `/${name}`,
+              permission,
+            })),
+          },
+          version,
+        );
+      const send = (mcpDisabledTools: string[]) =>
+        call('POST', '/plugins', manager, {
+          archive: withTools('1.0.0', ['a']),
+          acceptRisk: true,
+          mcpDisabledTools,
+        });
+
+      expect((await send(['outro_a'])).status).toBe(400);
+      expect((await send(['acesso_a'])).status).toBe(201);
+      const res = await call('POST', '/plugins/inspect', manager, {
+        archive: withTools('1.1.0', ['a', 'b']),
+      });
+      expect(await res.json()).toMatchObject({
+        review: {
+          mcpTools: [
+            { name: 'acesso_a', enabled: false, isNew: false },
+            { name: 'acesso_b', enabled: true, isNew: true },
+          ],
+        },
+      });
+      await call('DELETE', '/plugins/acesso', manager);
+    });
+
     it('recusa autorizar acesso que o plugin não pede', async () => {
       const res = await install(pkg({ requires: [] }), ['schedule:read']);
       expect(res.status).toBe(400);

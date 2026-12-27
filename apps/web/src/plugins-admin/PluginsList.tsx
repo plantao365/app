@@ -125,6 +125,7 @@ export function PluginsList() {
                     <th scope="col">Versão</th>
                     <th scope="col">Situação</th>
                     <th scope="col">Acesso ao core</th>
+                    <th scope="col">MCP</th>
                     <th scope="col">
                       <span className="sr-only">Ações</span>
                     </th>
@@ -151,6 +152,7 @@ export function PluginsList() {
                           </>
                         )}
                       </td>
+                      <td>{p.mcpTools?.length ? (p.mcpEnabled ? 'Ativo' : 'Desativado') : '—'}</td>
                       <td className="ui-col-actions">
                         {p.requires.length > 0 && (
                           <button

@@ -20,6 +20,8 @@ export interface PluginsRouterDeps {
   store?: PluginStore;
   /** Token da CLI (`plantao-plugin install --token`); sem valor, só `plugin:install` instala. */
   installToken?: string;
+  /** O servidor MCP está ligado nesta instalação (a tela avisa quando não). */
+  mcpServer?: boolean;
 }
 
 const sameSecret = (a: string, b: string) => {
@@ -38,12 +40,20 @@ const installSchema = z.object({
   acceptRisk: z.literal(true),
   /** Acessos ao core autorizados na revisão; sem a lista, só se mantém o já autorizado. */
   grants: z.array(z.string().max(60)).max(20).optional(),
+  mcpEnabled: z.boolean().optional(),
+  mcpDisabledTools: z.array(z.string().max(150)).max(200).optional(),
 });
+const toolsSchema = z.array(z.string().max(150)).max(200);
+const mcpSchema = z.object({ enabled: z.boolean(), disabledTools: toolsSchema.optional() });
 const inspectSchema = z.object({ archive: base64 });
 const settingsSchema = z.object({ settings: z.record(z.string(), z.unknown()) });
 const versionSchema = z.object({ version: z.string().min(1).max(50) });
 const scopesSchema = z.array(z.string().max(60)).max(20);
-const catalogInstallSchema = versionSchema.extend({ grants: scopesSchema.optional() });
+const catalogInstallSchema = versionSchema.extend({
+  grants: scopesSchema.optional(),
+  mcpEnabled: z.boolean().optional(),
+  mcpDisabledTools: toolsSchema.optional(),
+});
 const grantsSchema = z.object({ scopes: scopesSchema.min(1) });
 
 const fail = (c: Context, err: unknown) => {
@@ -60,6 +70,7 @@ export function createPluginsRouter({
   registry,
   store,
   installToken,
+  mcpServer = false,
 }: PluginsRouterDeps): Hono<AuthEnv> {
   const router = new Hono<AuthEnv>();
 
@@ -122,7 +133,8 @@ export function createPluginsRouter({
       const body = inspectSchema.safeParse(await c.req.json().catch(() => null));
       if (!body.success) return invalidBody(c, 'Envie archive em base64.');
       try {
-        return c.json({ review: await registry.inspect(Buffer.from(body.data.archive, 'base64')) });
+        const review = await registry.inspect(Buffer.from(body.data.archive, 'base64'));
+        return c.json({ review, mcpServer });
       } catch (err) {
         return fail(c, err);
       }
@@ -152,7 +164,7 @@ export function createPluginsRouter({
     if (!body.success) return invalidBody(c, 'Informe a versão.');
     try {
       const { archive } = await requireStore().download(c.req.param('id'), body.data.version);
-      return c.json({ review: await registry.inspect(archive) });
+      return c.json({ review: await registry.inspect(archive), mcpServer });
     } catch (err) {
       return fail(c, err);
     }
@@ -169,6 +181,8 @@ export function createPluginsRouter({
         c.get('user')!.id,
         { id, version: body.data.version },
         body.data.grants,
+        body.data.mcpEnabled,
+        body.data.mcpDisabledTools,
       );
       return c.json(
         { plugin: manifest, message: `Plugin ${manifest.name} ${manifest.version} instalado.` },
@@ -181,7 +195,7 @@ export function createPluginsRouter({
 
   router.get('/plugins/:id', view, async (c) => {
     try {
-      return c.json({ plugin: await registry.get(c.req.param('id')) });
+      return c.json({ plugin: await registry.get(c.req.param('id')), mcpServer });
     } catch (err) {
       return fail(c, err);
     }
@@ -212,6 +226,8 @@ export function createPluginsRouter({
           c.get('user')?.id ?? null,
           undefined,
           body.data.grants,
+          body.data.mcpEnabled,
+          body.data.mcpDisabledTools,
         );
         return c.json(
           { plugin: manifest, message: `Plugin ${manifest.name} ${manifest.version} instalado.` },
@@ -243,6 +259,8 @@ export function createPluginsRouter({
           c.get('user')!.id,
           { id, upgrade: true },
           body.data.grants,
+          body.data.mcpEnabled,
+          body.data.mcpDisabledTools,
         );
         return c.json({
           plugin: manifest,
@@ -285,6 +303,19 @@ export function createPluginsRouter({
     try {
       await registry.disable(c.req.param('id'), c.get('user')!.id);
       return c.json({ message: 'Plugin desabilitado.' });
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  router.put('/plugins/:id/mcp', enable, async (c) => {
+    const body = mcpSchema.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return invalidBody(c, 'Informe enabled.');
+    try {
+      await registry.setMcp(c.req.param('id'), body.data, c.get('user')!.id);
+      return c.json({
+        message: body.data.enabled ? 'MCP do plugin ativado.' : 'MCP do plugin desativado.',
+      });
     } catch (err) {
       return fail(c, err);
     }

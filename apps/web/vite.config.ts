@@ -21,6 +21,12 @@ export default defineConfig({
       '/api': { target },
       '/auth': { target },
       '/plugins-assets': { target },
+      // /oauth/consent é tela do front; só os endpoints do OAuth vão para a API.
+      '/mcp': { target },
+      '/oauth/authorize': { target },
+      '/oauth/register': { target },
+      '/oauth/token': { target },
+      '/.well-known': { target },
     },
   },
 });

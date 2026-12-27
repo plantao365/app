@@ -6,27 +6,35 @@ import { ApiTokensList } from '../api-tokens/ApiTokensList';
 import { usePermissions } from '../auth/usePermissions';
 import { ExceptionsSection } from '../exceptions/ExceptionsSection';
 import { PreferencesSection } from '../exceptions/PreferencesSection';
+import { ConnectionsSection, type Connection } from '../oauth/ConnectionsSection';
 import { PersonalDataSection } from '../profile/PersonalDataSection';
 import type { Profile } from '../profile/types';
 
 import '../schedule-admin/schedule-admin.css';
 
 type Loaded = { profile: Profile } | { error: string } | null;
-type Tab = 'profile' | 'preferences' | 'exceptions' | 'api-tokens';
+type Tab = 'profile' | 'preferences' | 'exceptions' | 'assistants' | 'api-tokens';
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'profile', label: 'Perfil' },
   { id: 'preferences', label: 'Preferências' },
   { id: 'exceptions', label: 'Exceções' },
+  { id: 'assistants', label: 'Assistentes de IA' },
   { id: 'api-tokens', label: 'Integrações' },
 ];
 
 export function ProfilePage() {
   const [loaded, setLoaded] = useState<Loaded>(null);
+  // `null` = MCP desligado nesta instalação (ou ainda carregando): a aba não aparece.
+  const [connections, setConnections] = useState<Connection[] | null>(null);
   const [params, setParams] = useSearchParams();
   const tabParam = params.get('tab');
   const { can } = usePermissions();
-  const tabs = TABS.filter((t) => t.id !== 'api-tokens' || can('api-token:view'));
+  const tabs = TABS.filter(
+    (t) =>
+      (t.id !== 'assistants' || connections !== null) &&
+      (t.id !== 'api-tokens' || can('api-token:view')),
+  );
   const tab: Tab = tabs.find((t) => t.id === tabParam)?.id ?? 'profile';
   const setTab = (next: Tab) => setParams(next === 'profile' ? {} : { tab: next });
 
@@ -41,6 +49,15 @@ export function ProfilePage() {
           error: err instanceof Error ? err.message : 'Não foi possível carregar o perfil.',
         });
       });
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    api
+      .get<Connection[]>('/api/me/connections', controller.signal)
+      .then((list) => Array.isArray(list) && setConnections(list))
+      .catch(() => undefined);
     return () => controller.abort();
   }, []);
 
@@ -84,6 +101,12 @@ export function ProfilePage() {
             )}
             {tab === 'preferences' && <PreferencesSection />}
             {tab === 'exceptions' && <ExceptionsSection />}
+            {tab === 'assistants' && connections && (
+              <ConnectionsSection
+                connections={connections}
+                onRevoked={(id) => setConnections(connections.filter((c) => c.id !== id))}
+              />
+            )}
             {tab === 'api-tokens' && <ApiTokensList />}
           </div>
           <Slot name="profile.sections" />

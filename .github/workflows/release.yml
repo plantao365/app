@@ -3,7 +3,7 @@ name: Release
 on:
   push:
     # Branch de milestone publica release candidate; a lista precisa bater com release.config.js.
-    branches: [main, feat/microkernel-plugins]
+    branches: [main, feat/mcp]
   pull_request:
 
 permissions:

@@ -69,6 +69,7 @@ import {
   pluginPermissionKey,
   type PluginCoreAccessSummary,
   type PluginManifest,
+  type PluginMcpToolSummary,
   type PluginStatus,
   type PluginSummary,
 } from './types.js';
@@ -85,6 +86,19 @@ export interface PluginReview {
   requires: PluginCoreAccessSummary[];
   /** Permissões que o plugin oferece ao cadastro de papéis. */
   permissions: { key: string; label: string; description: string }[];
+  /** Ferramentas que o plugin oferece a assistentes de IA (servidor MCP). */
+  mcpTools: PluginMcpToolSummary[];
+  /** Escolha atual do administrador; um plugin novo começa disponível. */
+  mcpEnabled: boolean;
+}
+
+/** Ferramenta MCP de um plugin ativo, com a permissão já completa. */
+export interface PluginMcpTool {
+  name: string;
+  description: string;
+  path: string;
+  permission: string;
+  sharesContactData: boolean;
 }
 
 export type EmailTransportState =
@@ -181,6 +195,28 @@ function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
  * e expõe rotas, assinaturas de evento e jobs. Falha de um plugin vira status `failed`, nunca
  * derruba o core.
  */
+const toolName = (manifest: PluginManifest, tool: { name: string }) =>
+  `${manifest.id}_${tool.name}`;
+
+const describeMcpTools = (
+  manifest: PluginManifest,
+  disabled: readonly string[],
+  /** Versão instalada, para apontar o que a nova acrescenta. */
+  previous?: PluginManifest,
+): PluginMcpToolSummary[] =>
+  (manifest.mcpTools ?? []).map((tool) => ({
+    name: toolName(manifest, tool),
+    enabled: !disabled.includes(toolName(manifest, tool)),
+    isNew: !!previous && !previous.mcpTools?.some((t) => t.name === tool.name),
+    description: tool.description,
+    sharesContactData: tool.sharesContactData ?? false,
+    permissionLabel:
+      manifest.permissions?.find(
+        (p) =>
+          pluginPermissionKey(manifest.id, p) === pluginPermissionKey(manifest.id, tool.permission),
+      )?.label ?? pluginPermissionKey(manifest.id, tool.permission),
+  }));
+
 export class PluginRegistry implements DeliveryTarget {
   private readonly active = new Map<string, ActivePlugin>();
   /** Serializa as mutações (install/enable/disable…) desta instância. */
@@ -366,6 +402,79 @@ export class PluginRegistry implements DeliveryTarget {
     return path.join(plugin.dir, rel);
   }
 
+  /** Ferramentas MCP publicadas: plugins ativos nesta instância e não desligados no MCP. */
+  async mcpTools(): Promise<PluginMcpTool[]> {
+    // Lido do banco a cada requisição MCP: a escolha vale na hora em todas as réplicas.
+    const rows = await this.deps.sql<
+      { id: string; mcp_enabled: boolean; mcp_disabled_tools: string[] }[]
+    >`select id, mcp_enabled, mcp_disabled_tools from plugins`;
+    const choices = new Map(rows.map((row) => [row.id, row]));
+    const published = [...this.active.values()].filter(
+      (p) => choices.get(p.manifest.id)?.mcp_enabled !== false,
+    );
+    return published.flatMap(({ manifest }) => {
+      const off = choices.get(manifest.id)?.mcp_disabled_tools ?? [];
+      return (manifest.mcpTools ?? [])
+        .filter((tool) => !off.includes(toolName(manifest, tool)))
+        .map((tool) => ({
+          name: toolName(manifest, tool),
+          description: tool.description,
+          path: `/api/extensions/${manifest.id}${tool.path}`,
+          permission: pluginPermissionKey(manifest.id, tool.permission),
+          sharesContactData: tool.sharesContactData ?? false,
+        }));
+    });
+  }
+
+  /** Recusa desligar ferramenta que o plugin não declara. */
+  private assertOwnTools(manifest: PluginManifest, disabled: readonly string[]): void {
+    const own = new Set((manifest.mcpTools ?? []).map((tool) => toolName(manifest, tool)));
+    const unknown = disabled.filter((name) => !own.has(name));
+    if (unknown.length > 0) {
+      throw new PluginError(
+        'invalid_mcp_tools',
+        `Ferramenta que o plugin não declara: ${unknown.join(', ')}.`,
+      );
+    }
+  }
+
+  /** Liga ou desliga o MCP do plugin e, se informado, cada ferramenta; o restante não muda. */
+  async setMcp(
+    id: string,
+    choice: { enabled: boolean; disabledTools?: string[] | undefined },
+    actorId: string,
+  ): Promise<void> {
+    await this.deps.sql.begin(async (txRaw) => {
+      const tx = txRaw as unknown as Sql;
+      const [before] = await tx<
+        { mcp_enabled: boolean; mcp_disabled_tools: string[]; manifest: PluginManifest }[]
+      >`
+        select p.mcp_enabled, p.mcp_disabled_tools, k.manifest
+        from plugins p
+        join plugin_packages k on k.plugin_id = p.id and k.version = p.version
+        where p.id = ${id} for update of p`;
+      if (!before) throw new PluginError('plugin_not_found', 'Plugin não encontrado.');
+      const disabled = choice.disabledTools ?? before.mcp_disabled_tools;
+      if (choice.disabledTools) this.assertOwnTools(before.manifest, disabled);
+      const sameTools =
+        JSON.stringify([...disabled].sort()) ===
+        JSON.stringify([...before.mcp_disabled_tools].sort());
+      if (before.mcp_enabled === choice.enabled && sameTools) return;
+      await tx`
+        update plugins set mcp_enabled = ${choice.enabled},
+          mcp_disabled_tools = ${disabled}::text[], updated_at = now()
+        where id = ${id}`;
+      await recordAudit(tx, {
+        actorId,
+        action: choice.enabled ? 'plugin.mcp_enable' : 'plugin.mcp_disable',
+        entityType: 'plugin',
+        entityId: id,
+        before: { mcpEnabled: before.mcp_enabled, disabledTools: before.mcp_disabled_tools },
+        after: { mcpEnabled: choice.enabled, disabledTools: disabled },
+      });
+    });
+  }
+
   async list(): Promise<PluginSummary[]> {
     const rows = await this.deps.sql<
       {
@@ -374,12 +483,16 @@ export class PluginRegistry implements DeliveryTarget {
         status: PluginStatus;
         error: string | null;
         settings: Record<string, unknown>;
+        mcp_enabled: boolean;
+        mcp_disabled_tools: string[];
         manifest: PluginManifest;
         installed_at: Date;
         updated_at: Date;
       }[]
     >`
-      select p.id, p.version, p.status, p.error, p.settings, k.manifest, p.installed_at,
+      select p.id, p.version, p.status, p.error, p.settings, p.mcp_enabled,
+        p.mcp_disabled_tools, k.manifest,
+        p.installed_at,
         p.updated_at
       from plugins p
       join plugin_packages k on k.plugin_id = p.id and k.version = p.version
@@ -399,6 +512,8 @@ export class PluginRegistry implements DeliveryTarget {
       settingsSchema: r.manifest.settingsSchema ?? null,
       plantao365: r.manifest.plantao365 ?? null,
       requires: describeRequires(r.manifest, grantsOf(r.id)),
+      mcpTools: describeMcpTools(r.manifest, r.mcp_disabled_tools),
+      mcpEnabled: r.mcp_enabled,
       active: this.active.has(r.id),
       installedAt: r.installed_at.toISOString(),
       updatedAt: r.updated_at.toISOString(),
@@ -467,8 +582,18 @@ export class PluginRegistry implements DeliveryTarget {
     const pkg = decodePackage(archive);
     const { manifest } = pkg;
     assertStyleCheck(pkg);
-    const [installed] = await this.deps.sql<{ version: string }[]>`
-      select version from plugins where id = ${manifest.id}`;
+    const [installed] = await this.deps.sql<
+      {
+        version: string;
+        mcp_enabled: boolean;
+        mcp_disabled_tools: string[];
+        manifest: PluginManifest;
+      }[]
+    >`
+      select p.version, p.mcp_enabled, p.mcp_disabled_tools, k.manifest
+      from plugins p
+      join plugin_packages k on k.plugin_id = p.id and k.version = p.version
+      where p.id = ${manifest.id}`;
     const granted = new Set(
       (
         await this.deps.sql<{ scope: string }[]>`
@@ -494,6 +619,12 @@ export class PluginRegistry implements DeliveryTarget {
         label: p.label,
         description: p.description,
       })),
+      mcpTools: describeMcpTools(
+        manifest,
+        installed?.mcp_disabled_tools ?? [],
+        installed?.manifest,
+      ),
+      mcpEnabled: installed?.mcp_enabled ?? true,
     };
   }
 
@@ -529,6 +660,10 @@ export class PluginRegistry implements DeliveryTarget {
      * Sem a lista (loja, CLI sem `--grant-all`): mantém só o já autorizado que o plugin ainda pede.
      */
     grants?: readonly string[],
+    /** Escolha do MCP feita na revisão; sem ela, mantém a atual (plugin novo: disponível). */
+    mcpEnabled?: boolean,
+    /** Ferramentas MCP desmarcadas na revisão; sem a lista, mantém as já desligadas. */
+    mcpDisabledTools?: string[],
   ): Promise<PluginManifest> {
     return this.exclusive(async () => {
       const pkg = decodePackage(archive);
@@ -581,6 +716,7 @@ export class PluginRegistry implements DeliveryTarget {
           `Acesso autorizado que o plugin não pede: ${unknown.join(', ')}.`,
         );
       }
+      if (mcpDisabledTools) this.assertOwnTools(manifest, mcpDisabledTools);
       const hash = sha256(archive);
       let grantsChanged = false;
       const status = await this.deps.sql.begin(async (txRaw) => {
@@ -598,6 +734,14 @@ export class PluginRegistry implements DeliveryTarget {
           insert into plugins (id, version) values (${manifest.id}, ${manifest.version})
           on conflict (id) do update set version = excluded.version, updated_at = now()
           returning status`;
+        if (mcpEnabled !== undefined) {
+          await tx`update plugins set mcp_enabled = ${mcpEnabled} where id = ${manifest.id}`;
+        }
+        if (mcpDisabledTools) {
+          await tx`
+            update plugins set mcp_disabled_tools = ${mcpDisabledTools}::text[]
+            where id = ${manifest.id}`;
+        }
         if (!existing) {
           await tx`
             insert into plugin_packages (plugin_id, version, sha256, manifest, archive)
@@ -638,7 +782,13 @@ export class PluginRegistry implements DeliveryTarget {
           action: 'plugin.install',
           entityType: 'plugin',
           entityId: manifest.id,
-          after: { version: manifest.version, sha256: hash, grants: next },
+          after: {
+            version: manifest.version,
+            sha256: hash,
+            grants: next,
+            ...(mcpEnabled !== undefined && { mcpEnabled }),
+            ...(mcpDisabledTools && { disabledTools: mcpDisabledTools }),
+          },
         });
         return row!.status;
       });
