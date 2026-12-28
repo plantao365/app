@@ -1,3 +1,8 @@
+# [v2.20.0](https://github.com/plantao365/app/compare/v2.19.0...v2.20.0) (2026-12-28)
+
+## ✨ New Features
+- [`5b92bd5`](https://github.com/plantao365/app/commit/5b92bd5)  feat(mcp): ferramentas de alteração com confirmação por parâmetro
+
 # [v2.19.0](https://github.com/plantao365/app/compare/v2.18.0...v2.19.0) (2026-12-27)
 
 ## ✨ New Features
