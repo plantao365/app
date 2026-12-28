@@ -9,12 +9,14 @@ import {
   usePagination,
 } from '@plantao365/web-sdk';
 import { api } from '../api/client';
+import { WRITE_SCOPE } from './scopes';
 import '../exceptions/exceptions.css';
 
 export interface Connection {
   id: string;
   clientName: string;
   createdAt: string;
+  scopes: string[];
 }
 
 /** Aba do perfil: assistentes de IA conectados à conta (OAuth do servidor MCP). */
@@ -49,7 +51,7 @@ export function ConnectionsSection({
     <section className="exc-section">
       <PageHeader
         title="Assistentes conectados"
-        description="Assistentes de IA que você autorizou a consultar o Plantão365 em seu nome (somente leitura)."
+        description="Assistentes de IA que você autorizou a usar o Plantão365 em seu nome. Para mudar o acesso, revogue e conecte de novo."
       />
       {connections.length === 0 ? (
         <EmptyState>
@@ -73,6 +75,7 @@ export function ConnectionsSection({
                 <thead>
                   <tr>
                     <th scope="col">Assistente</th>
+                    <th scope="col">Acesso</th>
                     <th scope="col">Conectado em</th>
                     <th scope="col">
                       <span className="sr-only">Ações</span>
@@ -83,6 +86,9 @@ export function ConnectionsSection({
                   {pager.slice.map((c) => (
                     <tr key={c.id}>
                       <td>{c.clientName}</td>
+                      <td>
+                        {c.scopes.includes(WRITE_SCOPE) ? 'Consulta e alteração' : 'Consulta'}
+                      </td>
                       <td>{new Date(c.createdAt).toLocaleDateString('pt-BR')}</td>
                       <td className="ui-col-actions">
                         <button
@@ -114,7 +120,7 @@ export function ConnectionsSection({
       {revoking && (
         <ConfirmDialog
           title={`Revogar o acesso de ${revoking.clientName}?`}
-          message="O assistente deixa de consultar o Plantão365 em seu nome na hora. Para voltar, é preciso autorizar de novo."
+          message="O assistente deixa de acessar o Plantão365 em seu nome na hora. Para voltar, é preciso autorizar de novo."
           confirmLabel="Revogar acesso"
           busy={busy}
           onConfirm={() => void revoke(revoking)}

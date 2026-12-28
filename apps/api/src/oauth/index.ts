@@ -4,4 +4,4 @@ export {
   oauthUrls,
   type OAuthUrls,
 } from './router.js';
-export { loadTokenUser, SCOPE } from './service.js';
+export { loadTokenUser, supportedScopes, WRITE_SCOPE } from './service.js';

@@ -1,9 +1,12 @@
 import { z } from 'zod';
+import { MEMBER_KINDS } from '../unavailability/index.js';
 
-export interface ReadTool {
+export interface McpTool {
   name: string;
   description: string;
-  /** Rota REST despachada (sempre GET); `:nome` vem dos argumentos. */
+  /** Ferramenta de alteração: exige escopo de escrita e `confirm`. Ausente = leitura (GET). */
+  method?: 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  /** Rota REST despachada; `:nome` vem dos argumentos. */
   path: string;
   /** Só aparece na lista para quem tem ao menos uma; a rota continua sendo quem decide. */
   permissions: readonly string[];
@@ -16,7 +19,7 @@ const date = z.iso.date().describe('Data no formato AAAA-MM-DD');
 const range = { from: date, to: date };
 const year = z.number().int().min(2000).max(2100).optional();
 
-export const READ_TOOLS: readonly ReadTool[] = [
+export const READ_TOOLS: readonly McpTool[] = [
   {
     name: 'list_teams',
     description: 'Lista as equipes de plantão. Use o id em teamId nas outras ferramentas.',
@@ -86,5 +89,23 @@ export const READ_TOOLS: readonly ReadTool[] = [
     path: '/api/swaps',
     permissions: ['swap:view-own', 'swap:view-team'],
     input: {},
+  },
+];
+
+export const WRITE_TOOLS: readonly McpTool[] = [
+  {
+    name: 'create_unavailability',
+    description:
+      'Cadastra férias, folga ou outra exceção de disponibilidade de um membro. Não cadastra férias coletivas.',
+    method: 'POST',
+    path: '/api/unavailabilities',
+    permissions: ['unavailability:create-own', 'unavailability:create-team'],
+    input: {
+      kind: z.enum(MEMBER_KINDS).describe('vacation = férias, time_off = folga, other = outro'),
+      startDate: date,
+      endDate: date,
+      note: z.string().max(500).optional().describe('Observação'),
+      userId: z.guid().optional().describe('Membro; sem valor, o próprio usuário'),
+    },
   },
 ];

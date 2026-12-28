@@ -2,21 +2,25 @@ import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
+import { recordAudit } from '../audit/index.js';
 import type { AuthUser } from '../auth/types.js';
 import type { Sql } from '../db.js';
 import type { Logger } from '../logger.js';
 import type { PluginMcpTool } from '../plugins/index.js';
-import { loadTokenUser, oauthUrls, SCOPE } from '../oauth/index.js';
+import { loadTokenUser, oauthUrls, supportedScopes, WRITE_SCOPE } from '../oauth/index.js';
 import { permissionsOfUser } from '../permissions/index.js';
+import { IMPACT_CONFIRM_PARAM, IMPACT_CONFIRMATION_ERROR } from '../schedule-impact/index.js';
 import { resolveTeamAccess, TEAM_HEADER } from '../teams/index.js';
 import { readAppVersion } from '../plugins/core-access.js';
-import { READ_TOOLS, type ReadTool } from './tools.js';
+import { READ_TOOLS, WRITE_TOOLS, type McpTool } from './tools.js';
 
-/** Executa um GET nas rotas REST como o usuário do token. */
-export type InternalGet = (
+/** Chama uma rota REST como o usuário do token. */
+export type InternalRequest = (
+  method: string,
   path: string,
   user: AuthUser,
   headers: Record<string, string>,
+  body?: unknown,
 ) => Promise<Response>;
 
 /** Dados pessoais que não saem para o provedor de IA. */
@@ -38,36 +42,87 @@ const teamId = z
   .optional()
   .describe('Equipe (ver list_teams); sem valor, a equipe padrão do usuário');
 
+/**
+ * Acrescentados a toda ferramenta de alteração. Quem preenche é a IA: evitam engano, não provam que
+ * a pessoa confirmou (ADR 0002).
+ */
+const confirmation = {
+  confirm: z
+    .boolean()
+    .optional()
+    .describe(
+      'Envie true só depois de mostrar à pessoa o que vai mudar, perguntar se pode seguir e ela dizer que sim.',
+    ),
+  confirmImpact: z
+    .boolean()
+    .optional()
+    .describe(
+      'Envie true só se a chamada anterior avisou que a alteração atinge escala publicada e a pessoa aceitou.',
+    ),
+};
+
+const reply = (text: string, isError = false) => ({
+  content: [{ type: 'text' as const, text }],
+  isError,
+});
+
+interface ImpactBody {
+  error?: unknown;
+  message?: unknown;
+  scheduleImpact?: { dates?: unknown };
+}
+
 async function callTool(
-  get: InternalGet,
+  send: InternalRequest,
   user: AuthUser,
-  tool: ReadTool,
+  tool: McpTool,
   args: Record<string, unknown>,
 ) {
-  const { teamId: team, ...rest } = args;
-  const query = new URLSearchParams();
+  const { teamId: team, confirm, confirmImpact, ...rest } = args;
+  if (tool.method && confirm !== true) {
+    return reply(
+      'Nada foi alterado. Mostre à pessoa o que vai mudar e pergunte se pode seguir. Se ela disser que sim, repita com confirm: true.',
+      true,
+    );
+  }
+  const params: Record<string, unknown> = {};
   let path = tool.path;
   for (const [key, value] of Object.entries(rest)) {
     if (value === undefined) continue;
-    // `.` e `..` mudariam o caminho despachado.
-    if (value === '.' || value === '..') {
-      return { content: [{ type: 'text' as const, text: 'Argumento inválido.' }], isError: true };
+    if (!path.includes(`:${key}`)) {
+      params[key] = value;
+      continue;
     }
-    if (path.includes(`:${key}`)) path = path.replace(`:${key}`, encodeURIComponent(String(value)));
-    else query.set(key, String(value));
+    // `.` e `..` mudariam o caminho despachado.
+    if (value === '.' || value === '..') return reply('Argumento inválido.', true);
+    path = path.replace(`:${key}`, encodeURIComponent(String(value)));
   }
-  const url = query.size ? `${path}?${query}` : path;
-  const res = await get(url, user, team ? { [TEAM_HEADER]: String(team) } : {});
+  const query = new URLSearchParams();
+  if (!tool.method) {
+    for (const [key, value] of Object.entries(params)) query.set(key, String(value));
+  } else if (confirmImpact === true) {
+    query.set(IMPACT_CONFIRM_PARAM, 'true');
+  }
+  const res = await send(
+    tool.method ?? 'GET',
+    query.size ? `${path}?${query}` : path,
+    user,
+    team ? { [TEAM_HEADER]: String(team) } : {},
+    tool.method && params,
+  );
   const body = (await res.json().catch(() => null)) as unknown;
-  return {
-    content: [
-      { type: 'text' as const, text: JSON.stringify(redact(body, tool.sharesContactData)) },
-    ],
-    isError: !res.ok,
-  };
+  const impact = body as ImpactBody | null;
+  if (impact?.error === IMPACT_CONFIRMATION_ERROR) {
+    const dates = Array.isArray(impact.scheduleImpact?.dates) ? impact.scheduleImpact.dates : [];
+    return reply(
+      `Nada foi alterado. ${String(impact.message)} Datas: ${dates.join(', ')}. Mostre isso à pessoa e, se ela aceitar, repita com confirm: true e confirmImpact: true.`,
+      true,
+    );
+  }
+  return reply(JSON.stringify(redact(body, tool.sharesContactData)), !res.ok);
 }
 
-const toReadTool = ({ permission, path, ...tool }: PluginMcpTool): ReadTool => ({
+const toMcpTool = ({ permission, path, ...tool }: PluginMcpTool): McpTool => ({
   ...tool,
   path,
   permissions: [permission],
@@ -84,7 +139,8 @@ export function createMcpRouter({
   logger,
   publicUrl,
   allowedOrigins,
-  internalGet,
+  writeEnabled,
+  send,
   pluginTools = () => Promise.resolve([]),
 }: {
   db: Sql;
@@ -92,14 +148,16 @@ export function createMcpRouter({
   publicUrl: string;
   /** Origens de navegador aceitas; requisição sem `Origin` (cliente de servidor) passa. */
   allowedOrigins: string[];
-  internalGet: InternalGet;
+  /** `MCP_WRITE_ENABLED`: sem ele, nem o token com escopo de escrita altera. */
+  writeEnabled: boolean;
+  send: InternalRequest;
   /** Ferramentas dos plugins ativos; relido a cada requisição (habilitar e desabilitar). */
   pluginTools?: () => Promise<PluginMcpTool[]>;
 }): Hono {
   const { issuer, resource } = oauthUrls(publicUrl);
   const version = readAppVersion();
   const allowed = new Set([issuer, ...allowedOrigins]);
-  const challenge = `Bearer resource_metadata="${issuer}/.well-known/oauth-protected-resource/mcp", scope="${SCOPE}"`;
+  const challenge = `Bearer resource_metadata="${issuer}/.well-known/oauth-protected-resource/mcp", scope="${supportedScopes(writeEnabled).join(' ')}"`;
   const router = new Hono();
 
   router.all('/mcp', bodyLimit({ maxSize: 64 * 1024 }), async (c) => {
@@ -107,33 +165,53 @@ export function createMcpRouter({
     if (origin !== undefined && !allowed.has(origin)) return c.json({ error: 'forbidden' }, 403);
 
     const token = /^Bearer (.+)$/i.exec(c.req.header('authorization') ?? '')?.[1];
-    const user = token ? await loadTokenUser(db, token, resource) : null;
-    if (!user) {
+    const access = token ? await loadTokenUser(db, token, resource) : null;
+    if (!access) {
       c.header('WWW-Authenticate', challenge);
       return c.json({ error: 'invalid_token' }, 401);
     }
+    const { user, scopes, clientName } = access;
 
     // Vínculos e, para quem não tem nenhum, o papel padrão da equipe ativa.
     const granted = new Set([
       ...(await permissionsOfUser(db, user.id)),
       ...(await resolveTeamAccess(db, user)).permissions,
     ]);
-    const fromPlugins = (await pluginTools()).map(toReadTool);
+    const tools = [
+      ...READ_TOOLS,
+      ...(writeEnabled && scopes.includes(WRITE_SCOPE) ? WRITE_TOOLS : []),
+      ...(await pluginTools()).map(toMcpTool),
+    ];
     const handler = createMcpHandler(
       () => {
         const server = new McpServer({ name: 'plantao365', version });
-        for (const tool of [...READ_TOOLS, ...fromPlugins]) {
+        for (const tool of tools) {
           if (!tool.permissions.some((p) => granted.has(p))) continue;
           server.registerTool(
             tool.name,
             {
               description: tool.description,
-              inputSchema: z.object({ ...tool.input, teamId }),
-              annotations: { readOnlyHint: true },
+              inputSchema: z.object({ ...tool.input, ...(tool.method && confirmation), teamId }),
+              annotations: tool.method
+                ? { readOnlyHint: false, destructiveHint: tool.method === 'DELETE' }
+                : { readOnlyHint: true },
             },
             async (args: Record<string, unknown>) => {
               logger.info({ userId: user.id, tool: tool.name }, 'mcp tool call');
-              return callTool(internalGet, user, tool, args);
+              const result = await callTool(send, user, tool, args);
+              if (tool.method && args.confirm === true) {
+                // Fora da transação da rota: a alteração já valeu, a falha aqui não pode virar erro.
+                await recordAudit(db, {
+                  actorId: user.id,
+                  action: 'mcp.tool_call',
+                  entityType: 'mcp_tool',
+                  entityId: tool.name,
+                  after: { client: clientName, ok: !result.isError },
+                }).catch((err: unknown) =>
+                  logger.error({ err, tool: tool.name }, 'mcp tool call audit failed'),
+                );
+              }
+              return result;
             },
           );
         }

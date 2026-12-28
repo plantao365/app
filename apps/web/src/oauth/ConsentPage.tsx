@@ -5,10 +5,12 @@ import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { BrandMark } from '../layout/icons';
 import { forgetOAuthRequest, rememberOAuthRequest } from './pending';
+import { WRITE_SCOPE } from './scopes';
 
 interface Request {
   clientName: string;
   redirectHost: string;
+  scopes: string[];
 }
 
 /** Consentimento do OAuth (servidor MCP): a pessoa autoriza ou nega o acesso de um assistente. */
@@ -19,6 +21,7 @@ export function ConsentPage() {
   const [request, setRequest] = useState<Request | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [allowWrite, setAllowWrite] = useState(false);
 
   useEffect(() => {
     if (status !== 'authenticated') return;
@@ -44,7 +47,7 @@ export function ConsentPage() {
     try {
       const { redirectTo } = await api.post<{ redirectTo: string }>(
         `/api/oauth/requests/${encodeURIComponent(id)}`,
-        { approve },
+        { approve, allowWrite },
         { silentSuccess: true },
       );
       window.location.assign(redirectTo);
@@ -72,13 +75,31 @@ export function ConsentPage() {
       {request && (
         <>
           <p>
-            <strong>{request.clientName}</strong> pede para consultar o {APP_NAME} como{' '}
+            <strong>{request.clientName}</strong> pede para usar o {APP_NAME} como{' '}
             <strong>{user?.name}</strong>.
           </p>
           <p className="muted">
-            Somente leitura: escalas, plantões, feriados, férias e exceções, trocas e saldo que você
-            já pode ver. Esses dados serão enviados ao provedor do assistente.
+            Consulta: escalas, plantões, feriados, férias e exceções, trocas e saldo que você já
+            pode ver. Esses dados serão enviados ao provedor do assistente.
           </p>
+          {request.scopes.includes(WRITE_SCOPE) && (
+            <>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={allowWrite}
+                  disabled={busy}
+                  aria-describedby="consent-write-hint"
+                  onChange={(e) => setAllowWrite(e.target.checked)}
+                />{' '}
+                Permitir que faça alterações em meu nome
+              </label>
+              <p className="muted" id="consent-write-hint">
+                O assistente é orientado a pedir sua confirmação antes de cada alteração, mas o{' '}
+                {APP_NAME} não tem como verificar se ele pediu. Sem marcar, ele só consulta.
+              </p>
+            </>
+          )}
           <p className="muted">
             Depois da decisão você volta para <strong>{request.redirectHost}</strong>. Autorize só
             se foi você que iniciou a conexão.
