@@ -99,9 +99,9 @@ export function McpSection({
   enabled: boolean;
   /** Nomes das ferramentas desmarcadas, dos dois tipos. */
   off: ReadonlySet<string>;
-  /** `MCP_ENABLED` da instalação. */
+  /** Servidor MCP ligado na instalação. */
   serverOn: boolean;
-  /** `MCP_WRITE_ENABLED` da instalação. */
+  /** Alterações pelo MCP ligadas na instalação. */
   writeOn: boolean;
   disabled?: boolean;
   onChange: (on: boolean) => void;

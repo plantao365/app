@@ -8,6 +8,7 @@ import {
   setGenerationWindow,
   type TestUser,
 } from '../test-app.js';
+import { ADMIN_ROLE_ID } from '../permissions/index.js';
 import { createTestDb, type TestDb } from '../test-utils.js';
 import { createParametersRouter } from './router.js';
 
@@ -152,6 +153,23 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('parameters (PostgreSQL)', ()
     for (let i = 1; i < shifts.length; i++) {
       expect(shifts[i]!.userId).not.toBe(shifts[i - 1]!.userId);
     }
+  });
+
+  it('MCP: só com mcp:edit; salva por campo e audita', async () => {
+    expect((await call('GET', '/parameters/mcp', manager)).status).toBe(403);
+    expect((await call('PUT', '/parameters/mcp', manager, { enabled: true })).status).toBe(403);
+
+    const admin = await loginAs(sql, { email: 'admin@x.com' });
+    await sql`update users set role_id = ${ADMIN_ROLE_ID} where id = ${admin.id}`;
+    const current = await call('GET', '/parameters/mcp', admin);
+    expect(await current.json()).toEqual({ enabled: false, writeEnabled: false });
+
+    expect((await call('PUT', '/parameters/mcp', admin, {})).status).toBe(400);
+    const saved = await call('PUT', '/parameters/mcp', admin, { enabled: true });
+    expect(await saved.json()).toEqual({ enabled: true, writeEnabled: false });
+    const [audit] = await sql`
+      select after from audit_log where action = 'parameters.mcp.update'`;
+    expect(audit!.after).toEqual({ enabled: true, writeEnabled: false });
   });
 });
 

@@ -9,7 +9,7 @@ data:
   PORT: '3000'
   LOG_LEVEL: info
   APP_BASE_URL: https://plantao.example.com
-  # Servidor MCP em /mcp (ADR 0002).
+  # Servidor MCP em /mcp (ADR 0002). Padrão; o salvo em Configurações > Parâmetros prevalece.
   MCP_ENABLED: 'false'
   # Ferramentas de alteração no MCP; cada pessoa ainda libera ao conectar o assistente.
   MCP_WRITE_ENABLED: 'false'

@@ -62,6 +62,7 @@ export const CORE_PERMISSIONS = [
   'audit:view',
   'parameter:view',
   'parameter:edit',
+  'mcp:edit',
   'plugin:use',
   'plugin:view',
   'plugin:install',

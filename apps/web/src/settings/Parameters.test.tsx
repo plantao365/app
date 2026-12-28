@@ -8,6 +8,12 @@ import { ToastViewport } from '../toast/ToastViewport';
 import { toast } from '../toast/toast-store';
 import { ParameterForm } from './ParameterForm';
 
+let permissions: string[] = [];
+vi.mock('../auth/usePermissions', () => {
+  const can = (p: string) => permissions.includes(p);
+  return { usePermissions: () => ({ can }) };
+});
+
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
@@ -32,6 +38,13 @@ function mockApi(
     }
     if (url === '/api/parameters' && method === 'PUT') {
       return Promise.resolve(new Response(init.body as string, { status: 200 }));
+    }
+    if (url === '/api/parameters/mcp') {
+      return Promise.resolve(
+        method === 'PUT'
+          ? new Response(init.body as string, { status: 200 })
+          : json({ enabled: false, writeEnabled: false }),
+      );
     }
     return Promise.resolve(json({}, 404));
   });
@@ -58,6 +71,40 @@ afterEach(() => {
   cleanup();
   toast.clear();
   vi.unstubAllGlobals();
+  permissions = [];
+});
+
+describe('configurações > parâmetros: MCP', () => {
+  it('não aparece nem é consultado sem mcp:edit', async () => {
+    const fetchMock = mockApi(true);
+    renderApp('/settings');
+    expect(await screen.findByText('Janela de geração da escala')).toBeTruthy();
+    expect(screen.queryByText('Servidor MCP')).toBeNull();
+    expect(fetchMock.mock.calls.some((c) => c[0] === '/api/parameters/mcp')).toBe(false);
+  });
+
+  it('a rota de edição sem mcp:edit mostra parâmetro não encontrado', async () => {
+    mockApi(true);
+    renderApp('/settings/parameters/mcp-server');
+    expect(await screen.findByText('Parâmetro não encontrado.')).toBeTruthy();
+  });
+
+  it('lista e liga o servidor', async () => {
+    permissions = ['mcp:edit'];
+    const fetchMock = mockApi(true);
+    const user = userEvent.setup();
+    renderApp('/settings');
+    expect(await screen.findByText('Desligado')).toBeTruthy();
+
+    await user.click(screen.getByRole('link', { name: 'Editar Servidor MCP' }));
+    await user.click(await screen.findByRole('radio', { name: 'Ligado' }));
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(putCall(fetchMock)).toBeTruthy());
+    expect(putCall(fetchMock)![0]).toBe('/api/parameters/mcp');
+    expect(JSON.parse((putCall(fetchMock)![1] as RequestInit).body as string)).toEqual({
+      enabled: true,
+    });
+  });
 });
 
 describe('configurações > parâmetros: listagem', () => {

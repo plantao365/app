@@ -143,7 +143,7 @@ describe.skipIf(!TEST_DATABASE_URL)('OAuth e MCP', () => {
         db: t.sql,
         authOptions,
         plugins,
-        mcp: { publicUrl: BASE, writeEnabled },
+        mcp: { publicUrl: BASE, enabled: true, writeEnabled },
       });
     app = build(true);
     readOnlyApp = build(false);
@@ -322,6 +322,34 @@ describe.skipIf(!TEST_DATABASE_URL)('OAuth e MCP', () => {
       await app.request(`/api/me/connections/${c.id}`, { method: 'DELETE', headers });
     }
     expect((await rpc(access_token, 'tools/list')).status).toBe(401);
+  });
+
+  it('o parâmetro salvo desliga e religa o MCP sem reiniciar, sobre o padrão do ambiente', async () => {
+    const { access_token } = await connect();
+    const save = (enabled: boolean | null) =>
+      t.sql`update system_parameters set mcp_enabled = ${enabled}`;
+    const paths = [
+      '/.well-known/oauth-protected-resource/mcp',
+      '/.well-known/oauth-authorization-server',
+      '/api/me/connections',
+    ];
+    const headers = { cookie: member.cookie };
+
+    await save(false);
+    expect((await rpc(access_token, 'tools/list')).status).toBe(404);
+    for (const path of paths) expect((await app.request(path, { headers })).status).toBe(404);
+
+    await save(true);
+    expect((await rpc(access_token, 'tools/list')).status).toBe(200);
+    for (const path of paths) expect((await app.request(path, { headers })).status).toBe(200);
+    await save(null);
+  });
+
+  it('o parâmetro salvo tira o escopo de escrita mesmo com o ambiente ligado', async () => {
+    await t.sql`update system_parameters set mcp_write_enabled = false`;
+    const meta = await app.request('/.well-known/oauth-protected-resource/mcp');
+    expect(await meta.json()).toMatchObject({ scopes_supported: ['plantao:read'] });
+    await t.sql`update system_parameters set mcp_write_enabled = null`;
   });
 
   describe('ferramentas de alteração', () => {

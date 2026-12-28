@@ -260,7 +260,7 @@ Rotas de leitura do plugin podem ser oferecidas a assistentes de IA pelo servido
 
 ### Ferramentas de alteração (`mcpWriteTools`, kernel 2.12.0)
 
-Rotas que gravam vão em uma chave própria. Exigem `MCP_WRITE_ENABLED` na instalação e que a pessoa
+Rotas que gravam vão em uma chave própria. Exigem alterações via MCP permitidas na instalação (Configurações > Parâmetros) e que a pessoa
 tenha liberado alterações ao conectar o assistente.
 
 ```json

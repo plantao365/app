@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { api } from '../api/client';
+import { usePermissions } from '../auth/usePermissions';
 import { describe } from '../schedule-admin/types';
 import { FormActions, FormPage, FormSection } from '@plantao365/web-sdk';
 import { SETTINGS_PATH } from './paths';
@@ -12,6 +13,8 @@ import {
   GENERATION_WINDOW_KEY,
   GENERATION_WINDOW_MAX_DAYS,
   GENERATION_WINDOW_MIN_DAYS,
+  MCP_SERVER_KEY,
+  MCP_WRITE_KEY,
   fetchParameterValues,
   PARAMETER_DEFS,
   PENDING_MEMBERS_KEY,
@@ -28,24 +31,29 @@ const parseDays = (text: string, min: number, max: number): number | null => {
 /** Edição de um parâmetro da equipe; salvar e cancelar voltam à listagem. */
 export function ParameterForm() {
   const { key } = useParams<{ key: string }>();
-  const def = PARAMETER_DEFS.find((d) => d.key === key);
+  const { can } = usePermissions();
+  // Sem a permissão, o parâmetro responde como inexistente.
+  const def = PARAMETER_DEFS.find((d) => d.key === key && (!d.permission || can(d.permission)));
+  const isMcp = def?.permission === 'mcp:edit';
   const navigate = useNavigate();
   const [allow, setAllow] = useState<boolean | null>(null);
   const [includePending, setIncludePending] = useState<boolean | null>(null);
   const [days, setDays] = useState<string | null>(null);
   const [windowDays, setWindowDays] = useState<string | null>(null);
+  const [mcpOn, setMcpOn] = useState<boolean | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (!def) return;
     const controller = new AbortController();
-    fetchParameterValues((url, signal) => api.get(url, signal), controller.signal)
+    fetchParameterValues((url, signal) => api.get(url, signal), controller.signal, isMcp)
       .then((p: ParameterValues) => {
         setAllow(p.allowConsecutiveShifts);
         setIncludePending(p.includePendingMembers);
         setDays(String(p.auditRetentionDays));
         setWindowDays(String(p.generationWindowDays));
+        if (p.mcp) setMcpOn(def.key === MCP_WRITE_KEY ? p.mcp.writeEnabled : p.mcp.enabled);
       })
       .catch((err: unknown) => {
         if (!controller.signal.aborted) {
@@ -53,7 +61,7 @@ export function ParameterForm() {
         }
       });
     return () => controller.abort();
-  }, [def]);
+  }, [def, isMcp]);
 
   const back = () => void navigate(SETTINGS_PATH);
   const crumbs = [
@@ -75,7 +83,13 @@ export function ParameterForm() {
       </FormPage>
     );
   }
-  if (allow === null || includePending === null || days === null || windowDays === null) {
+  if (
+    allow === null ||
+    includePending === null ||
+    days === null ||
+    windowDays === null ||
+    (isMcp && mcpOn === null)
+  ) {
     return (
       <p className="status" role="status">
         Carregando…
@@ -102,7 +116,13 @@ export function ParameterForm() {
     if (daysError) return;
     setBusy(true);
     try {
-      if (isRetention) {
+      if (isMcp) {
+        await api.put(
+          '/api/parameters/mcp',
+          def!.key === MCP_WRITE_KEY ? { writeEnabled: mcpOn } : { enabled: mcpOn },
+          { successMessage: 'Parâmetro atualizado. Já está valendo.' },
+        );
+      } else if (isRetention) {
         await api.put(
           '/api/parameters/audit-retention',
           { days: parsedDays },
@@ -143,9 +163,11 @@ export function ParameterForm() {
       crumbs={crumbs}
       title={`Editar parâmetro: ${def!.name.toLowerCase()}`}
       description={
-        isRetention
-          ? 'Vale para todas as equipes; a limpeza roda a cada login.'
-          : 'Vale para os próximos rascunhos gerados; escalas já geradas não mudam.'
+        isMcp
+          ? 'Vale para todas as equipes, a partir de agora.'
+          : isRetention
+            ? 'Vale para todas as equipes; a limpeza roda a cada login.'
+            : 'Vale para os próximos rascunhos gerados; escalas já geradas não mudam.'
       }
       onSubmit={() => void save()}
     >
@@ -257,6 +279,30 @@ export function ParameterForm() {
               {daysError}
             </p>
           )}
+        </FormSection>
+      )}
+      {isMcp && (
+        <FormSection
+          title={def!.name}
+          description={
+            def!.key === MCP_SERVER_KEY
+              ? 'Desligado: assistentes já conectados perdem o acesso até o servidor ser religado. Ligado: dados das equipes são enviados ao provedor de IA de quem conectar um assistente.'
+              : 'Só tem efeito com o servidor MCP ligado. Quem já estava conectado só para consulta precisa conectar de novo para alterar.'
+          }
+        >
+          <fieldset className="ui-choice-group">
+            <legend>Valor</legend>
+            <div className="ui-choice-row">
+              <label className="ui-choice">
+                <input type="radio" name="mcp" checked={!!mcpOn} onChange={() => setMcpOn(true)} />
+                {def!.key === MCP_SERVER_KEY ? 'Ligado' : 'Permitidas'}
+              </label>
+              <label className="ui-choice">
+                <input type="radio" name="mcp" checked={!mcpOn} onChange={() => setMcpOn(false)} />
+                {def!.key === MCP_SERVER_KEY ? 'Desligado' : 'Não permitidas'}
+              </label>
+            </div>
+          </fieldset>
         </FormSection>
       )}
       <FormActions busy={busy} onCancel={back} saveDisabled={daysError !== null} />

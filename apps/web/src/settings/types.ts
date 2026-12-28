@@ -1,3 +1,5 @@
+import type { PermissionKey } from '../auth/permissions';
+
 export interface TeamParameters {
   allowConsecutiveShifts: boolean;
   includePendingMembers: boolean;
@@ -14,23 +16,35 @@ export const AUDIT_RETENTION_DEFAULT_DAYS = 90;
 /** Valores exibidos na listagem: parâmetros da equipe + retenção global da auditoria. */
 export interface ParameterValues extends TeamParameters {
   auditRetentionDays: number;
+  /** Ausente para quem não tem `mcp:edit`. */
+  mcp?: McpSettings;
+}
+
+/** Parâmetro global do servidor MCP. */
+export interface McpSettings {
+  enabled: boolean;
+  writeEnabled: boolean;
 }
 
 export const CONSECUTIVE_SHIFTS_KEY = 'consecutive-shifts';
 export const PENDING_MEMBERS_KEY = 'pending-members';
 export const GENERATION_WINDOW_KEY = 'generation-window';
 export const AUDIT_RETENTION_KEY = 'audit-retention';
+export const MCP_SERVER_KEY = 'mcp-server';
+export const MCP_WRITE_KEY = 'mcp-write';
 
-/** Carrega todos os valores de parâmetros (equipe + retenção da auditoria). */
+/** Carrega todos os valores de parâmetros; o do MCP só quando `includeMcp`. */
 export async function fetchParameterValues(
   get: <T>(url: string, signal?: AbortSignal) => Promise<T>,
   signal?: AbortSignal,
+  includeMcp = false,
 ): Promise<ParameterValues> {
-  const [team, retention] = await Promise.all([
+  const [team, retention, mcp] = await Promise.all([
     get<TeamParameters>('/api/parameters', signal),
     get<{ days: number }>('/api/parameters/audit-retention', signal),
+    includeMcp ? get<McpSettings>('/api/parameters/mcp', signal) : undefined,
   ]);
-  return { ...team, auditRetentionDays: retention.days };
+  return { ...team, auditRetentionDays: retention.days, ...(mcp && { mcp }) };
 }
 
 export interface ParameterDef {
@@ -39,6 +53,8 @@ export interface ParameterDef {
   description: string;
   /** Texto do valor atual exibido na listagem. */
   valueLabel: (p: ParameterValues) => string;
+  /** Só aparece para quem tem a permissão. */
+  permission?: PermissionKey;
 }
 
 export const PARAMETER_DEFS: ParameterDef[] = [
@@ -68,5 +84,21 @@ export const PARAMETER_DEFS: ParameterDef[] = [
     description:
       'Dias em que o histórico de auditoria (Gestão > Auditoria) é mantido; registros mais antigos são excluídos. Vale para todas as equipes.',
     valueLabel: (p) => `${p.auditRetentionDays} ${p.auditRetentionDays === 1 ? 'dia' : 'dias'}`,
+  },
+  {
+    key: MCP_SERVER_KEY,
+    name: 'Servidor MCP',
+    description:
+      'Permite conectar assistentes de IA (ChatGPT, Claude) ao Plantão365. Dados das equipes passam a ser enviados ao provedor de IA. Vale para todas as equipes.',
+    valueLabel: (p) => (p.mcp?.enabled ? 'Ligado' : 'Desligado'),
+    permission: 'mcp:edit',
+  },
+  {
+    key: MCP_WRITE_KEY,
+    name: 'Alterações via MCP',
+    description:
+      'Permite que assistentes de IA façam alterações; cada pessoa ainda autoriza ao conectar o assistente. Vale para todas as equipes.',
+    valueLabel: (p) => (p.mcp?.writeEnabled ? 'Permitidas' : 'Não permitidas'),
+    permission: 'mcp:edit',
   },
 ];

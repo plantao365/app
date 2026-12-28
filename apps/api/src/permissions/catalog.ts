@@ -261,6 +261,12 @@ export const CORE_PERMISSIONS = [
     'Alterar parâmetros',
     'Alterar os parâmetros da equipe usados na geração da escala.',
   ),
+  permission(
+    'mcp:edit',
+    ADMIN_ONLY,
+    'Configurar o servidor MCP',
+    'Ligar o servidor MCP e as alterações por assistentes de IA na instalação toda.',
+  ),
 
   permission('plugin:use', TEAM, 'Usar plugins', 'Usar as telas e rotas dos plugins ativos.'),
   permission('plugin:view', MANAGERS, 'Ver plugins', 'Ver os plugins instalados e a loja.'),

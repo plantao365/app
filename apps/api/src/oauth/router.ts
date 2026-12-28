@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { requireAuth } from '../auth/authz.js';
 import type { AuthEnv } from '../auth/types.js';
 import type { Sql } from '../db.js';
+import { requireMcp, type McpStatus } from '../parameters/index.js';
 import {
   ACCESS_TTL_SECONDS,
   createRequest,
@@ -74,15 +75,15 @@ export function createOAuthRouter({
   db,
   publicUrl,
   appBaseUrl,
-  writeEnabled = false,
+  status,
   now = Date.now,
 }: {
   db: Sql;
   publicUrl: string;
   /** Onde o front está (tela de consentimento). */
   appBaseUrl: string;
-  /** Oferece o escopo de escrita (`MCP_WRITE_ENABLED`). */
-  writeEnabled?: boolean;
+  /** MCP ligado e se oferece o escopo de escrita. */
+  status: McpStatus;
   now?: () => number;
 }): Hono {
   const { issuer, resource } = oauthUrls(publicUrl);
@@ -96,18 +97,30 @@ export function createOAuthRouter({
   router.use('/oauth/token', open);
   const limit = bodyLimit({ maxSize: 16 * 1024 });
 
-  const protectedResource = (c: Context) =>
+  // Caminho a caminho: `/oauth/consent` é tela do front e não passa por aqui.
+  for (const path of [
+    '/.well-known/oauth-protected-resource',
+    '/.well-known/oauth-protected-resource/mcp',
+    '/.well-known/oauth-authorization-server',
+    '/oauth/register',
+    '/oauth/authorize',
+    '/oauth/token',
+  ]) {
+    router.use(path, requireMcp(status));
+  }
+
+  const protectedResource = async (c: Context) =>
     c.json({
       resource,
       authorization_servers: [issuer],
-      scopes_supported: supportedScopes(writeEnabled),
+      scopes_supported: supportedScopes((await status()).writeEnabled),
       bearer_methods_supported: ['header'],
       resource_name: 'Plantão365',
     });
   router.get('/.well-known/oauth-protected-resource', protectedResource);
   router.get('/.well-known/oauth-protected-resource/mcp', protectedResource);
 
-  router.get('/.well-known/oauth-authorization-server', (c) =>
+  router.get('/.well-known/oauth-authorization-server', async (c) =>
     c.json({
       issuer,
       authorization_endpoint: `${issuer}/oauth/authorize`,
@@ -117,7 +130,7 @@ export function createOAuthRouter({
       grant_types_supported: ['authorization_code', 'refresh_token'],
       code_challenge_methods_supported: ['S256'],
       token_endpoint_auth_methods_supported: ['none'],
-      scopes_supported: supportedScopes(writeEnabled),
+      scopes_supported: supportedScopes((await status()).writeEnabled),
       authorization_response_iss_parameter_supported: true,
     }),
   );
@@ -174,7 +187,7 @@ export function createOAuthRouter({
       state: params.data.state ?? null,
       codeChallenge: params.data.code_challenge,
       resource,
-      scopes: requestedScopes(query.scope, writeEnabled),
+      scopes: requestedScopes(query.scope, (await status()).writeEnabled),
     });
     const consent = new URL('/oauth/consent', appBaseUrl);
     consent.searchParams.set('request', id);
@@ -218,14 +231,20 @@ export function createOAuthRouter({
 export function createOAuthConsentRouter({
   db,
   publicUrl,
+  status,
 }: {
   db: Sql;
   publicUrl: string;
+  status: McpStatus;
 }): Hono<AuthEnv> {
   const { issuer } = oauthUrls(publicUrl);
   const router = new Hono<AuthEnv>();
   const expired = (c: Context) =>
     c.json({ error: 'not_found', message: 'Pedido de autorização expirado ou inválido.' }, 404);
+
+  for (const path of ['/oauth/requests/:id', '/me/connections', '/me/connections/:id']) {
+    router.use(path, requireMcp(status));
+  }
 
   router.get('/oauth/requests/:id', requireAuth(), async (c) => {
     const request = await getPendingRequest(db, c.req.param('id'));
