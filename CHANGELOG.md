@@ -1,3 +1,8 @@
+# [v2.24.1](https://github.com/plantao365/app/compare/v2.24.0...v2.24.1) (2026-12-28)
+
+## 🐛 Bug Fixes
+- [`b0ae876`](https://github.com/plantao365/app/commit/b0ae876)  fix(api-tokens): formulário de token não exige role:view
+
 # [v2.24.0](https://github.com/plantao365/app/compare/v2.23.0...v2.24.0) (2026-12-28)
 
 ## ✨ New Features
