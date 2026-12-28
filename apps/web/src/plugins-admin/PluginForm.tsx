@@ -10,8 +10,10 @@ import { McpSection } from './McpSection';
 import { PLUGINS_PATH, pluginUpdatePath } from './paths';
 import {
   STATUS_LABELS,
+  allTools,
   opensByDefault,
   toFormValues,
+  toolChoice,
   toolsOff,
   toSettings,
   validateValues,
@@ -35,6 +37,7 @@ export function PluginForm() {
   const [enabled, setEnabled] = useState(false);
   const [mcp, setMcp] = useState(false);
   const [mcpServer, setMcpServer] = useState(true);
+  const [mcpWrite, setMcpWrite] = useState(true);
   const [off, setOff] = useState<ReadonlySet<string>>(new Set());
   const [values, setValues] = useState<SettingsValues>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -46,13 +49,17 @@ export function PluginForm() {
   useEffect(() => {
     const controller = new AbortController();
     api
-      .get<{ plugin: PluginSummary; mcpServer?: boolean }>(`/api/plugins/${id}`, controller.signal)
-      .then(({ plugin: p, mcpServer: server }) => {
+      .get<{ plugin: PluginSummary; mcpServer?: boolean; mcpWrite?: boolean }>(
+        `/api/plugins/${id}`,
+        controller.signal,
+      )
+      .then(({ plugin: p, mcpServer: server, mcpWrite: write }) => {
         setPlugin(p);
         setMcp(p.mcpEnabled ?? false);
         // Na edição vale o que está gravado; `isNew` só existe na revisão.
-        setOff(toolsOff(p.mcpTools));
+        setOff(toolsOff(p));
         setMcpServer(server !== false);
+        setMcpWrite(write !== false);
         setEnabled(p.status === 'enabled');
         setValues(toFormValues(p.settingsSchema, p.settings));
       })
@@ -95,7 +102,7 @@ export function PluginForm() {
     toSettings(schema, toFormValues(schema, plugin.settings)),
   );
   const statusChanged = enabled !== (plugin.status === 'enabled');
-  const tools = plugin.mcpTools ?? [];
+  const tools = allTools(plugin);
   const toolsChanged = !sameJson(
     tools.filter((t) => off.has(t.name)).map((t) => t.name),
     tools.filter((t) => t.enabled === false).map((t) => t.name),
@@ -124,7 +131,7 @@ export function PluginForm() {
       if (mcpChanged) {
         await api.put(
           `/api/plugins/${plugin.id}/mcp`,
-          { enabled: mcp, disabledTools: [...off] },
+          { enabled: mcp, ...toolChoice(plugin, off) },
           statusChanged
             ? { silentSuccess: true }
             : {
@@ -294,10 +301,12 @@ export function PluginForm() {
             </label>
           </FormSection>
           <McpSection
-            tools={tools}
+            tools={plugin.mcpTools ?? []}
+            writeTools={plugin.mcpWriteTools ?? []}
             enabled={mcp}
             off={off}
             serverOn={mcpServer}
+            writeOn={mcpWrite}
             disabled={!can('plugin:enable')}
             onChange={setMcp}
             onOffChange={setOff}

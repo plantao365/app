@@ -38,6 +38,8 @@ export interface PluginReview {
   permissions: { key: string; label: string; description: string }[];
   /** Ausente em API anterior ao kernel 2.11.0. */
   mcpTools?: McpTool[];
+  /** Ausente em API anterior ao kernel 2.12.0. */
+  mcpWriteTools?: McpTool[];
   mcpEnabled?: boolean;
 }
 
@@ -50,9 +52,37 @@ export interface McpTool {
   isNew?: boolean;
 }
 
+type WithTools = Pick<PluginReview, 'mcpTools' | 'mcpWriteTools'>;
+
+/** Consultas e alterações; o nome não se repete entre elas. */
+export const allTools = ({ mcpTools = [], mcpWriteTools = [] }: WithTools) => [
+  ...mcpTools,
+  ...mcpWriteTools,
+];
+
 /** Ferramentas que começam desmarcadas: as já desligadas e as que a atualização acrescenta. */
-export const toolsOff = (tools: McpTool[] = []) =>
-  new Set(tools.filter((t) => t.enabled === false || t.isNew).map((t) => t.name));
+export const toolsOff = (plugin: WithTools) =>
+  new Set(
+    allTools(plugin)
+      .filter((t) => t.enabled === false || t.isNew)
+      .map((t) => t.name),
+  );
+
+/** A escolha como a API a guarda: consultas desligadas e alterações ligadas. */
+export const toolChoice = (
+  { mcpTools = [], mcpWriteTools = [] }: WithTools,
+  off: ReadonlySet<string>,
+) => ({
+  disabledTools: mcpTools.map((t) => t.name).filter((name) => off.has(name)),
+  writeTools: mcpWriteTools.map((t) => t.name).filter((name) => !off.has(name)),
+});
+
+/** `toolChoice` e a chave geral, no corpo da instalação e da atualização. */
+export const installMcp = (review: WithTools, enabled: boolean, off: ReadonlySet<string>) => {
+  if (allTools(review).length === 0) return {};
+  const { disabledTools, writeTools } = toolChoice(review, off);
+  return { mcpEnabled: enabled, mcpDisabledTools: disabledTools, mcpWriteTools: writeTools };
+};
 
 /** Listas longas começam recolhidas, salvo se há algo para o administrador ver. */
 export const opensByDefault = (count: number, needsAttention: boolean) =>
@@ -80,6 +110,8 @@ export interface PluginSummary {
   requires: PluginCoreAccess[];
   /** Ausentes em API anterior ao kernel 2.11.0. */
   mcpTools?: McpTool[];
+  /** Ausente em API anterior ao kernel 2.12.0. */
+  mcpWriteTools?: McpTool[];
   mcpEnabled?: boolean;
   active: boolean;
   installedAt: string;

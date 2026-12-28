@@ -16,6 +16,7 @@ export {
 } from './store.js';
 export {
   KERNEL_API_VERSION,
+  pathParams,
   PluginError,
   type PluginManifest,
   type PluginStatus,

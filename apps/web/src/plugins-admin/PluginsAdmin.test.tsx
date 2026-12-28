@@ -368,7 +368,41 @@ describe('MCP do plugin', () => {
     await user.click(screen.getByRole('button', { name: 'Salvar' }));
     await screen.findByText('lista');
     expect(writes(fetchMock)).toEqual([
-      ['/api/plugins/contacts/mcp', 'PUT', JSON.stringify({ enabled: false, disabledTools: [] })],
+      [
+        '/api/plugins/contacts/mcp',
+        'PUT',
+        JSON.stringify({ enabled: false, disabledTools: [], writeTools: [] }),
+      ],
+    ]);
+  });
+
+  it('liga uma alteração de plugin sem consultas e avisa se a instalação não permite', async () => {
+    const mcpWriteTools = [
+      { name: 'contacts_add', description: 'Cria.', sharesContactData: false, enabled: false },
+    ];
+    const fetchMock = mockApi((url) =>
+      url === '/api/plugins/contacts'
+        ? json({
+            plugin: plugin({ mcpTools: [], mcpWriteTools, mcpEnabled: true }),
+            mcpServer: true,
+            mcpWrite: false,
+          })
+        : undefined,
+    );
+    const user = userEvent.setup();
+    open();
+    const box = await screen.findByRole('checkbox', { name: 'contacts_add' });
+    expect((box as HTMLInputElement).checked).toBe(false);
+    expect(screen.getByText(/Elas estão desligadas nesta instalação/)).toBeTruthy();
+    await user.click(box);
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+    await screen.findByText('lista');
+    expect(writes(fetchMock)).toEqual([
+      [
+        '/api/plugins/contacts/mcp',
+        'PUT',
+        JSON.stringify({ enabled: true, disabledTools: [], writeTools: ['contacts_add'] }),
+      ],
     ]);
   });
 

@@ -6,7 +6,7 @@ import { recordAudit } from '../audit/index.js';
 import type { AuthUser } from '../auth/types.js';
 import type { Sql } from '../db.js';
 import type { Logger } from '../logger.js';
-import type { PluginMcpTool } from '../plugins/index.js';
+import { pathParams, type PluginMcpTool } from '../plugins/index.js';
 import { loadTokenUser, oauthUrls, supportedScopes, WRITE_SCOPE } from '../oauth/index.js';
 import { permissionsOfUser } from '../permissions/index.js';
 import { IMPACT_CONFIRM_PARAM, IMPACT_CONFIRMATION_ERROR } from '../schedule-impact/index.js';
@@ -85,18 +85,18 @@ async function callTool(
       true,
     );
   }
-  const params: Record<string, unknown> = {};
-  let path = tool.path;
-  for (const [key, value] of Object.entries(rest)) {
-    if (value === undefined) continue;
-    if (!path.includes(`:${key}`)) {
-      params[key] = value;
-      continue;
-    }
-    // `.` e `..` mudariam o caminho despachado.
-    if (value === '.' || value === '..') return reply('Argumento inválido.', true);
-    path = path.replace(`:${key}`, encodeURIComponent(String(value)));
+  const inPath = pathParams(tool.path);
+  // `.` e `..` mudariam o caminho despachado.
+  if (inPath.some((key) => rest[key] === '.' || rest[key] === '..')) {
+    return reply('Argumento inválido.', true);
   }
+  const path = tool.path
+    .split('/')
+    .map((s) => (s.startsWith(':') ? encodeURIComponent(String(rest[s.slice(1)])) : s))
+    .join('/');
+  const params = Object.fromEntries(
+    Object.entries(rest).filter(([key, value]) => value !== undefined && !inPath.includes(key)),
+  );
   const query = new URLSearchParams();
   if (!tool.method) {
     for (const [key, value] of Object.entries(params)) query.set(key, String(value));
@@ -123,16 +123,23 @@ async function callTool(
   return reply(JSON.stringify(redact(body, tool.sharesContactData)), !res.ok);
 }
 
-const toMcpTool = ({ permission, path, ...tool }: PluginMcpTool): McpTool => ({
+const INPUT_TYPES = {
+  string: z.string(),
+  integer: z.number().int(),
+  boolean: z.boolean(),
+  date: z.iso.date(),
+};
+
+const toMcpTool = ({ permission, input = [], ...tool }: PluginMcpTool): McpTool => ({
   ...tool,
-  path,
   permissions: [permission],
-  input: Object.fromEntries(
-    [...path.matchAll(/:([A-Za-z0-9_-]+)/g)].map((match) => [
-      match[1]!,
-      z.string().min(1).max(200),
-    ]),
-  ),
+  input: Object.fromEntries([
+    ...pathParams(tool.path).map((name) => [name, z.string().min(1).max(200)] as const),
+    ...input.map(({ name, type, required, description }) => {
+      const field = required ? INPUT_TYPES[type] : INPUT_TYPES[type].optional();
+      return [name, field.describe(description)] as const;
+    }),
+  ]),
 });
 
 export function createMcpRouter({
@@ -178,11 +185,10 @@ export function createMcpRouter({
       ...(await permissionsOfUser(db, user.id)),
       ...(await resolveTeamAccess(db, user)).permissions,
     ]);
-    const tools = [
-      ...READ_TOOLS,
-      ...(writeEnabled && scopes.includes(WRITE_SCOPE) ? WRITE_TOOLS : []),
-      ...(await pluginTools()).map(toMcpTool),
-    ];
+    const canWrite = writeEnabled && scopes.includes(WRITE_SCOPE);
+    const tools = [...READ_TOOLS, ...WRITE_TOOLS, ...(await pluginTools()).map(toMcpTool)].filter(
+      (tool) => canWrite || !tool.method,
+    );
     const handler = createMcpHandler(
       () => {
         const server = new McpServer({ name: 'plantao365', version });

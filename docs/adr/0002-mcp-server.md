@@ -58,10 +58,11 @@ remotos com OAuth (ou sem autenticação): não aceita token fixo.
 
 1. OAuth, `/mcp` e leitura do core.
 2. Escrita, com escopo próprio, `confirm` e `confirmImpact` como parâmetros da ferramenta. Cobre
-   exceções de membro, trocas e escala (gerar rascunho, alterar plantão e publicar); plugins entram
-   na [issue 193](https://github.com/plantao365/app/issues/193).
-3. Ferramentas de plugins declaradas no manifesto (`mcpTools`), revisadas na instalação
-   (kernel 2.11.0).
+   exceções de membro, trocas e escala (gerar rascunho, alterar plantão e publicar).
+3. Ferramentas de plugins declaradas no manifesto, revisadas na instalação: consultas em `mcpTools`
+   (kernel 2.11.0) e alterações em `mcpWriteTools` (kernel 2.12.0), estas desligadas até o
+   administrador ligar. A chave é separada porque o kernel 2.11.0 ignoraria um `method` em
+   `mcpTools` e publicaria a rota de alteração como consulta.
 4. Client ID Metadata Documents.
 
 Os tokens de API (contas de serviço, para automação) não valem em `/mcp` nem aprovam consentimento:

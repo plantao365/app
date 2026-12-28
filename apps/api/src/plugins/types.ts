@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { settingsSchemaSchema, type SettingsSchema } from './settings-schema.js';
 
 /** Versão do contrato do kernel (ver packages/plugin-sdk). Mude o major ao quebrar o contrato. */
-export const KERNEL_API_VERSION = '2.11.0';
+export const KERNEL_API_VERSION = '2.12.0';
 
 export const PLUGIN_STATUSES = ['installed', 'enabled', 'disabled', 'failed'] as const;
 export type PluginStatus = (typeof PLUGIN_STATUSES)[number];
@@ -59,18 +59,52 @@ export type PluginNavGroupDeclaration = z.infer<typeof pluginNavGroupSchema>;
 /** Segmentos fixos ou `:param`, relativos a /api/extensions/<id>. */
 const PLUGIN_ROUTE = /^(\/(:?[A-Za-z0-9_-]+))+$/;
 
-/** Ferramenta MCP do plugin (kernel 2.11.0): uma rota GET dele, oferecida a assistentes de IA. */
-export const pluginMcpToolSchema = z.object({
+/** Nomes dos `:param` de um caminho. */
+export const pathParams = (path: string): string[] =>
+  path
+    .split('/')
+    .filter((segment) => segment.startsWith(':'))
+    .map((segment) => segment.slice(1));
+
+const mcpToolShape = z.object({
   name: z.string().regex(/^[a-z][a-z0-9_]{0,29}$/, 'name em snake_case (ex.: list_contacts)'),
   description: z.string().trim().min(1).max(300),
   /** Os `:param` do caminho viram argumentos obrigatórios da ferramenta. */
   path: z.string().max(200).regex(PLUGIN_ROUTE),
   /** Uma das declaradas em `permissions`; só quem a tem vê a ferramenta. */
   permission: z.object({ resource: z.string(), action: z.string() }),
+});
+
+/** Ferramenta MCP do plugin (kernel 2.11.0): uma rota GET dele, oferecida a assistentes de IA. */
+export const pluginMcpToolSchema = mcpToolShape.extend({
   /** Entrega e-mail e telefone ao assistente; sem isso o kernel os remove da resposta. */
   sharesContactData: z.boolean().optional(),
 });
 export type PluginMcpToolDeclaration = z.infer<typeof pluginMcpToolSchema>;
+
+/**
+ * Ferramenta MCP de alteração (kernel 2.12.0). Chave separada de `mcpTools` de propósito: o kernel
+ * 2.11.0 ignoraria um `method` ali e publicaria a rota como consulta.
+ */
+export const pluginMcpWriteToolSchema = mcpToolShape.extend({
+  method: z.enum(['POST', 'PUT', 'PATCH', 'DELETE']),
+  /** Argumentos além dos `:param`; vão no corpo da requisição. */
+  input: z
+    .array(
+      z.object({
+        name: z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,39}$/),
+        type: z.enum(['string', 'integer', 'boolean', 'date']),
+        required: z.boolean().optional(),
+        description: z.string().trim().min(1).max(300),
+      }),
+    )
+    .max(20)
+    .optional(),
+});
+export type PluginMcpWriteToolDeclaration = z.infer<typeof pluginMcpWriteToolSchema>;
+
+/** Acrescentados pelo servidor MCP às ferramentas; o plugin não pode declará-los. */
+const MCP_RESERVED_ARGS = ['confirm', 'confirmImpact', 'teamId'];
 
 const manifestShape = z.object({
   id: z
@@ -169,20 +203,36 @@ const manifestShape = z.object({
     })
     .optional(),
   mcpTools: z.array(pluginMcpToolSchema).max(20).optional(),
+  mcpWriteTools: z.array(pluginMcpWriteToolSchema).max(20).optional(),
 });
 
 export const pluginManifestSchema = manifestShape.superRefine((manifest, ctx) => {
   const declared = new Set((manifest.permissions ?? []).map((p) => `${p.resource}:${p.action}`));
   const names = new Set<string>();
-  (manifest.mcpTools ?? []).forEach((tool, index) => {
-    const issue = (field: string, message: string) =>
-      ctx.addIssue({ code: 'custom', path: ['mcpTools', index, field], message });
-    if (names.has(tool.name)) issue('name', `ferramenta duplicada: ${tool.name}`);
-    names.add(tool.name);
-    // Clientes MCP limitam o nome publicado (`<id>_<name>`) a 64 caracteres.
-    if (`${manifest.id}_${tool.name}`.length > 64) issue('name', 'nome longo demais');
-    const key = `${tool.permission.resource}:${tool.permission.action}`;
-    if (!declared.has(key)) issue('permission', `permissão não declarada: ${key}`);
+  for (const list of ['mcpTools', 'mcpWriteTools'] as const) {
+    (manifest[list] ?? []).forEach((tool, index) => {
+      const issue = (field: string, message: string) =>
+        ctx.addIssue({ code: 'custom', path: [list, index, field], message });
+      if (names.has(tool.name)) issue('name', `ferramenta duplicada: ${tool.name}`);
+      names.add(tool.name);
+      // Clientes MCP limitam o nome publicado (`<id>_<name>`) a 64 caracteres.
+      if (`${manifest.id}_${tool.name}`.length > 64) issue('name', 'nome longo demais');
+      const key = `${tool.permission.resource}:${tool.permission.action}`;
+      if (!declared.has(key)) issue('permission', `permissão não declarada: ${key}`);
+    });
+  }
+  (manifest.mcpWriteTools ?? []).forEach((tool, index) => {
+    const used = new Set(MCP_RESERVED_ARGS);
+    for (const arg of [...pathParams(tool.path), ...(tool.input ?? []).map((i) => i.name)]) {
+      if (used.has(arg)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['mcpWriteTools', index, 'input'],
+          message: `argumento repetido ou reservado: ${arg}`,
+        });
+      }
+      used.add(arg);
+    }
   });
 });
 export type PluginManifest = z.infer<typeof pluginManifestSchema>;
@@ -202,7 +252,7 @@ export interface PluginMcpToolSummary {
   sharesContactData: boolean;
   /** Nome da permissão que o usuário precisa ter para usar a ferramenta. */
   permissionLabel: string;
-  /** Falso quando o administrador desligou esta ferramenta. */
+  /** Consulta: falso se o administrador a desligou. Alteração: verdadeiro só se ele a ligou. */
   enabled: boolean;
   /** Na revisão de uma atualização: a versão instalada não tinha a ferramenta. */
   isNew: boolean;
@@ -222,6 +272,8 @@ export interface PluginSummary {
   requires: PluginCoreAccessSummary[];
   /** Ferramentas que o plugin oferece a assistentes de IA; vazio = não implementa MCP. */
   mcpTools: PluginMcpToolSummary[];
+  /** Ferramentas de alteração; nascem desligadas. */
+  mcpWriteTools: PluginMcpToolSummary[];
   /** Escolha do administrador; desligado, as ferramentas não são publicadas. */
   mcpEnabled: boolean;
   /** Carregado nesta instância da API. */

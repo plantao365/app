@@ -12,7 +12,7 @@ import { api } from '../api/client';
 import { usePermissions } from '../auth/usePermissions';
 import { AccessDialog, AccessSummary, hasPersonalData } from './AccessDialog';
 import { PLUGIN_UPLOAD_PATH, pluginAdminPath, pluginUpdatePath } from './paths';
-import { STATUS_LABELS, type PluginStatus, type PluginSummary } from './types';
+import { STATUS_LABELS, allTools, type PluginStatus, type PluginSummary } from './types';
 import './plugins-admin.css';
 
 /** Plugins instalados: versão, situação e resumo de acesso. A gestão fica no formulário. */
@@ -152,7 +152,7 @@ export function PluginsList() {
                           </>
                         )}
                       </td>
-                      <td>{p.mcpTools?.length ? (p.mcpEnabled ? 'Ativo' : 'Desativado') : '—'}</td>
+                      <td>{allTools(p).length ? (p.mcpEnabled ? 'Ativo' : 'Desativado') : '—'}</td>
                       <td className="ui-col-actions">
                         {p.requires.length > 0 && (
                           <button

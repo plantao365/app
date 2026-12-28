@@ -7,7 +7,7 @@ import { AccessReview } from './AccessReview';
 import { LoadError } from './LoadError';
 import { McpSection } from './McpSection';
 import { pluginAdminPath, pluginsTabPath } from './paths';
-import { toolsOff, type PluginReview, type StoreItem } from './types';
+import { allTools, installMcp, toolsOff, type PluginReview, type StoreItem } from './types';
 import { useLoad } from './useLoad';
 
 /** Detalhe de um plugin da loja: escolhe a versão e instala (ou atualiza). */
@@ -22,6 +22,7 @@ export function StorePluginForm() {
   const [granted, setGranted] = useState<ReadonlySet<string>>(new Set());
   const [mcp, setMcp] = useState(true);
   const [mcpServer, setMcpServer] = useState(true);
+  const [mcpWrite, setMcpWrite] = useState(true);
   const [off, setOff] = useState<ReadonlySet<string>>(new Set());
   const { reload } = usePlugins();
   const item = data?.plugins.find((p) => p.id === id);
@@ -52,17 +53,18 @@ export function StorePluginForm() {
     try {
       let grants: string[] | undefined;
       if (!review) {
-        const result = await api.post<{ review: PluginReview; mcpServer?: boolean }>(
-          `/api/plugins/catalog/${item.id}/inspect`,
-          { version },
-          { silentSuccess: true },
-        );
-        const { requires, mcpTools } = result.review;
-        if (requires.length > 0 || mcpTools?.length) {
+        const result = await api.post<{
+          review: PluginReview;
+          mcpServer?: boolean;
+          mcpWrite?: boolean;
+        }>(`/api/plugins/catalog/${item.id}/inspect`, { version }, { silentSuccess: true });
+        const { requires } = result.review;
+        if (requires.length > 0 || allTools(result.review).length > 0) {
           setReview(result.review);
           setMcp(result.review.mcpEnabled ?? true);
-          setOff(toolsOff(mcpTools));
+          setOff(toolsOff(result.review));
           setMcpServer(result.mcpServer !== false);
+          setMcpWrite(result.mcpWrite !== false);
           setGranted(new Set(requires.filter((r) => r.granted).map((r) => r.scope)));
           return;
         }
@@ -72,7 +74,7 @@ export function StorePluginForm() {
       await api.post(`/api/plugins/catalog/${item.id}/install`, {
         version,
         ...(grants && { grants }),
-        ...(review?.mcpTools?.length && { mcpEnabled: mcp, mcpDisabledTools: [...off] }),
+        ...(review && installMcp(review, mcp, off)),
       });
       void navigate(pluginAdminPath(item.id));
     } catch {
@@ -134,12 +136,14 @@ export function StorePluginForm() {
           </p>
         )}
       </FormSection>
-      {review?.mcpTools && review.mcpTools.length > 0 && (
+      {review && allTools(review).length > 0 && (
         <McpSection
-          tools={review.mcpTools}
+          tools={review.mcpTools ?? []}
+          writeTools={review.mcpWriteTools ?? []}
           enabled={mcp}
           off={off}
           serverOn={mcpServer}
+          writeOn={mcpWrite}
           onChange={setMcp}
           onOffChange={setOff}
         />
