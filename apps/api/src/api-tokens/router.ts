@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { requirePermission, type AuthEnv } from '../auth/index.js';
 import type { Sql } from '../db.js';
-import { RolesError } from '../roles/index.js';
+import { listRoles, RolesError } from '../roles/index.js';
 import {
   apiTokenInputSchema,
   apiTokenUpdateSchema,
@@ -25,6 +25,13 @@ export function createApiTokensRouter({ db }: { db: Sql }): Hono<AuthEnv> {
 
   router.get('/api-tokens', requirePermission('api-token:view'), async (c) =>
     c.json(await listApiTokens(db)),
+  );
+
+  // Só id e nome: quem gerencia tokens não precisa de `role:view` para escolher o papel.
+  router.get(
+    '/api-tokens/roles',
+    requirePermission('api-token:view', 'api-token:create', 'api-token:edit'),
+    async (c) => c.json((await listRoles(db)).map(({ id, name }) => ({ id, name }))),
   );
 
   router.post('/api-tokens', requirePermission('api-token:create'), async (c) => {

@@ -4,9 +4,8 @@ import { ConfirmDialog, FormActions, FormPage, FormSection } from '@plantao365/w
 import { api } from '../api/client';
 import { usePermissions } from '../auth/usePermissions';
 import { useLoad } from '../plugins-admin/useLoad';
-import type { Role } from '../roles-admin/types';
 import { API_TOKENS_PATH } from './paths';
-import { formatTokenDate, MAX_EXPIRES_DAYS, type ApiToken } from './types';
+import { formatTokenDate, MAX_EXPIRES_DAYS, type ApiToken, type ApiTokenRole } from './types';
 
 const crumbs = (label: string) => [
   { label: 'Perfil', to: '/profile' },
@@ -24,8 +23,11 @@ export function ApiTokenForm() {
   const navigate = useNavigate();
   const { can } = usePermissions();
   const fieldId = useId();
-  const { data: roles, error: rolesError } = useLoad<Role[]>('/api/roles');
-  const { data: tokens, error: tokensError } = useLoad<ApiToken[]>('/api/api-tokens');
+  const { data: roles, error: rolesError } = useLoad<ApiTokenRole[]>('/api/api-tokens/roles');
+  // A criação não lê a lista: quem só tem `api-token:create` não pode listar.
+  const { data: tokens, error: tokensError } = useLoad<ApiToken[]>(
+    isNew ? null : '/api/api-tokens',
+  );
   // null = ainda não editado: vale o que veio do registro.
   const [nameInput, setName] = useState<string | null>(null);
   const [roleInput, setRoleId] = useState<string | null>(null);
@@ -146,7 +148,7 @@ export function ApiTokenForm() {
       </FormPage>
     );
   }
-  if (!roles || !tokens) {
+  if (!roles || (!isNew && !tokens)) {
     return (
       <p className="status" role="status">
         Carregando…

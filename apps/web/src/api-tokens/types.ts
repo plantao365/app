@@ -7,6 +7,11 @@ export interface ApiToken {
   revokedAt: string | null;
 }
 
+export interface ApiTokenRole {
+  id: string;
+  name: string;
+}
+
 export type ApiTokenStatus = 'active' | 'expired';
 
 export const STATUS_LABEL: Record<ApiTokenStatus, string> = {
