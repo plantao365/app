@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import type { Hono } from 'hono';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../app.js';
 import type { AuthOptions } from '../auth/index.js';
 import { createLogger } from '../logger.js';
@@ -16,7 +16,7 @@ import {
 import { encodePackage } from '../plugins/package.js';
 import { PluginRegistry } from '../plugins/index.js';
 import { pluginManifestSchema } from '../plugins/types.js';
-import { csrfHeaders, loginAs, type TestUser } from '../test-app.js';
+import { csrfHeaders, DEFAULT_TEAM_ID, loginAs, type TestUser } from '../test-app.js';
 import { createTestDb, TEST_DATABASE_URL, type TestDb } from '../test-utils.js';
 import { redact } from './router.js';
 
@@ -94,17 +94,22 @@ describe('mcpTools no manifesto', () => {
 describe.skipIf(!TEST_DATABASE_URL)('OAuth e MCP', () => {
   let t: TestDb;
   let app: Hono;
+  /** Mesmo banco, com `MCP_WRITE_ENABLED` desligado. */
+  let readOnlyApp: Hono;
   let member: TestUser;
   let clientId: string;
 
   beforeAll(async () => {
     t = await createTestDb();
-    app = createApp({
-      logger: createLogger({ level: 'silent' }),
-      db: t.sql,
-      authOptions,
-      mcp: { publicUrl: BASE },
-    });
+    const build = (writeEnabled: boolean) =>
+      createApp({
+        logger: createLogger({ level: 'silent' }),
+        db: t.sql,
+        authOptions,
+        mcp: { publicUrl: BASE, writeEnabled },
+      });
+    app = build(true);
+    readOnlyApp = build(false);
     member = await loginAs(t.sql, { email: 'membro@example.com' });
     const res = await app.request('/oauth/register', {
       method: 'POST',
@@ -125,7 +130,13 @@ describe.skipIf(!TEST_DATABASE_URL)('OAuth e MCP', () => {
       body: new URLSearchParams(body).toString(),
     });
 
-  async function authorize(): Promise<string> {
+  /** `scope` é o que o cliente pede; `allowWrite`, o que a pessoa marca no consentimento. */
+  interface Consent {
+    scope?: string;
+    allowWrite?: boolean;
+  }
+
+  async function authorize({ scope, allowWrite }: Consent = {}): Promise<string> {
     const query = new URLSearchParams({
       response_type: 'code',
       client_id: clientId,
@@ -134,6 +145,7 @@ describe.skipIf(!TEST_DATABASE_URL)('OAuth e MCP', () => {
       code_challenge_method: 'S256',
       resource: `${BASE}/mcp`,
       state: 'abc',
+      ...(scope && { scope }),
     });
     const start = await app.request(`/oauth/authorize?${query}`);
     expect(start.status).toBe(302);
@@ -141,7 +153,7 @@ describe.skipIf(!TEST_DATABASE_URL)('OAuth e MCP', () => {
     const decision = await app.request(`/api/oauth/requests/${id}`, {
       method: 'POST',
       headers: { ...csrfHeaders, cookie: member.cookie, 'content-type': 'application/json' },
-      body: JSON.stringify({ approve: true }),
+      body: JSON.stringify({ approve: true, allowWrite }),
     });
     const { redirectTo } = (await decision.json()) as { redirectTo: string };
     const url = new URL(redirectTo);
@@ -159,14 +171,14 @@ describe.skipIf(!TEST_DATABASE_URL)('OAuth e MCP', () => {
       code_verifier: verifier,
     });
 
-  async function connect() {
-    const res = await exchange(await authorize());
+  async function connect(consent?: Consent) {
+    const res = await exchange(await authorize(consent));
     expect(res.status).toBe(200);
-    return (await res.json()) as { access_token: string; refresh_token: string };
+    return (await res.json()) as { access_token: string; refresh_token: string; scope: string };
   }
 
-  const rpc = (accessToken: string | null, method: string, params: object = {}) =>
-    app.request('/mcp', {
+  const rpc = (accessToken: string | null, method: string, params: object = {}, target = app) =>
+    target.request('/mcp', {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -253,8 +265,9 @@ describe.skipIf(!TEST_DATABASE_URL)('OAuth e MCP', () => {
       state: null,
       codeChallenge: CHALLENGE,
       resource: `${BASE}/mcp`,
+      scopes: ['plantao:read'],
     });
-    const decision = { id, userId: service.id, approve: true, issuer: BASE };
+    const decision = { id, userId: service.id, approve: true, allowWrite: false, issuer: BASE };
     expect(await decideRequest(t.sql, decision)).toBeNull();
   });
 
@@ -268,6 +281,150 @@ describe.skipIf(!TEST_DATABASE_URL)('OAuth e MCP', () => {
       await app.request(`/api/me/connections/${c.id}`, { method: 'DELETE', headers });
     }
     expect((await rpc(access_token, 'tools/list')).status).toBe(401);
+  });
+
+  describe('ferramentas de alteração', () => {
+    const WRITE = { scope: 'plantao:read plantao:write', allowWrite: true };
+    const SHIFT_DATE = '2099-03-03';
+    const vacation = { kind: 'vacation', startDate: '2099-03-02', endDate: '2099-03-06' };
+
+    interface Tool {
+      name: string;
+      annotations: object;
+      inputSchema: { properties: object };
+    }
+    const toolsOf = async (accessToken: string, target = app) =>
+      (await result<{ tools: Tool[] }>(await rpc(accessToken, 'tools/list', {}, target))).tools;
+    const names = async (accessToken: string, target = app) =>
+      (await toolsOf(accessToken, target)).map((tool) => tool.name);
+
+    const create = async (accessToken: string, args: object, target = app) => {
+      const called = await result<{ content: { text: string }[]; isError?: boolean }>(
+        await rpc(
+          accessToken,
+          'tools/call',
+          { name: 'create_unavailability', arguments: args },
+          target,
+        ),
+      );
+      return { failed: called.isError === true, text: called.content[0]!.text };
+    };
+    const saved = () => t.sql<{ user_id: string; note: string | null }[]>`
+      select user_id, note from unavailabilities`;
+    const audited = () => t.sql<{ actor_id: string; entity_id: string; after: object }[]>`
+      select actor_id, entity_id, after from audit_log
+      where action = 'mcp.tool_call' and id > ${lastAudit} order by id`;
+
+    // `audit_log` não aceita truncate: cada teste olha só o que veio depois.
+    let lastAudit = '0';
+    beforeEach(async () => {
+      await t.sql`truncate unavailabilities, schedules cascade`;
+      const [last] = await t.sql<{ id: string }[]>`
+        select coalesce(max(id), 0)::text as id from audit_log`;
+      lastAudit = last!.id;
+    });
+
+    it('só libera a escrita que o cliente pediu e a pessoa marcou', async () => {
+      const cases: [Consent, string][] = [
+        [{}, 'plantao:read'],
+        [{ scope: 'plantao:write' }, 'plantao:read'],
+        [{ allowWrite: true }, 'plantao:read'],
+        [{ scope: 'plantao:write outro', allowWrite: true }, 'plantao:read plantao:write'],
+      ];
+      for (const [consent, scope] of cases) {
+        const tokens = await connect(consent);
+        expect(tokens.scope).toBe(scope);
+        expect((await names(tokens.access_token)).includes('create_unavailability')).toBe(
+          scope.includes('plantao:write'),
+        );
+      }
+    });
+
+    it('o refresh mantém o escopo concedido', async () => {
+      const first = await connect(WRITE);
+      const res = await token({
+        grant_type: 'refresh_token',
+        refresh_token: first.refresh_token,
+        client_id: clientId,
+      });
+      expect(await res.json()).toMatchObject({ scope: WRITE.scope });
+    });
+
+    it('com a escrita desligada, nem o token com escopo altera', async () => {
+      const { access_token } = await connect(WRITE);
+      expect(await names(access_token, readOnlyApp)).not.toContain('create_unavailability');
+      await create(access_token, { ...vacation, confirm: true }, readOnlyApp).catch(() => null);
+      expect(await saved()).toHaveLength(0);
+      const meta = await readOnlyApp.request('/.well-known/oauth-protected-resource/mcp');
+      expect(await meta.json()).toMatchObject({ scopes_supported: ['plantao:read'] });
+    });
+
+    it('anuncia que altera e pede confirmação nos argumentos', async () => {
+      const { access_token } = await connect(WRITE);
+      const tools = await toolsOf(access_token);
+      const write = tools.find((tool) => tool.name === 'create_unavailability')!;
+      expect(write.annotations).toEqual({ readOnlyHint: false, destructiveHint: false });
+      expect(Object.keys(write.inputSchema.properties)).toEqual(
+        expect.arrayContaining(['confirm', 'confirmImpact']),
+      );
+      const read = tools.find((tool) => tool.name === 'my_shifts')!;
+      expect(Object.keys(read.inputSchema.properties)).not.toContain('confirm');
+    });
+
+    it('sem confirm nada é gravado, nem com confirmImpact', async () => {
+      const { access_token } = await connect(WRITE);
+      for (const extra of [{}, { confirm: false }, { confirmImpact: true }]) {
+        const called = await create(access_token, { ...vacation, ...extra });
+        expect(called.failed).toBe(true);
+        expect(called.text).toContain('confirm: true');
+      }
+      expect(await saved()).toHaveLength(0);
+      expect(await audited()).toHaveLength(0);
+    });
+
+    it('com confirm grava como a pessoa e marca o assistente na auditoria', async () => {
+      const { access_token } = await connect(WRITE);
+      const called = await create(access_token, { ...vacation, note: '..', confirm: true });
+      expect(called.failed).toBe(false);
+      expect(await saved()).toEqual([{ user_id: member.id, note: '..' }]);
+      expect(await audited()).toEqual([
+        {
+          actor_id: member.id,
+          entity_id: 'create_unavailability',
+          after: { client: 'Teste', ok: true },
+        },
+      ]);
+    });
+
+    it('escala publicada: avisa o impacto e só grava com confirmImpact', async () => {
+      const [schedule] = await t.sql<{ id: string }[]>`
+        insert into schedules (start_date, end_date, status, created_by, team_id)
+        values ('2099-03-01', '2099-03-31', 'published', ${member.id}, ${DEFAULT_TEAM_ID}) returning id`;
+      await t.sql`insert into shifts (schedule_id, date, day_type, hours, user_id)
+        values (${schedule!.id}, ${SHIFT_DATE}, 'weekday', 24, ${member.id})`;
+      const { access_token } = await connect(WRITE);
+
+      const warned = await create(access_token, { ...vacation, confirm: true });
+      expect(warned.failed).toBe(true);
+      expect(warned.text).toContain('Nada foi alterado. 1 plantão publicado');
+      expect(warned.text).toContain(SHIFT_DATE);
+      expect(warned.text).toContain('confirmImpact: true');
+      expect(await saved()).toHaveLength(0);
+
+      const args = { ...vacation, confirm: true, confirmImpact: true };
+      expect((await create(access_token, args)).failed).toBe(false);
+      expect(await saved()).toHaveLength(1);
+    });
+
+    it('a rota continua decidindo: membro não cadastra para colega', async () => {
+      const colleague = await loginAs(t.sql, { email: 'colega@example.com' });
+      const { access_token } = await connect(WRITE);
+      const args = { ...vacation, userId: colleague.id, confirm: true };
+      const called = await create(access_token, args);
+      expect(called.failed).toBe(true);
+      expect(called.text).toContain('forbidden');
+      expect(await saved()).toHaveLength(0);
+    });
   });
 });
 

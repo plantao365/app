@@ -1,4 +1,5 @@
 export {
+  IMPACT_CONFIRM_PARAM,
   IMPACT_CONFIRMATION_ERROR,
   ScheduleImpactConfirmationRequired,
   impactConfirmationResponse,

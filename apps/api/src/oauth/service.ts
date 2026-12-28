@@ -4,7 +4,19 @@ import { hashToken, newToken } from '../auth/sessions.js';
 import type { AuthUser } from '../auth/types.js';
 import type { Sql } from '../db.js';
 
-export const SCOPE = 'plantao:read';
+const READ_SCOPE = 'plantao:read';
+export const WRITE_SCOPE = 'plantao:write';
+
+/** Escopos que a instalação oferece; escrita só com `MCP_WRITE_ENABLED`. */
+export const supportedScopes = (writeEnabled: boolean): string[] =>
+  writeEnabled ? [READ_SCOPE, WRITE_SCOPE] : [READ_SCOPE];
+
+/** Leitura vem sempre; escopo desconhecido é ignorado e a resposta do token diz o que valeu. */
+export const requestedScopes = (scope: string | undefined, writeEnabled: boolean): string[] => {
+  const asked = (scope ?? '').split(' ');
+  return supportedScopes(writeEnabled).filter((s) => s === READ_SCOPE || asked.includes(s));
+};
+
 export const ACCESS_TTL_SECONDS = 3600;
 const REFRESH_TTL_SECONDS = 30 * 24 * 3600;
 const REQUEST_TTL_SECONDS = 600;
@@ -68,14 +80,15 @@ export async function createRequest(
     state: string | null;
     codeChallenge: string;
     resource: string;
+    scopes: string[];
   },
 ): Promise<string> {
   const id = newToken();
   await db`delete from oauth_requests where expires_at <= now()`;
   await db`insert into oauth_requests
-      (id, client_id, redirect_uri, state, code_challenge, resource, expires_at)
+      (id, client_id, redirect_uri, state, code_challenge, resource, scopes, expires_at)
     values (${id}, ${input.clientId}, ${input.redirectUri}, ${input.state},
-      ${input.codeChallenge}, ${input.resource},
+      ${input.codeChallenge}, ${input.resource}, ${input.scopes},
       now() + ${REQUEST_TTL_SECONDS}::int * interval '1 second')`;
   return id;
 }
@@ -83,9 +96,9 @@ export async function createRequest(
 export async function getPendingRequest(
   db: Sql,
   id: string,
-): Promise<{ clientName: string; redirectUri: string } | null> {
-  const [row] = await db<{ clientName: string; redirectUri: string }[]>`
-    select c.name as "clientName", r.redirect_uri as "redirectUri"
+): Promise<{ clientName: string; redirectUri: string; scopes: string[] } | null> {
+  const [row] = await db<{ clientName: string; redirectUri: string; scopes: string[] }[]>`
+    select c.name as "clientName", r.redirect_uri as "redirectUri", r.scopes
     from oauth_requests r join oauth_clients c on c.id = r.client_id
     where r.id = ${id} and r.code_hash is null and r.expires_at > now()`;
   return row ?? null;
@@ -94,7 +107,14 @@ export async function getPendingRequest(
 /** Aprova ou nega o pedido e devolve a URL de retorno ao cliente; `null` se expirou. */
 export async function decideRequest(
   db: Sql,
-  input: { id: string; userId: string; approve: boolean; issuer: string },
+  input: {
+    id: string;
+    userId: string;
+    approve: boolean;
+    /** A pessoa marcou que o assistente pode alterar dados. */
+    allowWrite: boolean;
+    issuer: string;
+  },
 ): Promise<string | null> {
   const code = newToken();
   // Conta de serviço (token de API) não concede acesso: a concessão sobreviveria à revogação.
@@ -103,6 +123,8 @@ export async function decideRequest(
   const [row] = input.approve
     ? await db<{ redirectUri: string; state: string | null }[]>`
         update oauth_requests set user_id = ${input.userId}, code_hash = ${hashToken(code)},
+          scopes = case when ${input.allowWrite} then scopes
+            else array_remove(scopes, ${WRITE_SCOPE}) end,
           expires_at = now() + ${CODE_TTL_SECONDS}::int * interval '1 second'
         where id = ${input.id} and code_hash is null and expires_at > now()
         returning redirect_uri as "redirectUri", state`
@@ -122,9 +144,10 @@ export async function decideRequest(
 export interface TokenPair {
   accessToken: string;
   refreshToken: string;
+  scope: string;
 }
 
-async function issueTokens(db: Sql, grantId: string): Promise<TokenPair> {
+async function issueTokens(db: Sql, grantId: string, scopes: string[]): Promise<TokenPair> {
   const accessToken = newToken();
   const refreshToken = newToken();
   await db`insert into oauth_tokens (hash, grant_id, kind, expires_at) values
@@ -132,7 +155,7 @@ async function issueTokens(db: Sql, grantId: string): Promise<TokenPair> {
       now() + ${ACCESS_TTL_SECONDS}::int * interval '1 second'),
     (${hashToken(refreshToken)}, ${grantId}, 'refresh',
       now() + ${REFRESH_TTL_SECONDS}::int * interval '1 second')`;
-  return { accessToken, refreshToken };
+  return { accessToken, refreshToken, scope: scopes.join(' ') };
 }
 
 const s256 = (verifier: string) => createHash('sha256').update(verifier).digest('base64url');
@@ -150,11 +173,12 @@ export async function exchangeCode(
         challenge: string;
         resource: string;
         userId: string;
+        scopes: string[];
       }[]
     >`
       delete from oauth_requests where code_hash = ${hashToken(input.code)} and expires_at > now()
       returning client_id as "clientId", redirect_uri as "redirectUri",
-        code_challenge as challenge, resource, user_id as "userId"`;
+        code_challenge as challenge, resource, user_id as "userId", scopes`;
     if (
       !row ||
       row.clientId !== input.clientId ||
@@ -164,16 +188,16 @@ export async function exchangeCode(
       return null;
     }
     const [grant] = await tx<{ id: string }[]>`
-      insert into oauth_grants (client_id, user_id, resource)
-      values (${row.clientId}, ${row.userId}, ${row.resource}) returning id`;
+      insert into oauth_grants (client_id, user_id, resource, scopes)
+      values (${row.clientId}, ${row.userId}, ${row.resource}, ${row.scopes}) returning id`;
     await recordAudit(tx, {
       actorId: row.userId,
       action: 'oauth.grant',
       entityType: 'oauth_grant',
       entityId: grant!.id,
-      after: { clientId: row.clientId, scope: SCOPE },
+      after: { clientId: row.clientId, scope: row.scopes.join(' ') },
     });
-    return issueTokens(tx as unknown as Sql, grant!.id);
+    return issueTokens(tx as unknown as Sql, grant!.id, row.scopes);
   });
 }
 
@@ -184,8 +208,8 @@ export async function refreshTokens(
 ): Promise<TokenPair | null> {
   const hash = hashToken(input.refreshToken);
   return db.begin(async (tx) => {
-    const [row] = await tx<{ grantId: string; used: boolean }[]>`
-      select t.grant_id as "grantId", t.used_at is not null as used
+    const [row] = await tx<{ grantId: string; used: boolean; scopes: string[] }[]>`
+      select t.grant_id as "grantId", t.used_at is not null as used, g.scopes
       from oauth_tokens t join oauth_grants g on g.id = t.grant_id
       where t.hash = ${hash} and t.kind = 'refresh' and t.expires_at > now()
         and g.client_id = ${input.clientId}
@@ -197,16 +221,22 @@ export async function refreshTokens(
     }
     await tx`update oauth_tokens set used_at = now() where hash = ${hash}`;
     await tx`delete from oauth_tokens where grant_id = ${row.grantId} and expires_at <= now()`;
-    return issueTokens(tx as unknown as Sql, row.grantId);
+    return issueTokens(tx as unknown as Sql, row.grantId, row.scopes);
   });
 }
 
-/** Usuário ativo dono do token de acesso emitido para `resource`. */
+export interface TokenAccess {
+  user: AuthUser;
+  scopes: string[];
+  clientName: string;
+}
+
+/** Usuário ativo dono do token de acesso emitido para `resource`, com o que ele concedeu. */
 export async function loadTokenUser(
   db: Sql,
   token: string,
   resource: string,
-): Promise<AuthUser | null> {
+): Promise<TokenAccess | null> {
   const [row] = await db<
     {
       id: string;
@@ -217,30 +247,34 @@ export async function loadTokenUser(
       phone: string | null;
       participatesInRotation: boolean;
       remindersEnabled: boolean;
+      scopes: string[];
+      clientName: string;
     }[]
   >`
     select u.id, u.email, u.name, u.role_id as "roleId", u.is_master as "isMaster", u.phone,
       u.participates_in_rotation as "participatesInRotation",
-      u.reminders_enabled as "remindersEnabled"
+      u.reminders_enabled as "remindersEnabled", g.scopes, c.name as "clientName"
     from oauth_tokens t
     join oauth_grants g on g.id = t.grant_id
+    join oauth_clients c on c.id = g.client_id
     join users u on u.id = g.user_id
     where t.hash = ${hashToken(token)} and t.kind = 'access' and t.expires_at > now()
       and g.resource = ${resource} and u.active`;
   if (!row) return null;
-  const { roleId, ...user } = row;
-  return { ...user, globalRoleId: roleId, permissions: [] };
+  const { roleId, scopes, clientName, ...user } = row;
+  return { user: { ...user, globalRoleId: roleId, permissions: [] }, scopes, clientName };
 }
 
 export interface Connection {
   id: string;
   clientName: string;
   createdAt: string;
+  scopes: string[];
 }
 
 export function listConnections(db: Sql, userId: string): Promise<Connection[]> {
   return db<Connection[]>`
-    select g.id, c.name as "clientName", g.created_at as "createdAt"
+    select g.id, c.name as "clientName", g.created_at as "createdAt", g.scopes
     from oauth_grants g join oauth_clients c on c.id = g.client_id
     where g.user_id = ${userId}
       and exists (select 1 from oauth_tokens t where t.grant_id = g.id and t.expires_at > now())

@@ -66,7 +66,7 @@ export interface AppDeps {
   /** Loja de plugins (catálogo). */
   pluginStore?: PluginStore;
   /** Servidor MCP em /mcp, com OAuth (ADR 0002); `publicUrl` é a origem pública da API. */
-  mcp?: { publicUrl: string };
+  mcp?: { publicUrl: string; writeEnabled?: boolean };
 }
 
 export function createApp({
@@ -131,11 +131,16 @@ export function createApp({
     const scheduleImpactNotifier = createScheduleImpactNotifier();
     if (mcp) {
       // Antes do CSRF e da sessão: o cliente MCP não tem cookie e autentica por Bearer.
-      const { publicUrl } = mcp;
-      app.route('/', createOAuthRouter({ db, publicUrl, appBaseUrl: authOptions.appBaseUrl }));
+      const { publicUrl, writeEnabled = false } = mcp;
+      app.route(
+        '/',
+        createOAuthRouter({ db, publicUrl, appBaseUrl: authOptions.appBaseUrl, writeEnabled }),
+      );
       // Rotas REST só para o despacho das ferramentas: o usuário vem do token, nunca da requisição.
       const internal = new Hono<AuthEnv>();
       internal.onError((err, c) => {
+        const confirmation = impactConfirmationResponse(err, c);
+        if (confirmation) return confirmation;
         logger.error({ err, path: c.req.path }, 'unhandled error (mcp)');
         return c.json({ error: 'internal_error' }, 500);
       });
@@ -155,8 +160,13 @@ export function createApp({
           publicUrl,
           allowedOrigins: csrfOrigins,
           ...(plugins && { pluginTools: () => plugins.mcpTools() }),
-          internalGet: async (path, user, headers) =>
-            internal.request(path, { method: 'GET', headers }, { user }),
+          writeEnabled,
+          send: async (method, path, user, headers, body) =>
+            internal.request(
+              path,
+              { method, headers, ...(body !== undefined && { body: JSON.stringify(body) }) },
+              { user },
+            ),
         }),
       );
     }

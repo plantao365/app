@@ -1,1 +1,1 @@
-export { createMcpRouter, type InternalGet } from './router.js';
+export { createMcpRouter, type InternalRequest } from './router.js';

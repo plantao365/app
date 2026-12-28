@@ -1,7 +1,7 @@
 # ADR 0002: servidor MCP na API, com OAuth 2.1
 
 - **Status:** aceito
-- **Data:** 2026-12-26
+- **Data:** 2026-12-26 (fase 2 revista em 2026-12-28)
 
 ## Contexto
 
@@ -25,8 +25,20 @@ remotos com OAuth (ou sem autenticação): não aceita token fixo.
      refresh revoga a concessão inteira.
    - Audiência única: `<URL pública>/mcp`. O token não vale nas rotas `/api`.
 4. **Desligado por padrão** (`MCP_ENABLED`).
-5. **Fase 1 é somente leitura** (escopo `plantao:read`): o despacho interno só faz `GET`.
+5. **Leitura por padrão** (escopo `plantao:read`): sem o escopo de escrita, o despacho interno só
+   faz `GET`.
 6. E-mail, telefone, matrícula e foto são removidos das respostas entregues ao cliente MCP.
+7. **Escrita com três travas**, todas fechadas por padrão:
+   - a instalação liga `MCP_WRITE_ENABLED`;
+   - o cliente pede o escopo `plantao:write` e a pessoa marca "Permitir que faça alterações em meu
+     nome" no consentimento. Conexão anterior continua só leitura até ser refeita;
+   - cada chamada traz `confirm: true`. Sem ele nada é executado e a resposta manda o assistente
+     mostrar à pessoa o que vai mudar e perguntar.
+8. **Impacto em escala publicada** usa a mesma trava do web: a rota responde
+   `schedule_impact_confirmation_required`, nada é gravado, e o assistente só repete com
+   `confirmImpact: true` depois de a pessoa aceitar.
+9. **Auditoria:** a alteração é registrada pela própria rota, em nome da pessoa, e cada chamada
+   confirmada grava também `mcp.tool_call` com a ferramenta, o assistente e se deu certo.
 
 ## Rotas
 
@@ -41,8 +53,9 @@ remotos com OAuth (ou sem autenticação): não aceita token fixo.
 ## Fases
 
 1. OAuth, `/mcp` e leitura do core.
-2. Escrita, com escopo próprio e confirmação de impacto na escala (`input_required`; cliente sem
-   suporte é orientado a confirmar no web).
+2. Escrita, com escopo próprio, `confirm` e `confirmImpact` como parâmetros da ferramenta. Começa
+   por `create_unavailability`; as demais ferramentas entram na
+   [issue 193](https://github.com/plantao365/app/issues/193).
 3. Ferramentas de plugins declaradas no manifesto (`mcpTools`), revisadas na instalação
    (kernel 2.11.0).
 4. Client ID Metadata Documents.
@@ -55,13 +68,19 @@ o acesso via MCP é sempre de uma pessoa.
 - A instalação precisa ser acessível pelo cliente por HTTPS; o ChatGPT chama a partir da internet.
 - Dados da equipe passam a ser enviados ao provedor de IA do cliente conectado (LGPD): por isso o
   recurso nasce desligado e o consentimento é por pessoa.
-- Texto livre (nomes, motivos) pode carregar injeção de prompt; a fase 2 não pode confiar na IA
-  para confirmar escrita.
+- Texto livre (nomes, motivos) pode carregar injeção de prompt.
+- **Limite conhecido da escrita:** quem preenche `confirm` e `confirmImpact` é a IA. Eles evitam
+  engano, mas não provam que a pessoa confirmou; uma IA enganada por texto malicioso pode enviá-los
+  sozinha. O que limita o dano é a permissão da pessoa na rota, a escrita opcional no consentimento,
+  a pergunta do próprio cliente antes de usar a ferramenta, a auditoria e a revogação no perfil.
 - Registro dinâmico é uma rota anônima: tem limite de taxa e de tamanho.
 
 ## Alternativas descartadas
 
 - **Serviço MCP separado:** mais um deploy em instalação de cliente único.
 - **Token pessoal como primeiro mecanismo:** não atende o ChatGPT.
+- **Alteração pendente com confirmação em tela do web:** provaria a confirmação, mas tira a pessoa
+  da conversa a cada alteração e exige tabela, rotas e tela próprias.
+- **`input_required` do protocolo:** depende de suporte do cliente; o parâmetro funciona em todos.
 - **Publicar automaticamente toda rota como ferramenta:** expõe administração e gera ferramentas
   ruins para o modelo.

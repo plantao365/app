@@ -17,8 +17,9 @@ import {
   matchesRedirectUri,
   refreshTokens,
   registerClient,
+  requestedScopes,
   revokeConnection,
-  SCOPE,
+  supportedScopes,
   type TokenPair,
 } from './service.js';
 
@@ -73,12 +74,15 @@ export function createOAuthRouter({
   db,
   publicUrl,
   appBaseUrl,
+  writeEnabled = false,
   now = Date.now,
 }: {
   db: Sql;
   publicUrl: string;
   /** Onde o front está (tela de consentimento). */
   appBaseUrl: string;
+  /** Oferece o escopo de escrita (`MCP_WRITE_ENABLED`). */
+  writeEnabled?: boolean;
   now?: () => number;
 }): Hono {
   const { issuer, resource } = oauthUrls(publicUrl);
@@ -96,7 +100,7 @@ export function createOAuthRouter({
     c.json({
       resource,
       authorization_servers: [issuer],
-      scopes_supported: [SCOPE],
+      scopes_supported: supportedScopes(writeEnabled),
       bearer_methods_supported: ['header'],
       resource_name: 'Plantão365',
     });
@@ -113,7 +117,7 @@ export function createOAuthRouter({
       grant_types_supported: ['authorization_code', 'refresh_token'],
       code_challenge_methods_supported: ['S256'],
       token_endpoint_auth_methods_supported: ['none'],
-      scopes_supported: [SCOPE],
+      scopes_supported: supportedScopes(writeEnabled),
       authorization_response_iss_parameter_supported: true,
     }),
   );
@@ -170,6 +174,7 @@ export function createOAuthRouter({
       state: params.data.state ?? null,
       codeChallenge: params.data.code_challenge,
       resource,
+      scopes: requestedScopes(query.scope, writeEnabled),
     });
     const consent = new URL('/oauth/consent', appBaseUrl);
     consent.searchParams.set('request', id);
@@ -202,7 +207,7 @@ export function createOAuthRouter({
       token_type: 'Bearer',
       expires_in: ACCESS_TTL_SECONDS,
       refresh_token: tokens.refreshToken,
-      scope: SCOPE,
+      scope: tokens.scope,
     });
   });
 
@@ -228,11 +233,14 @@ export function createOAuthConsentRouter({
     return c.json({
       clientName: request.clientName,
       redirectHost: new URL(request.redirectUri).host,
+      scopes: request.scopes,
     });
   });
 
   router.post('/oauth/requests/:id', requireAuth(), async (c) => {
-    const body = z.object({ approve: z.boolean() }).safeParse(await c.req.json().catch(() => null));
+    const body = z
+      .object({ approve: z.boolean(), allowWrite: z.boolean().default(false) })
+      .safeParse(await c.req.json().catch(() => null));
     if (!body.success) {
       return c.json({ error: 'invalid_body', message: 'Informe a decisão.' }, 400);
     }
@@ -240,6 +248,7 @@ export function createOAuthConsentRouter({
       id: c.req.param('id'),
       userId: c.get('user')!.id,
       approve: body.data.approve,
+      allowWrite: body.data.allowWrite,
       issuer,
     });
     return redirectTo ? c.json({ redirectTo }) : expired(c);

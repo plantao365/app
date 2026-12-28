@@ -248,7 +248,12 @@ describe('tela de perfil', () => {
 });
 
 describe('aba de assistentes de IA', () => {
-  const connection = { id: 'c1', clientName: 'Claude Code', createdAt: '2026-12-26T12:00:00Z' };
+  const connection = {
+    id: 'c1',
+    clientName: 'Claude Code',
+    createdAt: '2026-12-26T12:00:00Z',
+    scopes: ['plantao:read', 'plantao:write'],
+  };
 
   it('lista as conexões em aba própria e revoga', async () => {
     const fetchMock = vi.fn((url: string, init?: RequestInit) =>
@@ -263,6 +268,7 @@ describe('aba de assistentes de IA', () => {
     render(<ProfilePage />);
     await user.click(await screen.findByRole('tab', { name: 'Assistentes de IA' }));
     expect(screen.queryByLabelText(/Telefone/)).toBeNull();
+    expect(screen.getByRole('cell', { name: 'Consulta e alteração' })).toBeTruthy();
     await user.type(screen.getByPlaceholderText('Buscar por assistente'), 'outro');
     expect(screen.getByText('Nenhum registro encontrado para os filtros aplicados.')).toBeTruthy();
     await user.clear(screen.getByPlaceholderText('Buscar por assistente'));
