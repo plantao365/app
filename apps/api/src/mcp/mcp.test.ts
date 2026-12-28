@@ -502,8 +502,15 @@ describe.skipIf(!TEST_DATABASE_URL)('OAuth e MCP', () => {
       const statusOf = async () =>
         (await t.sql<{ status: string }[]>`select status from swaps`)[0]!.status;
 
-      it('só o gestor vê as ferramentas de decisão, e só exclusão é destrutiva', async () => {
-        const decisions = ['approve_swap', 'reject_swap'];
+      it('só o gestor vê as ferramentas de decisão e de escala, e só exclusão é destrutiva', async () => {
+        const decisions = [
+          'approve_swap',
+          'reject_swap',
+          'generate_schedule',
+          'update_shift',
+          'publish_schedule',
+          'list_assignable',
+        ];
         const forMember = await names(tokens.member);
         for (const name of decisions) expect(forMember).not.toContain(name);
         expect(forMember).toEqual(
@@ -559,6 +566,59 @@ describe.skipIf(!TEST_DATABASE_URL)('OAuth e MCP', () => {
         expect(called.failed).toBe(true);
         expect(called.text).toContain('forbidden');
         expect(await statusOf()).toBe('pending');
+      });
+
+      it('gestor gera o rascunho, ajusta os plantões e publica', async () => {
+        const inDays = (n: number) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+        const act = (name: string, args: object) => callTool(tokens.manager, name, args);
+        const statuses = async () =>
+          (await t.sql<{ status: string }[]>`select status from schedules`).map((s) => s.status);
+
+        const period = { from: inDays(10), to: inDays(12) };
+        expect((await act('generate_schedule', period)).failed).toBe(true);
+        expect(await statuses()).toEqual([]);
+        const generated = await act('generate_schedule', { ...period, confirm: true });
+        expect(generated.failed).toBe(false);
+        const draft = JSON.parse(generated.text) as {
+          schedule: { id: string };
+          shifts: { id: string; date: string }[];
+        };
+        expect(draft.shifts).toHaveLength(3);
+        const scheduleId = draft.schedule.id;
+        const { id: shiftId, date } = draft.shifts[0]!;
+        const shift = async () =>
+          (
+            await t.sql<{ user_id: string | null; hours: number }[]>`
+              select user_id, hours from shifts where id = ${shiftId}`
+          )[0]!;
+
+        // Dia sem responsável barra a publicação, mesmo que a IA tente o parâmetro da rota.
+        await act('update_shift', { scheduleId, shiftId, userId: null, confirm: true });
+        expect((await shift()).user_id).toBeNull();
+        const forced = { scheduleId, confirm: true, confirmUnassigned: true };
+        const blocked = await act('publish_schedule', forced);
+        expect(blocked.failed).toBe(true);
+        expect(blocked.text).toContain(date);
+        expect(await statuses()).toEqual(['draft']);
+
+        const { text } = await act('list_assignable', {});
+        const userId = (JSON.parse(text) as { id: string; name: string }[]).find(
+          (u) => u.name === 'Par',
+        )!.id;
+        await act('update_shift', { scheduleId, shiftId, userId, confirm: true });
+        expect((await act('publish_schedule', { scheduleId })).failed).toBe(true);
+        expect(await statuses()).toEqual(['draft']);
+        const published = await act('publish_schedule', { scheduleId, confirm: true });
+        expect(published.failed).toBe(false);
+        expect(await statuses()).toEqual(['published']);
+
+        // Depois de publicada, a rota exige o motivo; mudar só o horário mantém o responsável.
+        const retime = { scheduleId, shiftId, startHour: 8, endHour: 12, confirm: true };
+        const unexplained = await act('update_shift', retime);
+        expect(unexplained.failed).toBe(true);
+        expect(unexplained.text).toContain('reason_required');
+        expect((await act('update_shift', { ...retime, reason: 'ajuste' })).failed).toBe(false);
+        expect(await shift()).toEqual({ user_id: peer.id, hours: 4 });
       });
 
       it('férias coletivas não são alteradas nem excluídas, nem pelo gestor', async () => {
