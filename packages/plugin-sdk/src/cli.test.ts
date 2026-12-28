@@ -62,7 +62,10 @@ describe('CLI plantao-plugin', () => {
     await create('contacts', dir);
     const manifest = JSON.parse(await readFile(path.join(dir, MANIFEST_FILE), 'utf8'));
     expect(manifest).toMatchObject({ id: 'contacts', version: '0.1.0', kernelApi: '^2.0.0' });
-    expect(manifest.permissions).toMatchObject([{ resource: 'note', action: 'view' }]);
+    expect(manifest.permissions).toMatchObject([
+      { resource: 'note', action: 'view' },
+      { resource: 'note', action: 'create' },
+    ]);
     expect(checkPermissions(manifest.permissions)).toEqual([]);
     // o servidor e o front do template usam a permissão declarada, com o prefixo do plugin
     expect(await readFile(path.join(dir, 'server/index.ts'), 'utf8')).toContain(

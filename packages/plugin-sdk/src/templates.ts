@@ -22,6 +22,31 @@ export function scaffold(id: string, kernelApi: string): Record<string, string> 
           label: 'Ver notas',
           description: `Ver as notas do plugin ${id}.`,
         },
+        {
+          resource: 'note',
+          action: 'create',
+          label: 'Criar notas',
+          description: `Criar notas no plugin ${id}.`,
+        },
+      ],
+      // Rotas oferecidas a assistentes de IA. As de alteração nascem desligadas em Plugins → Editar.
+      mcpTools: [
+        {
+          name: 'list_notes',
+          description: 'Lista as notas.',
+          path: '/notes',
+          permission: { resource: 'note', action: 'view' },
+        },
+      ],
+      mcpWriteTools: [
+        {
+          name: 'create_note',
+          description: 'Cria uma nota.',
+          method: 'POST',
+          path: '/notes',
+          permission: { resource: 'note', action: 'create' },
+          input: [{ name: 'body', type: 'string', required: true, description: 'Texto da nota' }],
+        },
       ],
       settingsSchema: {
         type: 'object',
@@ -60,6 +85,17 @@ export default definePlugin({
     ctx.router.get('/notes', ctx.auth.requirePermission('${id}.note:view'), async (c) =>
       c.json(await ctx.withSchema((tx) => tx\`select id, body from notes order by id\`)),
     );
+    ctx.router.post('/notes', ctx.auth.requirePermission('${id}.note:create'), async (c) => {
+      const input: unknown = await c.req.json().catch(() => null);
+      const body = (input as { body?: unknown } | null)?.body;
+      if (typeof body !== 'string' || body.trim() === '') {
+        return c.json({ error: 'validation_error', message: 'Informe o texto da nota.' }, 400);
+      }
+      const [note] = await ctx.withSchema(
+        (tx) => tx\`insert into notes (body) values (\${body.trim()}) returning id, body\`,
+      );
+      return c.json(note, 201);
+    });
   },
 });
 `,

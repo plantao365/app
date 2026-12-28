@@ -304,7 +304,44 @@ describe('ferramentas MCP na revisão', () => {
     await user.click(screen.getByRole('button', { name: 'Aceito o risco, instalar' }));
     await screen.findByText(/^Nenhum plugin instalado\./);
     const [, , body] = writes(fetchMock).find(([url]) => url === '/api/plugins')!;
-    expect(JSON.parse(body as string)).toMatchObject({ mcpEnabled: false, mcpDisabledTools: [] });
+    expect(JSON.parse(body as string)).toMatchObject({
+      mcpEnabled: false,
+      mcpDisabledTools: [],
+      mcpWriteTools: [],
+    });
+  });
+
+  it('separa consultas de alterações e envia só as alterações marcadas', async () => {
+    const tool = (name: string, enabled: boolean) => ({
+      name,
+      description: 'Ferramenta.',
+      sharesContactData: false,
+      enabled,
+    });
+    const fetchMock = reviewApi(
+      review({
+        mcpTools: [tool('list', true)],
+        mcpWriteTools: [tool('create', false), tool('delete', false)],
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/plugins/upload');
+    await pick(user);
+    expect(screen.getByText('Consultas · 1 de 1 habilitadas')).toBeTruthy();
+    expect(screen.getByText('Alterações · 0 de 2 habilitadas')).toBeTruthy();
+    // "Marcar todas" é da lista dela: não mexe na outra.
+    await user.click(screen.getByRole('checkbox', { name: 'list' }));
+    await user.click(screen.getByRole('button', { name: 'Marcar todas' }));
+    await user.click(screen.getByRole('checkbox', { name: 'delete' }));
+    await user.click(screen.getByRole('button', { name: 'Instalar' }));
+    await user.click(screen.getByRole('button', { name: 'Aceito o risco, instalar' }));
+    await screen.findByText(/^Nenhum plugin instalado\./);
+    const [, , body] = writes(fetchMock).find(([url]) => url === '/api/plugins')!;
+    expect(JSON.parse(body as string)).toMatchObject({
+      mcpEnabled: true,
+      mcpDisabledTools: ['list'],
+      mcpWriteTools: ['create'],
+    });
   });
 
   it('ferramenta nova vem desmarcada e lista longa sem novidade vem recolhida', async () => {
@@ -323,13 +360,13 @@ describe('ferramentas MCP na revisão', () => {
     expect(box('a').checked).toBe(true);
     expect(box('b').checked).toBe(false);
     await user.click(screen.getByRole('button', { name: 'Desmarcar todas' }));
-    expect(screen.getByText('Ferramentas · 0 de 2 habilitadas')).toBeTruthy();
+    expect(screen.getByText('Consultas · 0 de 2 habilitadas')).toBeTruthy();
     cleanup();
 
     reviewApi(review({ mcpTools: ['a', 'b', 'c', 'd', 'e', 'f'].map((n) => tool(n)) }));
     renderApp('/plugins/upload');
     await pick(user);
-    expect(screen.getByText(/^Ferramentas ·/).closest('details')!.open).toBe(false);
+    expect(screen.getByText(/^Consultas ·/).closest('details')!.open).toBe(false);
   });
 });
 

@@ -114,6 +114,23 @@ describe.skipIf(!TEST_DATABASE_URL)('plugin gerado pela CLI', () => {
     expect(await res.json()).toEqual([]);
   });
 
+  it('a CLI deixa a consulta do template ligada no MCP e a alteração desligada', async () => {
+    expect(await registry.get('demo-plugin')).toMatchObject({
+      mcpTools: [{ name: 'demo-plugin_list_notes', enabled: true }],
+      mcpWriteTools: [{ name: 'demo-plugin_create_note', enabled: false }],
+    });
+    await sql`
+      insert into role_permissions (role_id, permission_key)
+      values (${MEMBER_ROLE_ID}, 'demo-plugin.note:create')`;
+    const res = await app.request('/api/extensions/demo-plugin/notes', {
+      method: 'POST',
+      headers: { cookie: member.cookie, ...csrfHeaders, origin: TEST_ORIGIN },
+      body: JSON.stringify({ body: ' Oi ' }),
+    });
+    expect(res.status).toBe(201);
+    expect(await res.json()).toMatchObject({ body: 'Oi' });
+  });
+
   it('publica o front com styleCheck e entrega o remoteEntry versionado', async () => {
     const [row] = await sql<{ manifest: { styleCheck?: string } }[]>`
       select manifest from plugin_packages where plugin_id = 'demo-plugin'`;

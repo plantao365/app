@@ -62,7 +62,7 @@ A loja é um `catalog.json` estático com os pacotes ao lado, servido por CDN so
 
 ### Manifesto (`plantao365.plugin.json`)
 
-`id`, `name`, `version` (semver), `description`, `kernelApi`, `plantao365`, `requires`, `guestReadPaths`, `navGroups`, `settingsSchema`, `permissions`. A CLI acrescenta `server`, `web` e `styleCheck` no build.
+`id`, `name`, `version` (semver), `description`, `kernelApi`, `plantao365`, `requires`, `guestReadPaths`, `navGroups`, `settingsSchema`, `permissions`, `mcpTools`, `mcpWriteTools`. A CLI acrescenta `server`, `web` e `styleCheck` no build.
 
 #### Seções de menu (`navGroups`, kernel 2.1.0)
 
@@ -208,7 +208,7 @@ Depois de atualizar o plugin, o Admin concede as permissões novas aos papéis e
 
 ## Versionamento do contrato (`KERNEL_API_VERSION`)
 
-O contrato do kernel tem versão própria, `KERNEL_API_VERSION` em `apps/api/src/plugins/types.ts` (hoje `2.11.0`), independente da versão do app. O plugin declara a faixa aceita em `kernelApi`, sempre no formato `^MAJOR.MINOR.PATCH`.
+O contrato do kernel tem versão própria, `KERNEL_API_VERSION` em `apps/api/src/plugins/types.ts` (hoje `2.12.0`), independente da versão do app. O plugin declara a faixa aceita em `kernelApi`, sempre no formato `^MAJOR.MINOR.PATCH`.
 
 - O kernel instala o plugin se o **major** for o mesmo e o kernel for **igual ou mais novo** que o pedido. Exemplo: kernel `1.1.0` aceita `^1.0.0` e `^1.1.0`, recusa `^1.2.0` e `^2.0.0`.
 - **Patch**: correção sem mudar o contrato.
@@ -224,6 +224,7 @@ O contrato do kernel tem versão própria, `KERNEL_API_VERSION` em `apps/api/src
 - **2.7.0**: `ctx.crypto.encrypt`/`decrypt` passam a exigir os acessos `crypto:encrypt`/`crypto:decrypt` em `requires` (autorizados pelo administrador na instalação); sem eles lançam `crypto_not_granted`. Plugin que usa `encrypt`/`decrypt` deve declará-los e pedir `kernelApi` `^2.7.0`.
 - **2.8.0**: novo acesso `members:identity` e `ctx.core.members.listIdentities(teamId)` (`{ id, email, badgeNumber }`), para integrações que identificam o membro em sistema externo (ex.: ponto/HCM) sem ler tabelas do core. Exige também `members:read`. Compatível: plugin `^2.0.0` continua funcionando; quem usa deve pedir `kernelApi` `^2.8.0`.
 - **2.9.0**: novo acesso `teams:read` e `ctx.core.teams.get(teamId)` (`{ id, name }`), para plugins que citam a equipe em e-mails e integrações sem ler a tabela `teams`. Compatível: plugin `^2.0.0` continua funcionando; quem usa deve pedir `kernelApi` `^2.9.0`.
+- **2.12.0**: `mcpWriteTools` no manifesto: rotas de alteração do plugin oferecidas a assistentes de IA, desligadas até o administrador ligar. Compatível: apps anteriores ignoram a chave inteira, então não é preciso subir o `kernelApi`.
 - Mudou o contrato? Atualize `KERNEL_API_VERSION`, o comentário de versão em `packages/plugin-sdk/src/index.ts`, o `kernelApi` do template da CLI e o do plugin de referência, juntos.
 
 Eventos do core que plugins assinam (`team.member_added` etc.) fazem parte do contrato: o payload só ganha campos em minor.
@@ -246,6 +247,8 @@ Rotas de leitura do plugin podem ser oferecidas a assistentes de IA pelo servido
 ```
 
 - O nome publicado é `<id>_<name>`; `path` é uma rota `GET` do plugin e cada `:param` vira argumento.
+- **Rota `GET` não pode gravar.** O kernel garante só o método: um `GET` com efeito colateral seria
+  chamado sem confirmação e por quem liberou apenas consulta.
 - `permission` precisa estar em `permissions`; a rota continua fazendo a própria checagem.
 - E-mail e telefone são removidos da resposta, salvo com `sharesContactData: true`, mostrado ao
   administrador na revisão. Matrícula e foto nunca saem.
@@ -254,3 +257,37 @@ Rotas de leitura do plugin podem ser oferecidas a assistentes de IA pelo servido
   MCP do plugin e cada ferramenta (ligados por padrão), sem desabilitar o plugin. Ferramenta nova
   numa atualização vem desmarcada na tela; pela CLI entra ligada. A mudança vale na requisição
   seguinte e fica na auditoria.
+
+### Ferramentas de alteração (`mcpWriteTools`, kernel 2.12.0)
+
+Rotas que gravam vão em uma chave própria. Exigem `MCP_WRITE_ENABLED` na instalação e que a pessoa
+tenha liberado alterações ao conectar o assistente.
+
+```json
+"mcpWriteTools": [
+  {
+    "name": "create_contact",
+    "description": "Cadastra um contato de emergência.",
+    "method": "POST",
+    "path": "/contacts",
+    "permission": { "resource": "contact", "action": "create" },
+    "input": [
+      { "name": "name", "type": "string", "required": true, "description": "Nome" },
+      { "name": "phone", "type": "string", "required": true, "description": "Telefone" }
+    ]
+  }
+]
+```
+
+- `method` é `POST`, `PUT`, `PATCH` ou `DELETE`. `input` aceita `string`, `integer`, `boolean` e
+  `date` (`AAAA-MM-DD`) e vai no corpo, em JSON. Cada `:param` do `path` vira argumento obrigatório.
+- O nome não pode se repetir entre `mcpTools` e `mcpWriteTools`. `confirm`, `confirmImpact` e
+  `teamId` são reservados: o servidor MCP os acrescenta a toda ferramenta de alteração.
+- Sem `confirm: true` a rota nem é chamada. Rota que usa `ctx.scheduleImpact.run` funciona sem nada
+  a mais: o aviso chega ao assistente, que repete com `confirmImpact` (`?confirmImpact=true`).
+- Quem preenche `confirm` é a IA: a rota continua validando tudo e registrando a auditoria.
+- Em `PUT` que substitui o registro inteiro, marque todos os campos como `required` e ofereça a
+  leitura do registro em `mcpTools`; senão, o campo que o assistente omitir é apagado.
+- E-mail e telefone são sempre removidos da resposta.
+- **Nascem desligadas** na instalação, na atualização e pela CLI. O administrador liga cada uma na
+  revisão ou em **Plugins → Editar**. A que já estava ligada continua ligada na atualização.

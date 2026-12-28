@@ -15,7 +15,9 @@ import {
 } from '../oauth/service.js';
 import { encodePackage } from '../plugins/package.js';
 import { PluginRegistry } from '../plugins/index.js';
+import { MANAGER_ROLE_ID } from '../permissions/index.js';
 import { pluginManifestSchema } from '../plugins/types.js';
+import { createScheduleImpactNotifier } from '../schedule-impact/index.js';
 import { csrfHeaders, DEFAULT_TEAM_ID, loginAs, type TestUser } from '../test-app.js';
 import { createTestDb, TEST_DATABASE_URL, type TestDb } from '../test-utils.js';
 import { redact } from './router.js';
@@ -84,6 +86,31 @@ describe('mcpTools no manifesto', () => {
     }
   });
 
+  it('ferramenta de alteração: recusa método, nome e argumento inválidos', () => {
+    const write = {
+      ...tool,
+      name: 'edit_contact',
+      method: 'PUT',
+      path: '/contacts/:id',
+      input: [{ name: 'phone', type: 'string', required: true, description: 'Telefone' }],
+    };
+    const accepts = (...mcpWriteTools: object[]) =>
+      pluginManifestSchema.safeParse({ ...manifest, mcpWriteTools }).success;
+    const arg = (name: string) => ({ name, type: 'string', description: 'x' });
+
+    expect(accepts(write)).toBe(true);
+    expect(accepts({ ...write, method: 'GET' })).toBe(false);
+    expect(accepts({ ...write, method: undefined })).toBe(false);
+    // O nome é único entre consultas e alterações: as duas saem na mesma lista.
+    expect(accepts({ ...write, name: tool.name })).toBe(false);
+    expect(accepts({ ...write, permission: { resource: 'contact', action: 'edit' } })).toBe(false);
+    expect(accepts({ ...write, path: '/contacts/:teamId' })).toBe(false);
+    for (const name of ['confirm', 'confirmImpact', 'teamId', 'id', 'a-b', '__proto__']) {
+      expect(accepts({ ...write, input: [arg(name)] }), name).toBe(false);
+    }
+    expect(accepts({ ...write, input: [arg('a'), arg('a')] })).toBe(false);
+  });
+
   it('mantém e-mail e telefone só quando a ferramenta declara; matrícula nunca', () => {
     const row = { phone: '1', badgeNumber: '2' };
     expect(redact(row, true)).toEqual({ phone: '1' });
@@ -96,16 +123,26 @@ describe.skipIf(!TEST_DATABASE_URL)('OAuth e MCP', () => {
   let app: Hono;
   /** Mesmo banco, com `MCP_WRITE_ENABLED` desligado. */
   let readOnlyApp: Hono;
+  let plugins: PluginRegistry;
+  let pluginsDir: string;
   let member: TestUser;
   let clientId: string;
 
   beforeAll(async () => {
     t = await createTestDb();
+    pluginsDir = await mkdtemp(path.join(os.tmpdir(), 'plugins-mcp-write-'));
+    plugins = new PluginRegistry({
+      sql: t.sql,
+      logger: createLogger({ level: 'silent' }),
+      pluginsDir,
+      scheduleImpactNotifier: createScheduleImpactNotifier(),
+    });
     const build = (writeEnabled: boolean) =>
       createApp({
         logger: createLogger({ level: 'silent' }),
         db: t.sql,
         authOptions,
+        plugins,
         mcp: { publicUrl: BASE, writeEnabled },
       });
     app = build(true);
@@ -120,7 +157,9 @@ describe.skipIf(!TEST_DATABASE_URL)('OAuth e MCP', () => {
     clientId = ((await res.json()) as { client_id: string }).client_id;
   });
   afterAll(async () => {
+    await plugins.stopAll();
     await t.drop();
+    await rm(pluginsDir, { recursive: true, force: true });
   });
 
   const token = (body: Record<string, string>) =>
@@ -619,6 +658,81 @@ describe.skipIf(!TEST_DATABASE_URL)('OAuth e MCP', () => {
         expect(unexplained.text).toContain('reason_required');
         expect((await act('update_shift', { ...retime, reason: 'ajuste' })).failed).toBe(false);
         expect(await shift()).toEqual({ user_id: peer.id, hours: 4 });
+      });
+
+      it('ferramenta de plugin nasce desligada e, ligada, segue as mesmas travas', async () => {
+        const permission = { resource: 'note', action: 'edit' };
+        const manifest = pluginManifestSchema.parse({
+          id: 'demo',
+          name: 'Demo',
+          version: '1.0.0',
+          kernelApi: '^2.0.0',
+          server: { entry: 'server/index.js' },
+          permissions: [{ ...permission, label: 'Editar', description: 'Editar.' }],
+          mcpWriteTools: [
+            {
+              name: 'edit_note',
+              description: 'Altera uma nota.',
+              method: 'PATCH',
+              path: '/notes/:id',
+              permission,
+              input: [
+                { name: 'day', type: 'date', required: true, description: 'Dia' },
+                // Começo igual ao de `:id`: não pode ser trocado no caminho.
+                { name: 'i', type: 'integer', description: 'Ordem' },
+              ],
+            },
+          ],
+        });
+        const server = `export default {
+          setup(ctx) {
+            ctx.router.patch('/notes/:id', ctx.auth.requirePermission('demo.note:edit'), async (c) => {
+              const body = await c.req.json();
+              await ctx.withSchema((tx) => ctx.scheduleImpact.run(
+                tx,
+                { actorId: c.get('user').id, teamId: c.get('teamId'), dates: [body.day] },
+                { confirmed: c.req.query('confirmImpact') === 'true' },
+              ));
+              return c.json({ id: c.req.param('id'), type: c.req.header('content-type'), body, phone: '1' });
+            });
+          },
+        };`;
+        const TOOL = 'demo_edit_note';
+        await plugins.install(encodePackage(manifest, { 'server/index.js': server }), manager.id);
+        await plugins.enable('demo', manager.id);
+        await t.sql`
+          insert into role_permissions (role_id, permission_key)
+          values (${MANAGER_ROLE_ID}, 'demo.note:edit')`;
+        expect(await names(tokens.manager)).not.toContain(TOOL);
+
+        await plugins.setMcp('demo', { enabled: true, writeTools: [TOOL] }, manager.id);
+        const tool = (await toolsOf(tokens.manager)).find((item) => item.name === TOOL)!;
+        expect(tool.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
+        expect(tool.inputSchema).toMatchObject({ required: ['id', 'day'] });
+        expect(await names(tokens.member)).not.toContain(TOOL);
+        expect(await names(tokens.manager, readOnlyApp)).not.toContain(TOOL);
+        const reader = await connect({ as: manager });
+        expect(await names(reader.access_token)).not.toContain(TOOL);
+
+        await publish([SHIFT_DATE, member]);
+        const args = { id: 'a/b', day: SHIFT_DATE, i: 3 };
+        const call = (extra: object) => callTool(tokens.manager, TOOL, { ...args, ...extra });
+        expect(await call({ confirmImpact: true })).toMatchObject({ failed: true });
+        expect(await audited()).toHaveLength(0);
+        const impact = await call({ confirm: true });
+        expect(impact.failed).toBe(true);
+        expect(impact.text).toContain(SHIFT_DATE);
+        const done = await call({ confirm: true, confirmImpact: true });
+        expect(done.failed).toBe(false);
+        expect(JSON.parse(done.text)).toEqual({
+          id: 'a/b',
+          type: 'application/json',
+          body: { day: SHIFT_DATE, i: 3 },
+        });
+        expect((await audited()).map((row) => [row.entity_id, row.after])).toEqual([
+          [TOOL, { client: 'Teste', ok: false }],
+          [TOOL, { client: 'Teste', ok: true }],
+        ]);
       });
 
       it('férias coletivas não são alteradas nem excluídas, nem pelo gestor', async () => {

@@ -171,7 +171,13 @@ export function createApp({
           send: async (method, path, user, headers, body) =>
             internal.request(
               path,
-              { method, headers, ...(body !== undefined && { body: JSON.stringify(body) }) },
+              body === undefined
+                ? { method, headers }
+                : {
+                    method,
+                    headers: { ...headers, 'content-type': 'application/json' },
+                    body: JSON.stringify(body),
+                  },
               { user },
             ),
         }),
@@ -199,6 +205,7 @@ export function createApp({
           ...(pluginStore && { store: pluginStore }),
           ...(pluginInstallToken && { installToken: pluginInstallToken }),
           mcpServer: mcp !== undefined,
+          mcpWrite: mcp?.writeEnabled ?? false,
         }),
       );
       app.route('/', createPluginAssetsRouter({ registry: plugins }));

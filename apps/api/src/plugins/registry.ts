@@ -69,7 +69,9 @@ import {
   pluginPermissionKey,
   type PluginCoreAccessSummary,
   type PluginManifest,
+  type PluginMcpToolDeclaration,
   type PluginMcpToolSummary,
+  type PluginMcpWriteToolDeclaration,
   type PluginStatus,
   type PluginSummary,
 } from './types.js';
@@ -88,6 +90,8 @@ export interface PluginReview {
   permissions: { key: string; label: string; description: string }[];
   /** Ferramentas que o plugin oferece a assistentes de IA (servidor MCP). */
   mcpTools: PluginMcpToolSummary[];
+  /** Ferramentas de alteração; nascem desligadas. */
+  mcpWriteTools: PluginMcpToolSummary[];
   /** Escolha atual do administrador; um plugin novo começa disponível. */
   mcpEnabled: boolean;
 }
@@ -99,6 +103,9 @@ export interface PluginMcpTool {
   path: string;
   permission: string;
   sharesContactData: boolean;
+  /** Só nas de alteração. */
+  method?: PluginMcpWriteToolDeclaration['method'];
+  input?: PluginMcpWriteToolDeclaration['input'];
 }
 
 export type EmailTransportState =
@@ -198,18 +205,21 @@ function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
 const toolName = (manifest: PluginManifest, tool: { name: string }) =>
   `${manifest.id}_${tool.name}`;
 
+type McpToolList = 'mcpTools' | 'mcpWriteTools';
+
 const describeMcpTools = (
   manifest: PluginManifest,
-  disabled: readonly string[],
+  list: McpToolList,
+  isEnabled: (name: string) => boolean,
   /** Versão instalada, para apontar o que a nova acrescenta. */
   previous?: PluginManifest,
 ): PluginMcpToolSummary[] =>
-  (manifest.mcpTools ?? []).map((tool) => ({
+  (manifest[list] ?? []).map((tool) => ({
     name: toolName(manifest, tool),
-    enabled: !disabled.includes(toolName(manifest, tool)),
-    isNew: !!previous && !previous.mcpTools?.some((t) => t.name === tool.name),
+    enabled: isEnabled(toolName(manifest, tool)),
+    isNew: !!previous && !previous[list]?.some((t) => t.name === tool.name),
     description: tool.description,
-    sharesContactData: tool.sharesContactData ?? false,
+    sharesContactData: 'sharesContactData' in tool && tool.sharesContactData === true,
     permissionLabel:
       manifest.permissions?.find(
         (p) =>
@@ -406,30 +416,42 @@ export class PluginRegistry implements DeliveryTarget {
   async mcpTools(): Promise<PluginMcpTool[]> {
     // Lido do banco a cada requisição MCP: a escolha vale na hora em todas as réplicas.
     const rows = await this.deps.sql<
-      { id: string; mcp_enabled: boolean; mcp_disabled_tools: string[] }[]
-    >`select id, mcp_enabled, mcp_disabled_tools from plugins`;
+      {
+        id: string;
+        mcp_enabled: boolean;
+        mcp_disabled_tools: string[];
+        mcp_write_tools: string[];
+      }[]
+    >`select id, mcp_enabled, mcp_disabled_tools, mcp_write_tools from plugins`;
     const choices = new Map(rows.map((row) => [row.id, row]));
     const published = [...this.active.values()].filter(
       (p) => choices.get(p.manifest.id)?.mcp_enabled !== false,
     );
     return published.flatMap(({ manifest }) => {
       const off = choices.get(manifest.id)?.mcp_disabled_tools ?? [];
-      return (manifest.mcpTools ?? [])
-        .filter((tool) => !off.includes(toolName(manifest, tool)))
-        .map((tool) => ({
-          name: toolName(manifest, tool),
-          description: tool.description,
-          path: `/api/extensions/${manifest.id}${tool.path}`,
-          permission: pluginPermissionKey(manifest.id, tool.permission),
-          sharesContactData: tool.sharesContactData ?? false,
-        }));
+      const on = choices.get(manifest.id)?.mcp_write_tools ?? [];
+      const publish = (tool: PluginMcpToolDeclaration | PluginMcpWriteToolDeclaration) => ({
+        ...tool,
+        name: toolName(manifest, tool),
+        path: `/api/extensions/${manifest.id}${tool.path}`,
+        permission: pluginPermissionKey(manifest.id, tool.permission),
+        sharesContactData: 'sharesContactData' in tool && tool.sharesContactData === true,
+      });
+      return [
+        ...(manifest.mcpTools ?? []).map(publish).filter((tool) => !off.includes(tool.name)),
+        ...(manifest.mcpWriteTools ?? []).map(publish).filter((tool) => on.includes(tool.name)),
+      ];
     });
   }
 
-  /** Recusa desligar ferramenta que o plugin não declara. */
-  private assertOwnTools(manifest: PluginManifest, disabled: readonly string[]): void {
-    const own = new Set((manifest.mcpTools ?? []).map((tool) => toolName(manifest, tool)));
-    const unknown = disabled.filter((name) => !own.has(name));
+  /** Recusa escolha sobre ferramenta que o plugin não declara. */
+  private assertOwnTools(
+    manifest: PluginManifest,
+    list: McpToolList,
+    names: readonly string[],
+  ): void {
+    const own = new Set((manifest[list] ?? []).map((tool) => toolName(manifest, tool)));
+    const unknown = names.filter((name) => !own.has(name));
     if (unknown.length > 0) {
       throw new PluginError(
         'invalid_mcp_tools',
@@ -441,36 +463,58 @@ export class PluginRegistry implements DeliveryTarget {
   /** Liga ou desliga o MCP do plugin e, se informado, cada ferramenta; o restante não muda. */
   async setMcp(
     id: string,
-    choice: { enabled: boolean; disabledTools?: string[] | undefined },
+    choice: {
+      enabled: boolean;
+      disabledTools?: string[] | undefined;
+      /** Ferramentas de alteração ligadas. */
+      writeTools?: string[] | undefined;
+    },
     actorId: string,
   ): Promise<void> {
     await this.deps.sql.begin(async (txRaw) => {
       const tx = txRaw as unknown as Sql;
       const [before] = await tx<
-        { mcp_enabled: boolean; mcp_disabled_tools: string[]; manifest: PluginManifest }[]
+        {
+          mcp_enabled: boolean;
+          mcp_disabled_tools: string[];
+          mcp_write_tools: string[];
+          manifest: PluginManifest;
+        }[]
       >`
-        select p.mcp_enabled, p.mcp_disabled_tools, k.manifest
+        select p.mcp_enabled, p.mcp_disabled_tools, p.mcp_write_tools, k.manifest
         from plugins p
         join plugin_packages k on k.plugin_id = p.id and k.version = p.version
         where p.id = ${id} for update of p`;
       if (!before) throw new PluginError('plugin_not_found', 'Plugin não encontrado.');
       const disabled = choice.disabledTools ?? before.mcp_disabled_tools;
-      if (choice.disabledTools) this.assertOwnTools(before.manifest, disabled);
-      const sameTools =
-        JSON.stringify([...disabled].sort()) ===
-        JSON.stringify([...before.mcp_disabled_tools].sort());
-      if (before.mcp_enabled === choice.enabled && sameTools) return;
+      const writeTools = choice.writeTools ?? before.mcp_write_tools;
+      if (choice.disabledTools) this.assertOwnTools(before.manifest, 'mcpTools', disabled);
+      if (choice.writeTools) this.assertOwnTools(before.manifest, 'mcpWriteTools', writeTools);
+      const same = (a: string[], b: string[]) =>
+        JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
+      if (
+        before.mcp_enabled === choice.enabled &&
+        same(disabled, before.mcp_disabled_tools) &&
+        same(writeTools, before.mcp_write_tools)
+      ) {
+        return;
+      }
       await tx`
         update plugins set mcp_enabled = ${choice.enabled},
-          mcp_disabled_tools = ${disabled}::text[], updated_at = now()
+          mcp_disabled_tools = ${disabled}::text[],
+          mcp_write_tools = ${writeTools}::text[], updated_at = now()
         where id = ${id}`;
       await recordAudit(tx, {
         actorId,
         action: choice.enabled ? 'plugin.mcp_enable' : 'plugin.mcp_disable',
         entityType: 'plugin',
         entityId: id,
-        before: { mcpEnabled: before.mcp_enabled, disabledTools: before.mcp_disabled_tools },
-        after: { mcpEnabled: choice.enabled, disabledTools: disabled },
+        before: {
+          mcpEnabled: before.mcp_enabled,
+          disabledTools: before.mcp_disabled_tools,
+          writeTools: before.mcp_write_tools,
+        },
+        after: { mcpEnabled: choice.enabled, disabledTools: disabled, writeTools },
       });
     });
   }
@@ -485,13 +529,14 @@ export class PluginRegistry implements DeliveryTarget {
         settings: Record<string, unknown>;
         mcp_enabled: boolean;
         mcp_disabled_tools: string[];
+        mcp_write_tools: string[];
         manifest: PluginManifest;
         installed_at: Date;
         updated_at: Date;
       }[]
     >`
       select p.id, p.version, p.status, p.error, p.settings, p.mcp_enabled,
-        p.mcp_disabled_tools, k.manifest,
+        p.mcp_disabled_tools, p.mcp_write_tools, k.manifest,
         p.installed_at,
         p.updated_at
       from plugins p
@@ -512,7 +557,14 @@ export class PluginRegistry implements DeliveryTarget {
       settingsSchema: r.manifest.settingsSchema ?? null,
       plantao365: r.manifest.plantao365 ?? null,
       requires: describeRequires(r.manifest, grantsOf(r.id)),
-      mcpTools: describeMcpTools(r.manifest, r.mcp_disabled_tools),
+      mcpTools: describeMcpTools(
+        r.manifest,
+        'mcpTools',
+        (name) => !r.mcp_disabled_tools.includes(name),
+      ),
+      mcpWriteTools: describeMcpTools(r.manifest, 'mcpWriteTools', (name) =>
+        r.mcp_write_tools.includes(name),
+      ),
       mcpEnabled: r.mcp_enabled,
       active: this.active.has(r.id),
       installedAt: r.installed_at.toISOString(),
@@ -587,10 +639,11 @@ export class PluginRegistry implements DeliveryTarget {
         version: string;
         mcp_enabled: boolean;
         mcp_disabled_tools: string[];
+        mcp_write_tools: string[];
         manifest: PluginManifest;
       }[]
     >`
-      select p.version, p.mcp_enabled, p.mcp_disabled_tools, k.manifest
+      select p.version, p.mcp_enabled, p.mcp_disabled_tools, p.mcp_write_tools, k.manifest
       from plugins p
       join plugin_packages k on k.plugin_id = p.id and k.version = p.version
       where p.id = ${manifest.id}`;
@@ -621,7 +674,14 @@ export class PluginRegistry implements DeliveryTarget {
       })),
       mcpTools: describeMcpTools(
         manifest,
-        installed?.mcp_disabled_tools ?? [],
+        'mcpTools',
+        (name) => !installed?.mcp_disabled_tools.includes(name),
+        installed?.manifest,
+      ),
+      mcpWriteTools: describeMcpTools(
+        manifest,
+        'mcpWriteTools',
+        (name) => installed?.mcp_write_tools.includes(name) ?? false,
         installed?.manifest,
       ),
       mcpEnabled: installed?.mcp_enabled ?? true,
@@ -664,6 +724,8 @@ export class PluginRegistry implements DeliveryTarget {
     mcpEnabled?: boolean,
     /** Ferramentas MCP desmarcadas na revisão; sem a lista, mantém as já desligadas. */
     mcpDisabledTools?: string[],
+    /** Ferramentas de alteração ligadas na revisão; sem a lista, mantém as já ligadas. */
+    mcpWriteTools?: string[],
   ): Promise<PluginManifest> {
     return this.exclusive(async () => {
       const pkg = decodePackage(archive);
@@ -716,7 +778,8 @@ export class PluginRegistry implements DeliveryTarget {
           `Acesso autorizado que o plugin não pede: ${unknown.join(', ')}.`,
         );
       }
-      if (mcpDisabledTools) this.assertOwnTools(manifest, mcpDisabledTools);
+      if (mcpDisabledTools) this.assertOwnTools(manifest, 'mcpTools', mcpDisabledTools);
+      if (mcpWriteTools) this.assertOwnTools(manifest, 'mcpWriteTools', mcpWriteTools);
       const hash = sha256(archive);
       let grantsChanged = false;
       const status = await this.deps.sql.begin(async (txRaw) => {
@@ -730,10 +793,16 @@ export class PluginRegistry implements DeliveryTarget {
             `A versão ${manifest.version} de ${manifest.id} já foi instalada com outro conteúdo.`,
           );
         }
-        const [row] = await tx<{ status: PluginStatus }[]>`
+        const [row] = await tx<{ status: PluginStatus; mcp_write_tools: string[] }[]>`
           insert into plugins (id, version) values (${manifest.id}, ${manifest.version})
           on conflict (id) do update set version = excluded.version, updated_at = now()
-          returning status`;
+          returning status, mcp_write_tools`;
+        // A que saiu do manifesto perde a escolha: se voltar em outra versão, volta desligada.
+        const declared = (manifest.mcpWriteTools ?? []).map((tool) => toolName(manifest, tool));
+        const writeTools =
+          mcpWriteTools ?? row!.mcp_write_tools.filter((name) => declared.includes(name));
+        await tx`
+          update plugins set mcp_write_tools = ${writeTools}::text[] where id = ${manifest.id}`;
         if (mcpEnabled !== undefined) {
           await tx`update plugins set mcp_enabled = ${mcpEnabled} where id = ${manifest.id}`;
         }
@@ -788,6 +857,7 @@ export class PluginRegistry implements DeliveryTarget {
             grants: next,
             ...(mcpEnabled !== undefined && { mcpEnabled }),
             ...(mcpDisabledTools && { disabledTools: mcpDisabledTools }),
+            ...(mcpWriteTools && { writeTools: mcpWriteTools }),
           },
         });
         return row!.status;

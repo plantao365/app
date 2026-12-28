@@ -7,7 +7,7 @@ import { AccessReview } from './AccessReview';
 import { AccessStatusIcon } from './AccessStatus';
 import { McpSection } from './McpSection';
 import { PLUGINS_PATH, pluginAdminPath } from './paths';
-import { toolsOff, type PluginReview } from './types';
+import { allTools, installMcp, toolsOff, type PluginReview } from './types';
 import './plugins-admin.css';
 
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -55,6 +55,7 @@ export function PluginUploadForm() {
   const [enable, setEnable] = useState(false);
   const [mcp, setMcp] = useState(true);
   const [mcpServer, setMcpServer] = useState(true);
+  const [mcpWrite, setMcpWrite] = useState(true);
   const [off, setOff] = useState<ReadonlySet<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -69,10 +70,11 @@ export function PluginUploadForm() {
     setBusy(true);
     try {
       const base64 = await toBase64(archive);
-      const result = await api.post<{ review: PluginReview; mcpServer?: boolean }>(
-        '/api/plugins/inspect',
-        { archive: base64 },
-      );
+      const result = await api.post<{
+        review: PluginReview;
+        mcpServer?: boolean;
+        mcpWrite?: boolean;
+      }>('/api/plugins/inspect', { archive: base64 });
       const { plugin, installedVersion } = result.review;
       if (updateId && plugin.id !== updateId) {
         return setError(`Este pacote é do plugin ${plugin.id}, não de ${updateId}.`);
@@ -85,8 +87,9 @@ export function PluginUploadForm() {
       setEncoded(base64);
       setReview(result.review);
       setMcp(result.review.mcpEnabled ?? true);
-      setOff(toolsOff(result.review.mcpTools));
+      setOff(toolsOff(result.review));
       setMcpServer(result.mcpServer !== false);
+      setMcpWrite(result.mcpWrite !== false);
       // Autorização é explícita: começa só com o que já havia sido concedido a este plugin.
       setGranted(new Set(result.review.requires.filter((r) => r.granted).map((r) => r.scope)));
     } catch {
@@ -104,7 +107,7 @@ export function PluginUploadForm() {
         archive: encoded,
         acceptRisk: true,
         grants: review.requires.filter((r) => granted.has(r.scope)).map((r) => r.scope),
-        ...(review.mcpTools?.length && { mcpEnabled: mcp, mcpDisabledTools: [...off] }),
+        ...installMcp(review, mcp, off),
       });
       // Se só a habilitação falhar, o plugin já está instalado: volta à lista, que mostra a situação.
       if (enable && !updateId) {
@@ -164,12 +167,14 @@ export function PluginUploadForm() {
               versão do plugin feita para esta versão do Plantão365.
             </p>
           )}
-          {review.mcpTools && review.mcpTools.length > 0 && (
+          {allTools(review).length > 0 && (
             <McpSection
-              tools={review.mcpTools}
+              tools={review.mcpTools ?? []}
+              writeTools={review.mcpWriteTools ?? []}
               enabled={mcp}
               off={off}
               serverOn={mcpServer}
+              writeOn={mcpWrite}
               onChange={setMcp}
               onOffChange={setOff}
             />

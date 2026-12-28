@@ -22,6 +22,8 @@ export interface PluginsRouterDeps {
   installToken?: string;
   /** O servidor MCP está ligado nesta instalação (a tela avisa quando não). */
   mcpServer?: boolean;
+  /** Alterações pelo MCP permitidas nesta instalação (`MCP_WRITE_ENABLED`). */
+  mcpWrite?: boolean;
 }
 
 const sameSecret = (a: string, b: string) => {
@@ -34,6 +36,7 @@ const base64 = z
   .string()
   .min(1)
   .regex(/^[A-Za-z0-9+/]+={0,2}$/);
+const toolsSchema = z.array(z.string().max(150)).max(200);
 // Sem assinatura do pacote (v1): o aceite do risco é obrigatório na própria API.
 const installSchema = z.object({
   archive: base64,
@@ -41,10 +44,14 @@ const installSchema = z.object({
   /** Acessos ao core autorizados na revisão; sem a lista, só se mantém o já autorizado. */
   grants: z.array(z.string().max(60)).max(20).optional(),
   mcpEnabled: z.boolean().optional(),
-  mcpDisabledTools: z.array(z.string().max(150)).max(200).optional(),
+  mcpDisabledTools: toolsSchema.optional(),
+  mcpWriteTools: toolsSchema.optional(),
 });
-const toolsSchema = z.array(z.string().max(150)).max(200);
-const mcpSchema = z.object({ enabled: z.boolean(), disabledTools: toolsSchema.optional() });
+const mcpSchema = z.object({
+  enabled: z.boolean(),
+  disabledTools: toolsSchema.optional(),
+  writeTools: toolsSchema.optional(),
+});
 const inspectSchema = z.object({ archive: base64 });
 const settingsSchema = z.object({ settings: z.record(z.string(), z.unknown()) });
 const versionSchema = z.object({ version: z.string().min(1).max(50) });
@@ -53,6 +60,7 @@ const catalogInstallSchema = versionSchema.extend({
   grants: scopesSchema.optional(),
   mcpEnabled: z.boolean().optional(),
   mcpDisabledTools: toolsSchema.optional(),
+  mcpWriteTools: toolsSchema.optional(),
 });
 const grantsSchema = z.object({ scopes: scopesSchema.min(1) });
 
@@ -71,6 +79,7 @@ export function createPluginsRouter({
   store,
   installToken,
   mcpServer = false,
+  mcpWrite = false,
 }: PluginsRouterDeps): Hono<AuthEnv> {
   const router = new Hono<AuthEnv>();
 
@@ -134,7 +143,7 @@ export function createPluginsRouter({
       if (!body.success) return invalidBody(c, 'Envie archive em base64.');
       try {
         const review = await registry.inspect(Buffer.from(body.data.archive, 'base64'));
-        return c.json({ review, mcpServer });
+        return c.json({ review, mcpServer, mcpWrite });
       } catch (err) {
         return fail(c, err);
       }
@@ -164,7 +173,7 @@ export function createPluginsRouter({
     if (!body.success) return invalidBody(c, 'Informe a versão.');
     try {
       const { archive } = await requireStore().download(c.req.param('id'), body.data.version);
-      return c.json({ review: await registry.inspect(archive), mcpServer });
+      return c.json({ review: await registry.inspect(archive), mcpServer, mcpWrite });
     } catch (err) {
       return fail(c, err);
     }
@@ -183,6 +192,7 @@ export function createPluginsRouter({
         body.data.grants,
         body.data.mcpEnabled,
         body.data.mcpDisabledTools,
+        body.data.mcpWriteTools,
       );
       return c.json(
         { plugin: manifest, message: `Plugin ${manifest.name} ${manifest.version} instalado.` },
@@ -195,7 +205,7 @@ export function createPluginsRouter({
 
   router.get('/plugins/:id', view, async (c) => {
     try {
-      return c.json({ plugin: await registry.get(c.req.param('id')), mcpServer });
+      return c.json({ plugin: await registry.get(c.req.param('id')), mcpServer, mcpWrite });
     } catch (err) {
       return fail(c, err);
     }
@@ -228,6 +238,7 @@ export function createPluginsRouter({
           body.data.grants,
           body.data.mcpEnabled,
           body.data.mcpDisabledTools,
+          body.data.mcpWriteTools,
         );
         return c.json(
           { plugin: manifest, message: `Plugin ${manifest.name} ${manifest.version} instalado.` },
@@ -261,6 +272,7 @@ export function createPluginsRouter({
           body.data.grants,
           body.data.mcpEnabled,
           body.data.mcpDisabledTools,
+          body.data.mcpWriteTools,
         );
         return c.json({
           plugin: manifest,

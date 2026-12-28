@@ -175,6 +175,71 @@ describe.skipIf(!TEST_DATABASE_URL)(
       await call('DELETE', '/plugins/acesso', manager);
     });
 
+    it('ferramenta de alteração nasce desligada e só fica ligada enquanto o plugin a declara', async () => {
+      const permission = { resource: 'item', action: 'edit' };
+      const withTools = (version: string, names: string[]) =>
+        pkg(
+          {
+            permissions: [{ ...permission, label: 'Editar', description: 'Editar.' }],
+            mcpWriteTools: names.map((name) => ({
+              name,
+              description: 'Alteração.',
+              method: 'POST',
+              path: `/${name}`,
+              permission,
+            })),
+          },
+          version,
+        );
+      const send = (version: string, names: string[], mcpWriteTools?: string[]) =>
+        call('POST', '/plugins', manager, {
+          archive: withTools(version, names),
+          acceptRisk: true,
+          ...(mcpWriteTools && { mcpWriteTools }),
+        });
+      const tools = async () => {
+        const res = await call('GET', '/plugins/acesso', manager);
+        const { plugin } = (await res.json()) as {
+          plugin: { mcpWriteTools: { name: string; enabled: boolean }[] };
+        };
+        return plugin.mcpWriteTools.map((tool) => [tool.name, tool.enabled]);
+      };
+
+      expect((await send('1.0.0', ['a'])).status).toBe(201);
+      expect(await tools()).toEqual([['acesso_a', false]]);
+      expect((await send('1.0.0', ['a'], ['outro_a'])).status).toBe(400);
+      const choose = (writeTools: string[]) =>
+        call('PUT', '/plugins/acesso/mcp', manager, { enabled: true, writeTools });
+      expect((await choose(['outro_a'])).status).toBe(400);
+      expect((await choose(['acesso_a'])).status).toBe(200);
+
+      const res = await call('POST', '/plugins/inspect', manager, {
+        archive: withTools('1.1.0', ['a', 'b']),
+      });
+      expect(await res.json()).toMatchObject({
+        mcpWrite: false,
+        review: {
+          mcpWriteTools: [
+            { name: 'acesso_a', enabled: true, isNew: false },
+            { name: 'acesso_b', enabled: false, isNew: true },
+          ],
+        },
+      });
+      // Atualização sem escolha (loja, CLI): mantém a ligada, e a nova fica desligada.
+      expect((await send('1.1.0', ['a', 'b'])).status).toBe(201);
+      expect(await tools()).toEqual([
+        ['acesso_a', true],
+        ['acesso_b', false],
+      ]);
+      await send('1.2.0', ['b']);
+      await send('1.3.0', ['a', 'b']);
+      expect(await tools()).toEqual([
+        ['acesso_a', false],
+        ['acesso_b', false],
+      ]);
+      await call('DELETE', '/plugins/acesso', manager);
+    });
+
     it('recusa autorizar acesso que o plugin não pede', async () => {
       const res = await install(pkg({ requires: [] }), ['schedule:read']);
       expect(res.status).toBe(400);
