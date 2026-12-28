@@ -134,9 +134,11 @@ describe.skipIf(!TEST_DATABASE_URL)('OAuth e MCP', () => {
   interface Consent {
     scope?: string;
     allowWrite?: boolean;
+    /** Quem autoriza; padrão, o membro. */
+    as?: TestUser;
   }
 
-  async function authorize({ scope, allowWrite }: Consent = {}): Promise<string> {
+  async function authorize({ scope, allowWrite, as = member }: Consent = {}): Promise<string> {
     const query = new URLSearchParams({
       response_type: 'code',
       client_id: clientId,
@@ -152,7 +154,7 @@ describe.skipIf(!TEST_DATABASE_URL)('OAuth e MCP', () => {
     const id = new URL(start.headers.get('location')!).searchParams.get('request')!;
     const decision = await app.request(`/api/oauth/requests/${id}`, {
       method: 'POST',
-      headers: { ...csrfHeaders, cookie: member.cookie, 'content-type': 'application/json' },
+      headers: { ...csrfHeaders, cookie: as.cookie, 'content-type': 'application/json' },
       body: JSON.stringify({ approve: true, allowWrite }),
     });
     const { redirectTo } = (await decision.json()) as { redirectTo: string };
@@ -298,16 +300,29 @@ describe.skipIf(!TEST_DATABASE_URL)('OAuth e MCP', () => {
     const names = async (accessToken: string, target = app) =>
       (await toolsOf(accessToken, target)).map((tool) => tool.name);
 
-    const create = async (accessToken: string, args: object, target = app) => {
+    const callTool = async (accessToken: string, name: string, args: object, target = app) => {
       const called = await result<{ content: { text: string }[]; isError?: boolean }>(
-        await rpc(
-          accessToken,
-          'tools/call',
-          { name: 'create_unavailability', arguments: args },
-          target,
-        ),
+        await rpc(accessToken, 'tools/call', { name, arguments: args }, target),
       );
       return { failed: called.isError === true, text: called.content[0]!.text };
+    };
+    const create = (accessToken: string, args: object, target = app) =>
+      callTool(accessToken, 'create_unavailability', args, target);
+
+    /** Escala publicada de março de 2099 com um plantão por par data/pessoa; devolve os ids. */
+    const publish = async (...shifts: [date: string, user: TestUser][]) => {
+      const [schedule] = await t.sql<{ id: string }[]>`
+        insert into schedules (start_date, end_date, status, created_by, team_id)
+        values ('2099-03-01', '2099-03-31', 'published', ${member.id}, ${DEFAULT_TEAM_ID})
+        returning id`;
+      const ids: string[] = [];
+      for (const [date, user] of shifts) {
+        const [shift] = await t.sql<{ id: string }[]>`
+          insert into shifts (schedule_id, date, day_type, hours, user_id)
+          values (${schedule!.id}, ${date}, 'weekday', 24, ${user.id}) returning id`;
+        ids.push(shift!.id);
+      }
+      return ids;
     };
     const saved = () => t.sql<{ user_id: string; note: string | null }[]>`
       select user_id, note from unavailabilities`;
@@ -397,11 +412,7 @@ describe.skipIf(!TEST_DATABASE_URL)('OAuth e MCP', () => {
     });
 
     it('escala publicada: avisa o impacto e só grava com confirmImpact', async () => {
-      const [schedule] = await t.sql<{ id: string }[]>`
-        insert into schedules (start_date, end_date, status, created_by, team_id)
-        values ('2099-03-01', '2099-03-31', 'published', ${member.id}, ${DEFAULT_TEAM_ID}) returning id`;
-      await t.sql`insert into shifts (schedule_id, date, day_type, hours, user_id)
-        values (${schedule!.id}, ${SHIFT_DATE}, 'weekday', 24, ${member.id})`;
+      await publish([SHIFT_DATE, member]);
       const { access_token } = await connect(WRITE);
 
       const warned = await create(access_token, { ...vacation, confirm: true });
@@ -424,6 +435,151 @@ describe.skipIf(!TEST_DATABASE_URL)('OAuth e MCP', () => {
       expect(called.failed).toBe(true);
       expect(called.text).toContain('forbidden');
       expect(await saved()).toHaveLength(0);
+    });
+
+    it('altera e exclui a própria exceção, com aviso de impacto', async () => {
+      await publish([SHIFT_DATE, member]);
+      const [row] = await t.sql<{ id: string }[]>`
+        insert into unavailabilities (kind, user_id, start_date, end_date, note, created_by)
+        values ('time_off', ${member.id}, '2099-03-10', '2099-03-11', 'antiga', ${member.id})
+        returning id`;
+      const unavailabilityId = row!.id;
+      const { access_token } = await connect(WRITE);
+      const current = () => t.sql`
+        select kind, start_date::text as start, note from unavailabilities`;
+
+      const move = { unavailabilityId, startDate: '2099-03-02', note: null, confirm: true };
+      const warned = await callTool(access_token, 'update_unavailability', move);
+      expect(warned.failed).toBe(true);
+      expect(warned.text).toContain(SHIFT_DATE);
+      expect(await current()).toEqual([{ kind: 'time_off', start: '2099-03-10', note: 'antiga' }]);
+
+      const moved = { ...move, confirmImpact: true };
+      expect((await callTool(access_token, 'update_unavailability', moved)).failed).toBe(false);
+      expect(await current()).toEqual([{ kind: 'time_off', start: '2099-03-02', note: null }]);
+
+      const asked = await callTool(access_token, 'delete_unavailability', { unavailabilityId });
+      expect(asked.failed).toBe(true);
+      expect(await saved()).toHaveLength(1);
+      const removal = { unavailabilityId, confirm: true, confirmImpact: true };
+      expect(await callTool(access_token, 'delete_unavailability', removal)).toEqual({
+        failed: false,
+        text: 'Alteração aplicada.',
+      });
+      expect(await saved()).toHaveLength(0);
+    });
+
+    describe('com colega e gestor', () => {
+      let manager: TestUser;
+      let peer: TestUser;
+      const tokens = { member: '', peer: '', manager: '' };
+      const owners = async () =>
+        (await t.sql<{ user_id: string }[]>`select user_id from shifts order by date`).map(
+          (shift) => shift.user_id,
+        );
+
+      beforeAll(async () => {
+        manager = await loginAs(t.sql, { email: 'gestor@example.com', role: 'manager' });
+        peer = await loginAs(t.sql, { email: 'par@example.com', name: 'Par' });
+        tokens.member = (await connect(WRITE)).access_token;
+        tokens.peer = (await connect({ ...WRITE, as: peer })).access_token;
+        tokens.manager = (await connect({ ...WRITE, as: manager })).access_token;
+      });
+
+      /** Pede a permuta entre os dois plantões e devolve o id da troca. */
+      const requestSwap = async () => {
+        const [shiftId, counterpartShiftId] = await publish(
+          [SHIFT_DATE, member],
+          ['2099-03-04', peer],
+        );
+        const args = { kind: 'swap', shiftId, counterpartId: peer.id, counterpartShiftId };
+        expect((await callTool(tokens.member, 'request_swap', args)).failed).toBe(true);
+        expect(await t.sql`select 1 from swaps`).toHaveLength(0);
+        const done = await callTool(tokens.member, 'request_swap', { ...args, confirm: true });
+        expect(done.failed).toBe(false);
+        return (JSON.parse(done.text) as { swap: { id: string } }).swap.id;
+      };
+      const statusOf = async () =>
+        (await t.sql<{ status: string }[]>`select status from swaps`)[0]!.status;
+
+      it('só o gestor vê as ferramentas de decisão, e só exclusão é destrutiva', async () => {
+        const decisions = ['approve_swap', 'reject_swap'];
+        const forMember = await names(tokens.member);
+        for (const name of decisions) expect(forMember).not.toContain(name);
+        expect(forMember).toEqual(
+          expect.arrayContaining(['request_swap', 'accept_swap', 'decline_swap', 'cancel_swap']),
+        );
+        const forManager = await toolsOf(tokens.manager);
+        expect(forManager.map((tool) => tool.name)).toEqual(expect.arrayContaining(decisions));
+        const destructive = forManager.filter(
+          (tool) => (tool.annotations as { destructiveHint?: boolean }).destructiveHint,
+        );
+        expect(destructive.map((tool) => tool.name)).toEqual(['delete_unavailability']);
+      });
+
+      it('lista os colegas com id e nome, sem o próprio usuário', async () => {
+        const { text } = await callTool(tokens.member, 'list_colleagues', {});
+        const colleagues = JSON.parse(text) as { id: string; name: string }[];
+        expect(colleagues).toContainEqual({ id: peer.id, name: 'Par' });
+        expect(colleagues.map((c) => c.id)).not.toContain(member.id);
+      });
+
+      it('permuta: pedido, aceite do colega e aprovação do gestor mudam a escala', async () => {
+        const swapId = await requestSwap();
+        await callTool(tokens.peer, 'accept_swap', { swapId });
+        expect(await statusOf()).toBe('pending');
+        await callTool(tokens.peer, 'accept_swap', { swapId, confirm: true });
+        expect(await statusOf()).toBe('awaiting_approval');
+        expect(await owners()).toEqual([member.id, peer.id]);
+
+        const approved = await callTool(tokens.manager, 'approve_swap', { swapId, confirm: true });
+        expect(approved.failed).toBe(false);
+        expect(await owners()).toEqual([peer.id, member.id]);
+      });
+
+      it.each([
+        ['cancel_swap', 'member', false, 'cancelled'],
+        ['decline_swap', 'peer', false, 'declined'],
+        ['reject_swap', 'manager', true, 'rejected'],
+      ] as const)('%s encerra a troca com o motivo', async (name, who, accepted, status) => {
+        const swapId = await requestSwap();
+        if (accepted) await callTool(tokens.peer, 'accept_swap', { swapId, confirm: true });
+        const args = { swapId, reason: 'viagem', confirm: true };
+        expect((await callTool(tokens[who], name, args)).failed).toBe(false);
+        expect(await t.sql`select status, decision_reason from swaps`).toEqual([
+          { status, decision_reason: 'viagem' },
+        ]);
+        expect(await owners()).toEqual([member.id, peer.id]);
+      });
+
+      it('a rota recusa quem não é parte da troca', async () => {
+        const swapId = await requestSwap();
+        const args = { swapId, confirm: true };
+        const called = await callTool(tokens.member, 'accept_swap', args);
+        expect(called.failed).toBe(true);
+        expect(called.text).toContain('forbidden');
+        expect(await statusOf()).toBe('pending');
+      });
+
+      it('férias coletivas não são alteradas nem excluídas, nem pelo gestor', async () => {
+        const [row] = await t.sql<{ id: string }[]>`
+          insert into unavailabilities (kind, team_id, start_date, end_date, created_by)
+          values ('collective_vacation', ${DEFAULT_TEAM_ID}, '2099-03-20', '2099-03-25',
+            ${manager.id}) returning id`;
+        const target = { unavailabilityId: row!.id, confirm: true, confirmImpact: true };
+        const calls: [string, object][] = [
+          ['update_unavailability', { ...target, endDate: '2099-03-22' }],
+          ['delete_unavailability', target],
+        ];
+        for (const [name, args] of calls) {
+          const called = await callTool(tokens.manager, name, args);
+          expect(called.failed).toBe(true);
+          expect(called.text).toContain('forbidden');
+        }
+        expect(await t.sql`select end_date::text as end from unavailabilities`).toEqual([
+          { end: '2099-03-25' },
+        ]);
+      });
     });
   });
 });

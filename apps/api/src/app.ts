@@ -149,6 +149,13 @@ export function createApp({
         await next();
       });
       internal.use('/api/*', teamMiddleware({ db }));
+      // Férias coletivas afetam a equipe toda e ficam fora do MCP, mas dividem rota com as do membro.
+      internal.use('/api/*', async (c, next) => {
+        const user = c.get('user')!;
+        const permissions = user.permissions.filter((p) => !p.startsWith('collective-vacation:'));
+        c.set('user', { ...user, permissions });
+        await next();
+      });
       // Rotas dos plugins (e as de administração, que nenhuma ferramenta alcança).
       if (plugins) internal.route('/api', createPluginsRouter({ registry: plugins }));
       mountApi(internal);

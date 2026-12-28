@@ -110,6 +110,7 @@ async function callTool(
     team ? { [TEAM_HEADER]: String(team) } : {},
     tool.method && params,
   );
+  if (res.status === 204) return reply('Alteração aplicada.');
   const body = (await res.json().catch(() => null)) as unknown;
   const impact = body as ImpactBody | null;
   if (impact?.error === IMPACT_CONFIRMATION_ERROR) {

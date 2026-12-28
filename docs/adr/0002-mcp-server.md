@@ -37,8 +37,10 @@ remotos com OAuth (ou sem autenticação): não aceita token fixo.
 8. **Impacto em escala publicada** usa a mesma trava do web: a rota responde
    `schedule_impact_confirmation_required`, nada é gravado, e o assistente só repete com
    `confirmImpact: true` depois de a pessoa aceitar.
-9. **Auditoria:** a alteração é registrada pela própria rota, em nome da pessoa, e cada chamada
-   confirmada grava também `mcp.tool_call` com a ferramenta, o assistente e se deu certo.
+9. **Férias coletivas não são alteradas pelo MCP:** afetam a equipe toda. Elas dividem rota com as
+   exceções de membro, então o app interno retira as permissões `collective-vacation:*`.
+10. **Auditoria:** a alteração é registrada pela própria rota, em nome da pessoa, e cada chamada
+    confirmada grava também `mcp.tool_call` com a ferramenta, o assistente e se deu certo.
 
 ## Rotas
 
@@ -53,8 +55,8 @@ remotos com OAuth (ou sem autenticação): não aceita token fixo.
 ## Fases
 
 1. OAuth, `/mcp` e leitura do core.
-2. Escrita, com escopo próprio, `confirm` e `confirmImpact` como parâmetros da ferramenta. Começa
-   por `create_unavailability`; as demais ferramentas entram na
+2. Escrita, com escopo próprio, `confirm` e `confirmImpact` como parâmetros da ferramenta. Cobre
+   exceções de membro e trocas; escala e plugins entram na
    [issue 193](https://github.com/plantao365/app/issues/193).
 3. Ferramentas de plugins declaradas no manifesto (`mcpTools`), revisadas na instalação
    (kernel 2.11.0).

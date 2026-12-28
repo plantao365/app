@@ -1,4 +1,5 @@
 export { createSwapsRouter, type SwapGuard, type SwapsRouterDeps } from './router.js';
+export type { SwapAction } from './service.js';
 export {
   SWAP_KINDS,
   SWAP_STATUSES,
