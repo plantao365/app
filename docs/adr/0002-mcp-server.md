@@ -39,7 +39,9 @@ remotos com OAuth (ou sem autenticação): não aceita token fixo.
    `confirmImpact: true` depois de a pessoa aceitar.
 9. **Férias coletivas não são alteradas pelo MCP:** afetam a equipe toda. Elas dividem rota com as
    exceções de membro, então o app interno retira as permissões `collective-vacation:*`.
-10. **Auditoria:** a alteração é registrada pela própria rota, em nome da pessoa, e cada chamada
+10. **Escala com dia sem responsável não é publicada pelo MCP:** `publish_schedule` não envia
+    `confirmUnassigned`. Excluir escala também fica só na tela.
+11. **Auditoria:** a alteração é registrada pela própria rota, em nome da pessoa, e cada chamada
     confirmada grava também `mcp.tool_call` com a ferramenta, o assistente e se deu certo.
 
 ## Rotas
@@ -56,8 +58,8 @@ remotos com OAuth (ou sem autenticação): não aceita token fixo.
 
 1. OAuth, `/mcp` e leitura do core.
 2. Escrita, com escopo próprio, `confirm` e `confirmImpact` como parâmetros da ferramenta. Cobre
-   exceções de membro e trocas; escala e plugins entram na
-   [issue 193](https://github.com/plantao365/app/issues/193).
+   exceções de membro, trocas e escala (gerar rascunho, alterar plantão e publicar); plugins entram
+   na [issue 193](https://github.com/plantao365/app/issues/193).
 3. Ferramentas de plugins declaradas no manifesto (`mcpTools`), revisadas na instalação
    (kernel 2.11.0).
 4. Client ID Metadata Documents.

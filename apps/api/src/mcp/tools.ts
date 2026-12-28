@@ -99,7 +99,17 @@ export const READ_TOOLS: readonly McpTool[] = [
     permissions: ['member:view-colleagues'],
     input: {},
   },
+  {
+    name: 'list_assignable',
+    description: 'Quem pode assumir plantão na equipe. Use o id em userId de update_shift.',
+    path: '/api/users/assignable',
+    permissions: ['schedule:edit'],
+    input: {},
+  },
 ];
+
+const scheduleId = z.guid().describe('Id da escala (ver list_schedules)');
+const hour = z.number().int().min(0).max(23);
 
 const kind = z.enum(MEMBER_KINDS).describe('vacation = férias, time_off = folga, other = outro');
 const note = z.string().max(500);
@@ -188,4 +198,42 @@ export const WRITE_TOOLS: readonly McpTool[] = [
     'Aprova, como gestor, uma troca já aceita pelo colega. Muda os responsáveis na escala publicada.',
   ),
   swapAction('reject', 'swap:approve', 'Rejeita, como gestor, uma troca já aceita pelo colega.'),
+  {
+    name: 'generate_schedule',
+    description:
+      'Gera o rascunho da escala da equipe no período. Só gestores veem o rascunho até publish_schedule. Um rascunho só pode ser excluído na tela de escala.',
+    method: 'POST',
+    path: '/api/schedules/generate',
+    permissions: ['schedule:create'],
+    input: range,
+  },
+  {
+    name: 'update_shift',
+    description:
+      'Muda o responsável ou o horário de um plantão, em rascunho ou escala publicada. Mostre à pessoa os avisos (warnings) da resposta.',
+    method: 'PATCH',
+    path: '/api/schedules/:scheduleId/shifts/:shiftId',
+    permissions: ['schedule:edit'],
+    input: {
+      scheduleId,
+      shiftId: z.guid().describe('Plantão (ver get_schedule)'),
+      userId: z
+        .guid()
+        .nullable()
+        .optional()
+        .describe('Novo responsável (ver list_assignable); null deixa o dia sem responsável'),
+      startHour: hour.optional().describe('Hora de início; envie junto com endHour'),
+      endHour: hour.optional().describe('Hora de fim; envie junto com startHour'),
+      reason: z.string().max(2000).optional().describe('Motivo; obrigatório em escala publicada'),
+    },
+  },
+  {
+    name: 'publish_schedule',
+    description:
+      'Publica um rascunho de escala e avisa os membros. Não publica com dias sem responsável: atribua com update_shift ou peça à pessoa que publique na tela de escala.',
+    method: 'POST',
+    path: '/api/schedules/:scheduleId/publish',
+    permissions: ['schedule:publish'],
+    input: { scheduleId },
+  },
 ];
