@@ -10,9 +10,8 @@ import {
 } from '@plantao365/web-sdk';
 import { usePermissions } from '../auth/usePermissions';
 import { useLoad } from '../plugins-admin/useLoad';
-import type { Role } from '../roles-admin/types';
 import { API_TOKENS_NEW_PATH, apiTokenPath } from './paths';
-import { formatTokenDate, STATUS_LABEL, statusOf, type ApiToken } from './types';
+import { formatTokenDate, STATUS_LABEL, statusOf, type ApiToken, type ApiTokenRole } from './types';
 
 /** Aba "Integrações" do perfil: tokens de API. O cadastro e a revogação ficam em rotas próprias. */
 export function ApiTokensList() {
@@ -20,7 +19,7 @@ export function ApiTokensList() {
   const { data: all, error } = useLoad<ApiToken[]>('/api/api-tokens');
   // Excluído = revogado: o registro fica só no banco, para a auditoria.
   const data = useMemo(() => all?.filter((t) => !t.revokedAt) ?? null, [all]);
-  const { data: roles } = useLoad<Role[]>('/api/roles');
+  const { data: roles } = useLoad<ApiTokenRole[]>('/api/api-tokens/roles');
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
 

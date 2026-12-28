@@ -101,6 +101,22 @@ describe.skipIf(!TEST_DATABASE_URL)('tokens de API', () => {
     expect(res.status).toBe(403);
   });
 
+  it('lista os papéis para o token sem exigir role:view', async () => {
+    const list = () => call('GET', '/api/api-tokens/roles', { cookie: manager.cookie });
+    expect((await list()).status).toBe(403);
+
+    await t.sql`insert into role_permissions (role_id, permission_key)
+      values (${MANAGER_ROLE_ID}, 'api-token:create')`;
+    const res = await list();
+    expect(res.status).toBe(200);
+    const roles = (await res.json()) as { id: string }[];
+    expect(roles.find((r) => r.id === MANAGER_ROLE_ID)).toEqual({
+      id: MANAGER_ROLE_ID,
+      name: expect.any(String),
+    });
+    expect((await call('GET', '/api/roles', { cookie: manager.cookie })).status).toBe(403);
+  });
+
   it('recusa token inválido mesmo com cookie de sessão válido', async () => {
     const res = await call('GET', '/api/users', { ...bearer('p365_nada'), cookie: admin.cookie });
     expect(res.status).toBe(401);

@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api/client';
 
-/** GET ao montar, com a mensagem de erro de carregamento. */
-export function useLoad<T>(path: string) {
+/** GET ao montar, com a mensagem de erro de carregamento. `null` não busca nada. */
+export function useLoad<T>(path: string | null) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
+    if (path === null) return;
     const controller = new AbortController();
     api
       .get<T>(path, controller.signal)

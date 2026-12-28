@@ -24,7 +24,7 @@ const stub = (tokens: ApiToken[]) => {
     const body =
       init?.method === 'POST'
         ? { ...token, token: 'p365_segredo' }
-        : url === '/api/roles'
+        : url === '/api/api-tokens/roles'
           ? [{ id: 'r1', name: 'Admin' }]
           : tokens;
     if (init?.method === 'DELETE') return Promise.resolve(new Response(null, { status: 204 }));
@@ -73,6 +73,8 @@ describe('tokens de API no perfil', () => {
     const user = userEvent.setup();
     at('/profile/api-tokens/new');
     await screen.findByRole('option', { name: 'Admin' });
+    // Criar não depende de `role:view` nem de `api-token:view`.
+    expect(fetchMock.mock.calls.map((c) => c[0])).toEqual(['/api/api-tokens/roles']);
     await user.click(screen.getByRole('button', { name: 'Salvar' }));
     expect(screen.getByRole('alert').textContent).toMatch(/nome/);
     await user.type(screen.getByLabelText('Nome'), 'Terraform');
