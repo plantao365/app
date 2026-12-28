@@ -1,3 +1,8 @@
+# [v2.21.0](https://github.com/plantao365/app/compare/v2.20.0...v2.21.0) (2026-12-28)
+
+## ✨ New Features
+- [`e0573a7`](https://github.com/plantao365/app/commit/e0573a7)  feat(mcp): ferramentas de exceções e trocas para o membro
+
 # [v2.20.0](https://github.com/plantao365/app/compare/v2.19.0...v2.20.0) (2026-12-28)
 
 ## ✨ New Features
