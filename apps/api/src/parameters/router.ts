@@ -11,7 +11,7 @@ import { requirePermission } from '../auth/authz.js';
 import type { AuthEnv } from '../auth/index.js';
 import type { Sql } from '../db.js';
 import { requireTeam } from '../teams/middleware.js';
-import { getMcpSettings, saveMcpSettings, type McpSettings } from './mcp.js';
+import { getMcpSettings, saveMcpSettings } from './mcp.js';
 import { getTeamParameters, saveTeamParameters } from './service.js';
 import {
   GENERATION_WINDOW_MAX_DAYS,
@@ -21,8 +21,6 @@ import {
 
 export interface ParametersRouterDeps {
   db: Sql;
-  /** `MCP_ENABLED` e `MCP_WRITE_ENABLED`: valem enquanto nada for salvo na tela. */
-  mcpDefaults?: McpSettings;
 }
 
 const putBody = z
@@ -62,10 +60,7 @@ const mcpBody = z
   });
 
 /** GET/PUT /parameters: parâmetros da equipe ativa. Valem para as próximas escalas geradas. */
-export function createParametersRouter({
-  db,
-  mcpDefaults = { enabled: false, writeEnabled: false },
-}: ParametersRouterDeps): Hono<AuthEnv> {
+export function createParametersRouter({ db }: ParametersRouterDeps): Hono<AuthEnv> {
   const router = new Hono<AuthEnv>();
   router.get('/parameters', requirePermission('parameter:view'), requireTeam(), async (c) =>
     c.json(await getTeamParameters(db, c.get('teamId')!)),
@@ -141,7 +136,7 @@ export function createParametersRouter({
 
   // O MCP expõe dados de todas as equipes a um provedor de IA: global e só com `mcp:edit`.
   router.get('/parameters/mcp', requirePermission('mcp:edit'), async (c) =>
-    c.json(await getMcpSettings(db, mcpDefaults)),
+    c.json(await getMcpSettings(db)),
   );
 
   router.put('/parameters/mcp', requirePermission('mcp:edit'), async (c) => {
@@ -158,12 +153,13 @@ export function createParametersRouter({
     const { enabled, writeEnabled } = parsed.data;
     const after = await db.begin(async (txRaw) => {
       const tx = txRaw as unknown as Sql;
-      const before = await getMcpSettings(tx, mcpDefaults);
-      await saveMcpSettings(tx, {
-        ...(enabled !== undefined && { enabled }),
-        ...(writeEnabled !== undefined && { writeEnabled }),
-      });
-      const next = await getMcpSettings(tx, mcpDefaults);
+      const before = await getMcpSettings(tx);
+      // Atualização parcial: o que não veio mantém o valor atual.
+      const next = {
+        enabled: enabled ?? before.enabled,
+        writeEnabled: writeEnabled ?? before.writeEnabled,
+      };
+      await saveMcpSettings(tx, next);
       await recordAudit(tx, {
         actorId: c.get('user')!.id,
         action: 'parameters.mcp.update',

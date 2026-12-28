@@ -10,25 +10,20 @@ export interface McpSettings {
 /** Valor atual, relido do banco: a troca na tela vale na hora em todas as réplicas. */
 export type McpStatus = () => Promise<McpSettings>;
 
-/** Parâmetro global do MCP; o que nunca foi salvo na tela segue o ambiente (`defaults`). */
-export async function getMcpSettings(sql: Sql, defaults: McpSettings): Promise<McpSettings> {
-  const [row] = await sql<{ enabled: boolean | null; writeEnabled: boolean | null }[]>`
+/** Parâmetro global do MCP; desligado até o administrador ligar. */
+export async function getMcpSettings(sql: Sql): Promise<McpSettings> {
+  const [row] = await sql<McpSettings[]>`
     select mcp_enabled as enabled, mcp_write_enabled as "writeEnabled"
     from system_parameters where id`;
-  return {
-    enabled: row?.enabled ?? defaults.enabled,
-    writeEnabled: row?.writeEnabled ?? defaults.writeEnabled,
-  };
+  return { enabled: row?.enabled ?? false, writeEnabled: row?.writeEnabled ?? false };
 }
 
-export async function saveMcpSettings(sql: Sql, next: Partial<McpSettings>): Promise<void> {
+export async function saveMcpSettings(sql: Sql, next: McpSettings): Promise<void> {
   await sql`
     insert into system_parameters (id, mcp_enabled, mcp_write_enabled)
-    values (true, ${next.enabled ?? null}, ${next.writeEnabled ?? null})
-    on conflict (id) do update set
-      mcp_enabled = coalesce(excluded.mcp_enabled, system_parameters.mcp_enabled),
-      mcp_write_enabled = coalesce(excluded.mcp_write_enabled, system_parameters.mcp_write_enabled),
-      updated_at = now()`;
+    values (true, ${next.enabled}, ${next.writeEnabled})
+    on conflict (id) do update set mcp_enabled = excluded.mcp_enabled,
+      mcp_write_enabled = excluded.mcp_write_enabled, updated_at = now()`;
 }
 
 /** Com o MCP desligado, a rota responde como se não existisse. */

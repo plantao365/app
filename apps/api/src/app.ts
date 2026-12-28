@@ -65,11 +65,8 @@ export interface AppDeps {
   pluginInstallToken?: string;
   /** Loja de plugins (catálogo). */
   pluginStore?: PluginStore;
-  /**
-   * Servidor MCP em /mcp, com OAuth (ADR 0002); `publicUrl` é a origem pública da API.
-   * `enabled` e `writeEnabled` valem até alguém salvar o parâmetro na tela.
-   */
-  mcp?: { publicUrl: string; enabled: boolean; writeEnabled?: boolean };
+  /** Servidor MCP em /mcp, com OAuth (ADR 0002); `publicUrl` é a origem pública da API. */
+  mcp?: { publicUrl: string };
 }
 
 export function createApp({
@@ -132,11 +129,7 @@ export function createApp({
       );
     }
     const scheduleImpactNotifier = createScheduleImpactNotifier();
-    const mcpDefaults = {
-      enabled: mcp?.enabled ?? false,
-      writeEnabled: mcp?.writeEnabled ?? false,
-    };
-    const mcpStatus = mcp && (() => getMcpSettings(sql, mcpDefaults));
+    const mcpStatus = mcp && (() => getMcpSettings(sql));
     if (mcp && mcpStatus) {
       // Antes do CSRF e da sessão: o cliente MCP não tem cookie e autentica por Bearer.
       const { publicUrl } = mcp;
@@ -293,7 +286,7 @@ export function createApp({
         }),
       );
       app.route('/api', createPreferencesRouter({ db: sql }));
-      app.route('/api', createParametersRouter({ db: sql, mcpDefaults }));
+      app.route('/api', createParametersRouter({ db: sql }));
       app.route('/api', createBalanceRouter({ db: sql }));
     }
   }

@@ -1,4 +1,4 @@
--- Parâmetro global do servidor MCP (ADR 0002). Nulo = segue MCP_ENABLED / MCP_WRITE_ENABLED.
+-- Parâmetro global do servidor MCP (ADR 0002): desligado até o administrador ligar.
 alter table system_parameters
-  add column mcp_enabled boolean,
-  add column mcp_write_enabled boolean;
+  add column mcp_enabled boolean not null default false,
+  add column mcp_write_enabled boolean not null default false;
