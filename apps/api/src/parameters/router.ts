@@ -11,6 +11,7 @@ import { requirePermission } from '../auth/authz.js';
 import type { AuthEnv } from '../auth/index.js';
 import type { Sql } from '../db.js';
 import { requireTeam } from '../teams/middleware.js';
+import { getMcpSettings, saveMcpSettings } from './mcp.js';
 import { getTeamParameters, saveTeamParameters } from './service.js';
 import {
   GENERATION_WINDOW_MAX_DAYS,
@@ -47,6 +48,16 @@ const retentionBody = z
       .max(AUDIT_RETENTION_MAX_DAYS, `O máximo é ${AUDIT_RETENTION_MAX_DAYS} dias`),
   })
   .strict();
+
+const mcpBody = z
+  .object({
+    enabled: z.boolean({ error: 'Valor inválido' }).optional(),
+    writeEnabled: z.boolean({ error: 'Valor inválido' }).optional(),
+  })
+  .strict()
+  .refine((b) => Object.values(b).some((v) => v !== undefined), {
+    message: 'Informe ao menos um parâmetro',
+  });
 
 /** GET/PUT /parameters: parâmetros da equipe ativa. Valem para as próximas escalas geradas. */
 export function createParametersRouter({ db }: ParametersRouterDeps): Hono<AuthEnv> {
@@ -121,6 +132,45 @@ export function createParametersRouter({ db }: ParametersRouterDeps): Hono<AuthE
       });
     });
     return c.json(parsed.data);
+  });
+
+  // O MCP expõe dados de todas as equipes a um provedor de IA: global e só com `mcp:edit`.
+  router.get('/parameters/mcp', requirePermission('mcp:edit'), async (c) =>
+    c.json(await getMcpSettings(db)),
+  );
+
+  router.put('/parameters/mcp', requirePermission('mcp:edit'), async (c) => {
+    const parsed = mcpBody.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      return c.json(
+        {
+          error: 'validation_error',
+          message: parsed.error.issues[0]?.message ?? 'Dados inválidos',
+        },
+        400,
+      );
+    }
+    const { enabled, writeEnabled } = parsed.data;
+    const after = await db.begin(async (txRaw) => {
+      const tx = txRaw as unknown as Sql;
+      const before = await getMcpSettings(tx);
+      // Atualização parcial: o que não veio mantém o valor atual.
+      const next = {
+        enabled: enabled ?? before.enabled,
+        writeEnabled: writeEnabled ?? before.writeEnabled,
+      };
+      await saveMcpSettings(tx, next);
+      await recordAudit(tx, {
+        actorId: c.get('user')!.id,
+        action: 'parameters.mcp.update',
+        entityType: 'parameters',
+        entityId: null,
+        before: { ...before },
+        after: { ...next },
+      });
+      return next;
+    });
+    return c.json(after);
   });
 
   return router;

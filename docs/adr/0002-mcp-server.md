@@ -24,12 +24,16 @@ remotos com OAuth (ou sem autenticação): não aceita token fixo.
    - Token opaco, guardado só como hash; acesso de 1 h e refresh de 30 dias com rotação. Reuso de
      refresh revoga a concessão inteira.
    - Audiência única: `<URL pública>/mcp`. O token não vale nas rotas `/api`.
-4. **Desligado por padrão** (`MCP_ENABLED`).
+4. **Desligado por padrão.** É um parâmetro global em Configurações > Parâmetros, só para quem tem
+   `mcp:edit` (Admin por padrão; o Responsável não tem, porque o MCP vale para todas as equipes).
+   Vale na hora, em todas as réplicas, sem reiniciar. Não há variável de ambiente para ligar: toda
+   instalação começa desligada. Desligado, `/mcp`, OAuth, metadados e conexões respondem 404;
+   as conexões são mantidas e voltam a valer ao religar. `MCP_PUBLIC_URL` segue só no ambiente.
 5. **Leitura por padrão** (escopo `plantao:read`): sem o escopo de escrita, o despacho interno só
    faz `GET`.
 6. E-mail, telefone, matrícula e foto são removidos das respostas entregues ao cliente MCP.
 7. **Escrita com três travas**, todas fechadas por padrão:
-   - a instalação liga `MCP_WRITE_ENABLED`;
+   - a instalação permite alterações (parâmetro na mesma tela);
    - o cliente pede o escopo `plantao:write` e a pessoa marca "Permitir que faça alterações em meu
      nome" no consentimento. Conexão anterior continua só leitura até ser refeita;
    - cada chamada traz `confirm: true`. Sem ele nada é executado e a resposta manda o assistente

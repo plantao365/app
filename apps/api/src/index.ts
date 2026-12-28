@@ -123,12 +123,7 @@ const app = createApp({
   corsOrigins: config.CORS_ALLOWED_ORIGINS,
   configWarnings: computeConfigWarnings(config),
   plugins,
-  ...(config.MCP_ENABLED && {
-    mcp: {
-      publicUrl: config.MCP_PUBLIC_URL ?? config.APP_BASE_URL,
-      writeEnabled: config.MCP_WRITE_ENABLED,
-    },
-  }),
+  mcp: { publicUrl: config.MCP_PUBLIC_URL ?? config.APP_BASE_URL },
   ...(PLUGIN_STORE_ENABLED &&
     catalogUrl &&
     catalogUrl !== 'off' && { pluginStore: createPluginStore({ catalogUrl }) }),

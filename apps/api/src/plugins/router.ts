@@ -9,6 +9,7 @@ import {
   requirePermission,
   type AuthEnv,
 } from '../auth/index.js';
+import type { McpStatus } from '../parameters/index.js';
 import { isKernelCompatible } from './package.js';
 import type { PluginRegistry } from './registry.js';
 import { describeCatalogPlugin, type PluginStore } from './store.js';
@@ -20,10 +21,8 @@ export interface PluginsRouterDeps {
   store?: PluginStore;
   /** Token da CLI (`plantao-plugin install --token`); sem valor, só `plugin:install` instala. */
   installToken?: string;
-  /** O servidor MCP está ligado nesta instalação (a tela avisa quando não). */
-  mcpServer?: boolean;
-  /** Alterações pelo MCP permitidas nesta instalação (`MCP_WRITE_ENABLED`). */
-  mcpWrite?: boolean;
+  /** MCP e alterações ligados nesta instalação (a tela avisa quando não). */
+  mcpStatus?: McpStatus;
 }
 
 const sameSecret = (a: string, b: string) => {
@@ -78,9 +77,12 @@ export function createPluginsRouter({
   registry,
   store,
   installToken,
-  mcpServer = false,
-  mcpWrite = false,
+  mcpStatus = () => Promise.resolve({ enabled: false, writeEnabled: false }),
 }: PluginsRouterDeps): Hono<AuthEnv> {
+  const mcpFlags = async () => {
+    const { enabled, writeEnabled } = await mcpStatus();
+    return { mcpServer: enabled, mcpWrite: writeEnabled };
+  };
   const router = new Hono<AuthEnv>();
 
   // Instalar e mudar plugins executa código no servidor: cada ação tem sua permissão.
@@ -143,7 +145,7 @@ export function createPluginsRouter({
       if (!body.success) return invalidBody(c, 'Envie archive em base64.');
       try {
         const review = await registry.inspect(Buffer.from(body.data.archive, 'base64'));
-        return c.json({ review, mcpServer, mcpWrite });
+        return c.json({ review, ...(await mcpFlags()) });
       } catch (err) {
         return fail(c, err);
       }
@@ -173,7 +175,7 @@ export function createPluginsRouter({
     if (!body.success) return invalidBody(c, 'Informe a versão.');
     try {
       const { archive } = await requireStore().download(c.req.param('id'), body.data.version);
-      return c.json({ review: await registry.inspect(archive), mcpServer, mcpWrite });
+      return c.json({ review: await registry.inspect(archive), ...(await mcpFlags()) });
     } catch (err) {
       return fail(c, err);
     }
@@ -205,7 +207,7 @@ export function createPluginsRouter({
 
   router.get('/plugins/:id', view, async (c) => {
     try {
-      return c.json({ plugin: await registry.get(c.req.param('id')), mcpServer, mcpWrite });
+      return c.json({ plugin: await registry.get(c.req.param('id')), ...(await mcpFlags()) });
     } catch (err) {
       return fail(c, err);
     }

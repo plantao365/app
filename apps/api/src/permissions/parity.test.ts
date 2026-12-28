@@ -151,6 +151,7 @@ describe.skipIf(!TEST_DATABASE_URL)('paridade da matriz com as rotas', () => {
     'audit:view': ['GET', '/api/audit'],
     'parameter:view': ['GET', '/api/parameters'],
     'parameter:edit': ['PUT', '/api/parameters', 403, { allowConsecutiveShifts: true }],
+    'mcp:edit': ['PUT', '/api/parameters/mcp', 403, { enabled: false }],
     'plugin:use': ['GET', '/api/plugins/manifest'],
     'plugin:view': ['GET', '/api/plugins'],
     'plugin:install': ['POST', '/api/plugins'],

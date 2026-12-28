@@ -7,3 +7,4 @@ export {
   GENERATION_WINDOW_MIN_DAYS,
   type TeamParameters,
 } from './types.js';
+export { getMcpSettings, requireMcp, type McpSettings, type McpStatus } from './mcp.js';

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { api } from '../api/client';
+import { usePermissions } from '../auth/usePermissions';
 import { describe } from '../schedule-admin/types';
 import {
   FilterBar,
@@ -17,10 +18,16 @@ export function ParametersList() {
   const [params, setParams] = useState<ParameterValues | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
+  const { can } = usePermissions();
+  const includeMcp = can('mcp:edit');
+  const defs = useMemo(
+    () => PARAMETER_DEFS.filter((d) => !d.permission || can(d.permission)),
+    [can],
+  );
 
   useEffect(() => {
     const controller = new AbortController();
-    fetchParameterValues((url, signal) => api.get(url, signal), controller.signal)
+    fetchParameterValues((url, signal) => api.get(url, signal), controller.signal, includeMcp)
       .then(setParams)
       .catch((err: unknown) => {
         if (!controller.signal.aborted) {
@@ -28,14 +35,14 @@ export function ParametersList() {
         }
       });
     return () => controller.abort();
-  }, []);
+  }, [includeMcp]);
 
   const visible = useMemo(() => {
     const term = normalizeSearch(search);
-    return PARAMETER_DEFS.filter(
+    return defs.filter(
       (d) => !term || normalizeSearch(`${d.name} ${d.description}`).includes(term),
     );
-  }, [search]);
+  }, [defs, search]);
 
   const pager = usePagination(visible, search);
 
@@ -43,7 +50,7 @@ export function ParametersList() {
     <section className="sad-block">
       <PageHeader
         title="Parâmetros"
-        description="Regras da equipe aplicadas às próximas escalas geradas. Escalas já geradas não mudam."
+        description="Regras da equipe e ajustes da instalação. Escalas já geradas não mudam."
       />
       {error && (
         <p className="alert" role="alert">
@@ -103,7 +110,7 @@ export function ParametersList() {
           )}
           <Pagination
             noun={['parâmetro', 'parâmetros']}
-            total={PARAMETER_DEFS.length}
+            total={defs.length}
             filtered={visible.length}
             page={pager.page}
             pages={pager.pages}

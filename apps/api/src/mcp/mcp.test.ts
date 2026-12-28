@@ -121,8 +121,6 @@ describe('mcpTools no manifesto', () => {
 describe.skipIf(!TEST_DATABASE_URL)('OAuth e MCP', () => {
   let t: TestDb;
   let app: Hono;
-  /** Mesmo banco, com `MCP_WRITE_ENABLED` desligado. */
-  let readOnlyApp: Hono;
   let plugins: PluginRegistry;
   let pluginsDir: string;
   let member: TestUser;
@@ -137,16 +135,15 @@ describe.skipIf(!TEST_DATABASE_URL)('OAuth e MCP', () => {
       pluginsDir,
       scheduleImpactNotifier: createScheduleImpactNotifier(),
     });
-    const build = (writeEnabled: boolean) =>
-      createApp({
-        logger: createLogger({ level: 'silent' }),
-        db: t.sql,
-        authOptions,
-        plugins,
-        mcp: { publicUrl: BASE, writeEnabled },
-      });
-    app = build(true);
-    readOnlyApp = build(false);
+    app = createApp({
+      logger: createLogger({ level: 'silent' }),
+      db: t.sql,
+      authOptions,
+      plugins,
+      mcp: { publicUrl: BASE },
+    });
+    await setMcp(true);
+    await setWrite(true);
     member = await loginAs(t.sql, { email: 'membro@example.com' });
     const res = await app.request('/oauth/register', {
       method: 'POST',
@@ -161,6 +158,9 @@ describe.skipIf(!TEST_DATABASE_URL)('OAuth e MCP', () => {
     await t.drop();
     await rm(pluginsDir, { recursive: true, force: true });
   });
+
+  const setMcp = (on: boolean) => t.sql`update system_parameters set mcp_enabled = ${on}`;
+  const setWrite = (on: boolean) => t.sql`update system_parameters set mcp_write_enabled = ${on}`;
 
   const token = (body: Record<string, string>) =>
     app.request('/oauth/token', {
@@ -324,6 +324,24 @@ describe.skipIf(!TEST_DATABASE_URL)('OAuth e MCP', () => {
     expect((await rpc(access_token, 'tools/list')).status).toBe(401);
   });
 
+  it('o parâmetro desliga e religa o MCP sem reiniciar', async () => {
+    const { access_token } = await connect();
+    const paths = [
+      '/.well-known/oauth-protected-resource/mcp',
+      '/.well-known/oauth-authorization-server',
+      '/api/me/connections',
+    ];
+    const headers = { cookie: member.cookie };
+
+    await setMcp(false);
+    expect((await rpc(access_token, 'tools/list')).status).toBe(404);
+    for (const path of paths) expect((await app.request(path, { headers })).status).toBe(404);
+
+    await setMcp(true);
+    expect((await rpc(access_token, 'tools/list')).status).toBe(200);
+    for (const path of paths) expect((await app.request(path, { headers })).status).toBe(200);
+  });
+
   describe('ferramentas de alteração', () => {
     const WRITE = { scope: 'plantao:read plantao:write', allowWrite: true };
     const SHIFT_DATE = '2099-03-03';
@@ -406,11 +424,13 @@ describe.skipIf(!TEST_DATABASE_URL)('OAuth e MCP', () => {
 
     it('com a escrita desligada, nem o token com escopo altera', async () => {
       const { access_token } = await connect(WRITE);
-      expect(await names(access_token, readOnlyApp)).not.toContain('create_unavailability');
-      await create(access_token, { ...vacation, confirm: true }, readOnlyApp).catch(() => null);
+      await setWrite(false);
+      expect(await names(access_token)).not.toContain('create_unavailability');
+      await create(access_token, { ...vacation, confirm: true }).catch(() => null);
       expect(await saved()).toHaveLength(0);
-      const meta = await readOnlyApp.request('/.well-known/oauth-protected-resource/mcp');
+      const meta = await app.request('/.well-known/oauth-protected-resource/mcp');
       expect(await meta.json()).toMatchObject({ scopes_supported: ['plantao:read'] });
+      await setWrite(true);
     });
 
     it('anuncia que altera e pede confirmação nos argumentos', async () => {
@@ -710,7 +730,9 @@ describe.skipIf(!TEST_DATABASE_URL)('OAuth e MCP', () => {
         expect(tool.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
         expect(tool.inputSchema).toMatchObject({ required: ['id', 'day'] });
         expect(await names(tokens.member)).not.toContain(TOOL);
-        expect(await names(tokens.manager, readOnlyApp)).not.toContain(TOOL);
+        await setWrite(false);
+        expect(await names(tokens.manager)).not.toContain(TOOL);
+        await setWrite(true);
         const reader = await connect({ as: manager });
         expect(await names(reader.access_token)).not.toContain(TOOL);
 

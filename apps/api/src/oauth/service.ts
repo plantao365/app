@@ -7,7 +7,7 @@ import type { Sql } from '../db.js';
 const READ_SCOPE = 'plantao:read';
 export const WRITE_SCOPE = 'plantao:write';
 
-/** Escopos que a instalação oferece; escrita só com `MCP_WRITE_ENABLED`. */
+/** Escopos que a instalação oferece; escrita só com as alterações via MCP permitidas. */
 export const supportedScopes = (writeEnabled: boolean): string[] =>
   writeEnabled ? [READ_SCOPE, WRITE_SCOPE] : [READ_SCOPE];
 

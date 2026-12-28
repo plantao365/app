@@ -6,6 +6,7 @@ import { recordAudit } from '../audit/index.js';
 import type { AuthUser } from '../auth/types.js';
 import type { Sql } from '../db.js';
 import type { Logger } from '../logger.js';
+import { requireMcp, type McpStatus } from '../parameters/index.js';
 import { pathParams, type PluginMcpTool } from '../plugins/index.js';
 import { loadTokenUser, oauthUrls, supportedScopes, WRITE_SCOPE } from '../oauth/index.js';
 import { permissionsOfUser } from '../permissions/index.js';
@@ -147,7 +148,7 @@ export function createMcpRouter({
   logger,
   publicUrl,
   allowedOrigins,
-  writeEnabled,
+  status,
   send,
   pluginTools = () => Promise.resolve([]),
 }: {
@@ -156,8 +157,8 @@ export function createMcpRouter({
   publicUrl: string;
   /** Origens de navegador aceitas; requisição sem `Origin` (cliente de servidor) passa. */
   allowedOrigins: string[];
-  /** `MCP_WRITE_ENABLED`: sem ele, nem o token com escopo de escrita altera. */
-  writeEnabled: boolean;
+  /** Sem `writeEnabled`, nem o token com escopo de escrita altera. */
+  status: McpStatus;
   send: InternalRequest;
   /** Ferramentas dos plugins ativos; relido a cada requisição (habilitar e desabilitar). */
   pluginTools?: () => Promise<PluginMcpTool[]>;
@@ -165,17 +166,19 @@ export function createMcpRouter({
   const { issuer, resource } = oauthUrls(publicUrl);
   const version = readAppVersion();
   const allowed = new Set([issuer, ...allowedOrigins]);
-  const challenge = `Bearer resource_metadata="${issuer}/.well-known/oauth-protected-resource/mcp", scope="${supportedScopes(writeEnabled).join(' ')}"`;
+  const challenge = (writeEnabled: boolean) =>
+    `Bearer resource_metadata="${issuer}/.well-known/oauth-protected-resource/mcp", scope="${supportedScopes(writeEnabled).join(' ')}"`;
   const router = new Hono();
 
-  router.all('/mcp', bodyLimit({ maxSize: 64 * 1024 }), async (c) => {
+  router.all('/mcp', requireMcp(status), bodyLimit({ maxSize: 64 * 1024 }), async (c) => {
+    const { writeEnabled } = await status();
     const origin = c.req.header('origin');
     if (origin !== undefined && !allowed.has(origin)) return c.json({ error: 'forbidden' }, 403);
 
     const token = /^Bearer (.+)$/i.exec(c.req.header('authorization') ?? '')?.[1];
     const access = token ? await loadTokenUser(db, token, resource) : null;
     if (!access) {
-      c.header('WWW-Authenticate', challenge);
+      c.header('WWW-Authenticate', challenge(writeEnabled));
       return c.json({ error: 'invalid_token' }, 401);
     }
     const { user, scopes, clientName } = access;

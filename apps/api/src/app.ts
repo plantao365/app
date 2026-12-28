@@ -24,7 +24,7 @@ import {
   type PluginRegistry,
   type PluginStore,
 } from './plugins/index.js';
-import { createParametersRouter } from './parameters/index.js';
+import { createParametersRouter, getMcpSettings } from './parameters/index.js';
 import { createPreferencesRouter } from './preferences/index.js';
 import { createHolidaysRouter, createOnShiftsRecalculated } from './holidays/index.js';
 import {
@@ -66,7 +66,7 @@ export interface AppDeps {
   /** Loja de plugins (catálogo). */
   pluginStore?: PluginStore;
   /** Servidor MCP em /mcp, com OAuth (ADR 0002); `publicUrl` é a origem pública da API. */
-  mcp?: { publicUrl: string; writeEnabled?: boolean };
+  mcp?: { publicUrl: string };
 }
 
 export function createApp({
@@ -129,12 +129,13 @@ export function createApp({
       );
     }
     const scheduleImpactNotifier = createScheduleImpactNotifier();
-    if (mcp) {
+    const mcpStatus = mcp && (() => getMcpSettings(sql));
+    if (mcp && mcpStatus) {
       // Antes do CSRF e da sessão: o cliente MCP não tem cookie e autentica por Bearer.
-      const { publicUrl, writeEnabled = false } = mcp;
+      const { publicUrl } = mcp;
       app.route(
         '/',
-        createOAuthRouter({ db, publicUrl, appBaseUrl: authOptions.appBaseUrl, writeEnabled }),
+        createOAuthRouter({ db, publicUrl, appBaseUrl: authOptions.appBaseUrl, status: mcpStatus }),
       );
       // Rotas REST só para o despacho das ferramentas: o usuário vem do token, nunca da requisição.
       const internal = new Hono<AuthEnv>();
@@ -167,7 +168,7 @@ export function createApp({
           publicUrl,
           allowedOrigins: csrfOrigins,
           ...(plugins && { pluginTools: () => plugins.mcpTools() }),
-          writeEnabled,
+          status: mcpStatus,
           send: async (method, path, user, headers, body) =>
             internal.request(
               path,
@@ -204,13 +205,15 @@ export function createApp({
           registry: plugins,
           ...(pluginStore && { store: pluginStore }),
           ...(pluginInstallToken && { installToken: pluginInstallToken }),
-          mcpServer: mcp !== undefined,
-          mcpWrite: mcp?.writeEnabled ?? false,
+          ...(mcpStatus && { mcpStatus }),
         }),
       );
       app.route('/', createPluginAssetsRouter({ registry: plugins }));
     }
-    if (mcp) app.route('/api', createOAuthConsentRouter({ db, publicUrl: mcp.publicUrl }));
+    if (mcp && mcpStatus) {
+      const { publicUrl } = mcp;
+      app.route('/api', createOAuthConsentRouter({ db, publicUrl, status: mcpStatus }));
+    }
     mountApi(app as unknown as Hono<AuthEnv>);
 
     // Rotas REST de domínio: montadas no app público e, com MCP, no app interno.
