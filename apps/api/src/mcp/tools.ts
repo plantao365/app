@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { SWAP_KINDS, type SwapAction } from '../swaps/index.js';
 import { MEMBER_KINDS } from '../unavailability/index.js';
 
 export interface McpTool {
@@ -90,7 +91,31 @@ export const READ_TOOLS: readonly McpTool[] = [
     permissions: ['swap:view-own', 'swap:view-team'],
     input: {},
   },
+  {
+    name: 'list_colleagues',
+    description:
+      'Colegas da equipe que participam do rodízio. Use o id em counterpartId de request_swap.',
+    path: '/api/users/colleagues',
+    permissions: ['member:view-colleagues'],
+    input: {},
+  },
 ];
+
+const kind = z.enum(MEMBER_KINDS).describe('vacation = férias, time_off = folga, other = outro');
+const note = z.string().max(500);
+const unavailabilityId = z.guid().describe('Id da exceção (ver list_unavailabilities)');
+
+const swapAction = (action: SwapAction, permission: string, description: string): McpTool => ({
+  name: `${action}_swap`,
+  description,
+  method: 'POST',
+  path: `/api/swaps/:swapId/${action}`,
+  permissions: [permission],
+  input: {
+    swapId: z.guid().describe('Id da troca (ver list_swaps)'),
+    reason: z.string().max(500).optional().describe('Motivo, visível aos envolvidos'),
+  },
+});
 
 export const WRITE_TOOLS: readonly McpTool[] = [
   {
@@ -101,11 +126,66 @@ export const WRITE_TOOLS: readonly McpTool[] = [
     path: '/api/unavailabilities',
     permissions: ['unavailability:create-own', 'unavailability:create-team'],
     input: {
-      kind: z.enum(MEMBER_KINDS).describe('vacation = férias, time_off = folga, other = outro'),
+      kind,
       startDate: date,
       endDate: date,
-      note: z.string().max(500).optional().describe('Observação'),
+      note: note.optional().describe('Observação'),
       userId: z.guid().optional().describe('Membro; sem valor, o próprio usuário'),
     },
   },
+  {
+    name: 'update_unavailability',
+    description:
+      'Altera férias, folga ou outra exceção de um membro. Envie só o que muda. Não altera férias coletivas.',
+    method: 'PATCH',
+    path: '/api/unavailabilities/:unavailabilityId',
+    permissions: ['unavailability:edit-own', 'unavailability:edit-team'],
+    input: {
+      unavailabilityId,
+      kind: kind.optional(),
+      startDate: date.optional(),
+      endDate: date.optional(),
+      note: note.nullable().optional().describe('Observação; null apaga a atual'),
+    },
+  },
+  {
+    name: 'delete_unavailability',
+    description:
+      'Exclui férias, folga ou outra exceção de um membro. Não tem desfazer e não exclui férias coletivas.',
+    method: 'DELETE',
+    path: '/api/unavailabilities/:unavailabilityId',
+    permissions: ['unavailability:delete-own', 'unavailability:delete-team'],
+    input: { unavailabilityId },
+  },
+  {
+    name: 'request_swap',
+    description:
+      'Pede a um colega que assuma um plantão publicado do próprio usuário, trocando por um dele (swap) ou sem troca (cession). Só vale depois que o colega aceitar e o gestor aprovar.',
+    method: 'POST',
+    path: '/api/swaps',
+    permissions: ['swap:create'],
+    input: {
+      kind: z.enum(SWAP_KINDS).describe('swap = permuta, cession = cessão'),
+      shiftId: z.guid().describe('Plantão do próprio usuário (ver my_shifts)'),
+      counterpartId: z.guid().describe('Colega (ver list_colleagues)'),
+      counterpartShiftId: z
+        .guid()
+        .optional()
+        .describe('Plantão do colega (ver list_shifts); obrigatório na permuta, omitir na cessão'),
+      note: note.optional().describe('Observação para o colega'),
+    },
+  },
+  swapAction(
+    'accept',
+    'swap:respond',
+    'Aceita uma troca recebida de um colega. A escala só muda quando o gestor aprovar.',
+  ),
+  swapAction('decline', 'swap:respond', 'Recusa uma troca recebida de um colega.'),
+  swapAction('cancel', 'swap:cancel', 'Cancela uma troca pedida pelo próprio usuário.'),
+  swapAction(
+    'approve',
+    'swap:approve',
+    'Aprova, como gestor, uma troca já aceita pelo colega. Muda os responsáveis na escala publicada.',
+  ),
+  swapAction('reject', 'swap:approve', 'Rejeita, como gestor, uma troca já aceita pelo colega.'),
 ];
