@@ -1,3 +1,9 @@
+# [v2.25.0](https://github.com/plantao365/app/compare/v2.24.1...v2.25.0) (2026-12-28)
+
+## ✨ New Features
+- [`ca11aa8`](https://github.com/plantao365/app/commit/ca11aa8)  feat(mcp): ativação do MCP como parâmetro em Configurações 
+- [`29218b2`](https://github.com/plantao365/app/commit/29218b2)  feat(mcp): remove MCP_ENABLED e MCP_WRITE_ENABLED
+
 # [v2.24.1](https://github.com/plantao365/app/compare/v2.24.0...v2.24.1) (2026-12-28)
 
 ## 🐛 Bug Fixes
