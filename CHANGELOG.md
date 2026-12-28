@@ -1,3 +1,8 @@
+# [v2.22.0](https://github.com/plantao365/app/compare/v2.21.0...v2.22.0) (2026-12-28)
+
+## ✨ New Features
+- [`cb71c21`](https://github.com/plantao365/app/commit/cb71c21)  feat(mcp): ferramentas de escala para o gestor
+
 # [v2.21.0](https://github.com/plantao365/app/compare/v2.20.0...v2.21.0) (2026-12-28)
 
 ## ✨ New Features
