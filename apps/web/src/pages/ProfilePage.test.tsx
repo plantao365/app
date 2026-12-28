@@ -279,6 +279,38 @@ describe('aba de assistentes de IA', () => {
     expect(fetchMock.mock.calls.some(([url]) => url === '/api/me/connections/c1')).toBe(true);
   });
 
+  const openTab = async (connections: unknown[]) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) =>
+        Promise.resolve(json(url === '/api/me/connections' ? connections : profile)),
+      ),
+    );
+    const user = userEvent.setup();
+    render(<ProfilePage />);
+    await user.click(await screen.findByRole('tab', { name: 'Assistentes de IA' }));
+    return user;
+  };
+
+  it('sem conexão, mostra o endereço, os passos e a wiki', async () => {
+    const user = await openTab([]);
+    expect(await screen.findByText(`${window.location.origin}/mcp`)).toBeTruthy();
+    expect(screen.getAllByRole('listitem')).toHaveLength(3);
+    expect(
+      screen.getByRole('link', { name: 'Ver passo a passo na wiki' }).getAttribute('href'),
+    ).toBe('https://github.com/plantao365/app/wiki/MCP-Guia-de-Uso#conectar');
+    await user.click(screen.getByRole('button', { name: 'Copiar endereço' }));
+    expect(await screen.findByRole('button', { name: 'Copiado' })).toBeTruthy();
+    expect(await navigator.clipboard.readText()).toBe(`${window.location.origin}/mcp`);
+  });
+
+  it('com conexão, recolhe o painel em uma faixa', async () => {
+    await openTab([connection]);
+    expect(await screen.findByRole('button', { name: 'Copiar endereço' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Guia na wiki' })).toBeTruthy();
+    expect(screen.queryAllByRole('listitem')).toHaveLength(0);
+  });
+
   it('não mostra a aba com o MCP desligado', async () => {
     vi.stubGlobal(
       'fetch',

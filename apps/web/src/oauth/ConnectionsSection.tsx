@@ -9,6 +9,7 @@ import {
   usePagination,
 } from '@plantao365/web-sdk';
 import { api } from '../api/client';
+import { McpConnectPanel } from './McpConnectPanel';
 import { WRITE_SCOPE } from './scopes';
 import '../exceptions/exceptions.css';
 
@@ -53,11 +54,9 @@ export function ConnectionsSection({
         title="Assistentes conectados"
         description="Assistentes de IA que você autorizou a usar o Plantão365 em seu nome. Para mudar o acesso, revogue e conecte de novo."
       />
+      <McpConnectPanel compact={connections.length > 0} />
       {connections.length === 0 ? (
-        <EmptyState>
-          Nenhum assistente conectado. Adicione o servidor MCP do Plantão365 no seu assistente e
-          autorize o acesso.
-        </EmptyState>
+        <EmptyState>Nenhum assistente conectado.</EmptyState>
       ) : (
         <>
           <FilterBar
