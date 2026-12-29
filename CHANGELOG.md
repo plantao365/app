@@ -1,3 +1,8 @@
+# [v2.26.0](https://github.com/plantao365/app/compare/v2.25.1...v2.26.0) (2026-12-29)
+
+## ✨ New Features
+- [`ed0de97`](https://github.com/plantao365/app/commit/ed0de97)  feat(api-tokens): token pessoal com equipes e permissões escolhidas na criação
+
 # [v2.25.1](https://github.com/plantao365/app/compare/v2.25.0...v2.25.1) (2026-12-29)
 
 ## 🐛 Bug Fixes
