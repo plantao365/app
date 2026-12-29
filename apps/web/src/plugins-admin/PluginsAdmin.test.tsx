@@ -376,7 +376,7 @@ describe('MCP do plugin', () => {
     ]);
   });
 
-  it('liga uma alteração de plugin sem consultas e avisa se a instalação não permite', async () => {
+  it('liga uma alteração de plugin sem consultas', async () => {
     const mcpWriteTools = [
       { name: 'contacts_add', description: 'Cria.', sharesContactData: false, enabled: false },
     ];
@@ -385,7 +385,7 @@ describe('MCP do plugin', () => {
         ? json({
             plugin: plugin({ mcpTools: [], mcpWriteTools, mcpEnabled: true }),
             mcpServer: true,
-            mcpWrite: false,
+            mcpWrite: true,
           })
         : undefined,
     );
@@ -393,7 +393,6 @@ describe('MCP do plugin', () => {
     open();
     const box = await screen.findByRole('checkbox', { name: 'contacts_add' });
     expect((box as HTMLInputElement).checked).toBe(false);
-    expect(screen.getByText(/Elas estão desligadas nesta instalação/)).toBeTruthy();
     await user.click(box);
     await user.click(screen.getByRole('button', { name: 'Salvar' }));
     await screen.findByText('lista');
@@ -404,6 +403,42 @@ describe('MCP do plugin', () => {
         JSON.stringify({ enabled: true, disabledTools: [], writeTools: ['contacts_add'] }),
       ],
     ]);
+  });
+
+  const writeTool = { name: 'contacts_create', description: 'Cria.', sharesContactData: false };
+  const readTool = { name: 'contacts_list', description: 'Lista.', sharesContactData: false };
+  const withFlags = (mcpServer: boolean, mcpWrite: boolean) =>
+    mockApi((url) =>
+      url === '/api/plugins/contacts'
+        ? json({
+            plugin: plugin({
+              mcpTools: [readTool],
+              mcpWriteTools: [writeTool],
+              mcpEnabled: true,
+            }),
+            mcpServer,
+            mcpWrite,
+          })
+        : undefined,
+    );
+
+  it('com o Servidor MCP desativado, avisa e não oferece escolhas', async () => {
+    withFlags(false, true);
+    open();
+
+    await screen.findByText(/porque o Servidor MCP está desativado/);
+    expect(screen.queryByRole('checkbox', { name: 'Disponibilizar via MCP' })).toBeNull();
+    expect(screen.queryByText('contacts_list')).toBeNull();
+    expect(screen.queryByText('contacts_create')).toBeNull();
+  });
+
+  it('com as alterações desativadas, só oferece as consultas', async () => {
+    withFlags(true, false);
+    open();
+
+    await screen.findByText(/porque Alterações\s+via MCP está desativado/);
+    expect(screen.getByText('contacts_list')).toBeTruthy();
+    expect(screen.queryByText('contacts_create')).toBeNull();
   });
 
   it('plugin sem ferramentas não mostra a chave', async () => {
