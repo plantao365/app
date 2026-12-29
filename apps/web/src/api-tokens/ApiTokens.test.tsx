@@ -6,28 +6,51 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { toast } from '../toast/toast-store';
 import { ApiTokenForm } from './ApiTokenForm';
 import { ApiTokensList } from './ApiTokensList';
-import { statusOf, type ApiToken } from './types';
+import { statusOf, type ApiToken, type ApiTokenOptions } from './types';
 
 vi.mock('../auth/usePermissions', () => ({ usePermissions: () => ({ can: () => true }) }));
+vi.mock('../auth/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1' } }) }));
 
 const token: ApiToken = {
   id: 't1',
   name: 'Terraform',
-  roleId: 'r1',
+  ownerId: 'u1',
+  ownerName: 'Ana',
+  permissions: ['swap:view-own'],
+  roleName: null,
+  teamIds: ['e1'],
+  teamNames: ['SRE'],
+  hint: 'a91f',
   createdAt: '2026-01-10 12:00:00+00',
   expiresAt: null,
   revokedAt: null,
+  lastUsedAt: null,
+};
+
+const options: ApiTokenOptions = {
+  teams: [
+    {
+      id: 'e1',
+      name: 'SRE',
+      roleName: 'Membro',
+      permissions: ['swap:view-own', 'swap:create'],
+    },
+  ],
+  permissions: [
+    { key: 'swap:create', resource: 'swap', action: 'create', label: 'Solicitar troca' },
+    { key: 'swap:view-own', resource: 'swap', action: 'view-own', label: 'Ver minhas trocas' },
+  ],
 };
 
 const stub = (tokens: ApiToken[]) => {
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+    if (init?.method === 'DELETE') return Promise.resolve(new Response(null, { status: 204 }));
     const body =
       init?.method === 'POST'
         ? { ...token, token: 'p365_segredo' }
-        : url === '/api/api-tokens/roles'
-          ? [{ id: 'r1', name: 'Admin' }]
+        : url === '/api/api-tokens/options'
+          ? options
           : tokens;
-    if (init?.method === 'DELETE') return Promise.resolve(new Response(null, { status: 204 }));
     return Promise.resolve(
       new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } }),
     );
@@ -47,6 +70,9 @@ const at = (path: string) =>
     </MemoryRouter>,
   );
 
+const bodyOf = (fetchMock: ReturnType<typeof stub>, method: string) =>
+  JSON.parse(String(fetchMock.mock.calls.find((c) => c[1]?.method === method)![1]?.body));
+
 afterEach(() => {
   cleanup();
   toast.clear();
@@ -54,13 +80,13 @@ afterEach(() => {
 });
 
 describe('tokens de API no perfil', () => {
-  it('lista com papel e situação, filtra por nome e mostra o vazio', async () => {
+  it('lista com dono e alcance, filtra por nome e mostra o vazio', async () => {
     stub([token]);
     const user = userEvent.setup();
     at('/profile');
-    expect(await screen.findByText('Admin')).toBeTruthy();
-    expect(screen.getByRole('cell', { name: 'Ativo' })).toBeTruthy();
-    await user.type(screen.getByPlaceholderText('Buscar por nome'), 'xyz');
+    expect(await screen.findByRole('cell', { name: 'SRE: 1 permissão' })).toBeTruthy();
+    expect(screen.getByRole('cell', { name: 'Ana' })).toBeTruthy();
+    await user.type(screen.getByPlaceholderText('Buscar por nome ou dono'), 'xyz');
     expect(screen.getByText(/Nenhum registro encontrado/)).toBeTruthy();
     cleanup();
     stub([]);
@@ -68,45 +94,50 @@ describe('tokens de API no perfil', () => {
     expect(await screen.findByText('Nenhum token cadastrado.')).toBeTruthy();
   });
 
-  it('valida, cria e mostra o segredo uma vez', async () => {
+  it('valida, cria com as permissões marcadas e mostra o segredo uma vez', async () => {
     const fetchMock = stub([]);
     const user = userEvent.setup();
     at('/profile/api-tokens/new');
-    await screen.findByRole('option', { name: 'Admin' });
-    // Criar não depende de `role:view` nem de `api-token:view`.
-    expect(fetchMock.mock.calls.map((c) => c[0])).toEqual(['/api/api-tokens/roles']);
-    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+    await user.click(await screen.findByRole('button', { name: 'Salvar' }));
     expect(screen.getByRole('alert').textContent).toMatch(/nome/);
     await user.type(screen.getByLabelText('Nome'), 'Terraform');
-    await user.selectOptions(screen.getByLabelText('Papel'), 'r1');
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+    expect(screen.getByRole('alert').textContent).toMatch(/permissão/);
+    await user.selectOptions(screen.getByLabelText('Acesso a Trocas'), 'read');
     await user.click(screen.getByRole('button', { name: 'Salvar' }));
     expect(await screen.findByText('p365_segredo')).toBeTruthy();
-    const post = fetchMock.mock.calls.find((c) => c[1]?.method === 'POST')!;
-    expect(JSON.parse(String(post[1]?.body))).toEqual({
+    expect(bodyOf(fetchMock, 'POST')).toEqual({
       name: 'Terraform',
-      roleId: 'r1',
+      teamIds: ['e1'],
+      permissions: ['swap:view-own'],
       expiresInDays: 90,
     });
   });
 
-  it('edita com PATCH, mantendo o prazo, e não lista excluídos', async () => {
+  it('edita com PATCH, mantendo o prazo, e permite detalhar', async () => {
     const fetchMock = stub([token]);
     const user = userEvent.setup();
     at('/profile/api-tokens/t1');
-    const name = await screen.findByLabelText('Nome');
-    await waitFor(() => expect((name as HTMLInputElement).value).toBe('Terraform'));
-    await user.clear(name);
-    await user.type(name, 'CI');
+    await user.click(await screen.findByRole('button', { name: 'Detalhar Trocas' }));
+    await user.click(screen.getByLabelText('Solicitar troca'));
     await user.click(screen.getByRole('button', { name: 'Salvar' }));
     await waitFor(() =>
       expect(fetchMock.mock.calls.some((c) => c[1]?.method === 'PATCH')).toBe(true),
     );
-    const patch = fetchMock.mock.calls.find((c) => c[1]?.method === 'PATCH')!;
-    expect(JSON.parse(String(patch[1]?.body))).toEqual({ name: 'CI', roleId: 'r1' });
+    const body = bodyOf(fetchMock, 'PATCH') as { permissions: string[] };
+    expect(body).not.toHaveProperty('expiresInDays');
+    expect([...body.permissions].sort()).toEqual(['swap:create', 'swap:view-own']);
+  });
+
+  it('não edita token antigo nem de outra pessoa', async () => {
+    stub([{ ...token, permissions: null, ownerId: null, roleName: 'Admin' }]);
+    at('/profile/api-tokens/t1');
+    expect(await screen.findByText(/Token antigo/)).toBeTruthy();
     cleanup();
-    stub([{ ...token, revokedAt: '2026-02-01 00:00:00+00' }]);
-    at('/profile');
-    expect(await screen.findByText('Nenhum token cadastrado.')).toBeTruthy();
+    stub([{ ...token, ownerId: 'u2', ownerName: 'Bia' }]);
+    at('/profile/api-tokens/t1');
+    expect(await screen.findByText(/Só o dono pode editar/)).toBeTruthy();
+    expect(screen.queryByLabelText('Nome')).toBeNull();
   });
 
   it('exclui só após confirmação', async () => {
@@ -128,6 +159,6 @@ describe('tokens de API no perfil', () => {
   });
 
   it('calcula a situação', () => {
-    expect(statusOf({ ...token, expiresAt: '2020-01-01 00:00:00+00' })).toBe('expired');
+    expect(statusOf({ expiresAt: '2020-01-01 00:00:00+00' })).toBe('expired');
   });
 });

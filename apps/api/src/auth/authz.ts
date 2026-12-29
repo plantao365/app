@@ -34,6 +34,13 @@ export const requireAuth = () =>
     }),
   );
 
+/** Ação pessoal que um token de API não faz pelo dono (criar token, aceitar convite, consentir). */
+export const requireSession = () =>
+  createMiddleware<AuthEnv>(async (c, next) => {
+    if (c.get('user')?.apiToken) return c.json(FORBIDDEN, 403);
+    await next();
+  });
+
 /**
  * Exige sessão e ao menos uma das permissões na equipe ativa (negado por padrão). Quando há mais
  * de uma ("as minhas" ou "as da equipe"), o handler decide o alcance sobre cada registro.

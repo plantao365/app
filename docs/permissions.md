@@ -149,6 +149,16 @@ Em `permissions/compat.ts` o nome é derivado das permissões: `manager` para qu
 não usa mais papel: o plugin recebe as permissões efetivas do usuário. Nas rotas de plugin, quem não
 tem `plugin:use` só lê o que o manifesto libera em `guestReadPaths`.
 
+## Tokens de API
+
+Em **Perfil > Integrações**. O token é pessoal: age em nome de quem criou, sem papel próprio.
+
+- Na criação escolhem-se as **equipes**, as **permissões** e a validade (30 a 365 dias).
+- A permissão efetiva é a marcada no token **e** que o dono ainda tem na equipe. Dono desativado, token parado.
+- Só entra no token o que o criador tem. Permissões `api-token:*` nunca entram, e um token não cria token, não aceita convite nem autoriza conexões.
+- Só o dono edita. Ele revoga o próprio com `api-token:edit`; quem tem `api-token:delete` vê e revoga todos.
+- Tokens criados antes desta versão (por papel) seguem válidos até serem excluídos e não podem ser editados.
+
 ## Permissões de plugins
 
 O `plantao365.plugin.json` declara `permissions: [{ resource, action, label, description }]` e o

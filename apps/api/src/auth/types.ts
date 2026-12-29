@@ -11,6 +11,18 @@ export interface AuthUser {
   remindersEnabled: boolean;
   /** Usuário da master key (acesso de bootstrap definido por variáveis de ambiente). */
   isMaster: boolean;
+  /** Presente quando a requisição veio por token de API. */
+  apiToken?: {
+    /** Limite do token pessoal; ausente no token antigo, que age pelo papel da conta de serviço. */
+    scope?: ApiTokenScope;
+  };
+}
+
+export interface ApiTokenScope {
+  /** Papel global do dono, considerado só dentro do limite do token. */
+  globalRoleId: string | null;
+  permissions: readonly string[];
+  teamIds: readonly string[];
 }
 
 export interface AuthVariables {

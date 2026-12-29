@@ -41,16 +41,39 @@ interface SessionRow {
 
 export const API_TOKEN_PREFIX = 'p365_';
 
-/** Resolve a conta de serviço de um token de API; revogado, expirado ou inativo = null. */
+/**
+ * Resolve o usuário de um token de API; revogado, expirado ou dono inativo = null. O token pessoal
+ * age como o dono, limitado ao escopo: o papel global sai do usuário (nada de atalho de Admin) e só
+ * volta dentro da resolução de permissões, cruzado com o escopo.
+ */
 export async function loadApiTokenUser(db: Sql, token: string): Promise<AuthUser | null> {
   if (!token.startsWith(API_TOKEN_PREFIX)) return null;
-  const [row] = await db<SessionRow[]>`
+  const [row] = await db<
+    (SessionRow & { token_id: string; permissions: string[] | null; team_ids: string[] | null })[]
+  >`
     select u.id, u.email, u.name, u.role_id, u.phone, u.participates_in_rotation,
-           u.reminders_enabled, u.is_master, u.active, false as expired
+           u.reminders_enabled, u.is_master, u.active, false as expired,
+           t.id as token_id, t.permissions, t.team_ids::text[] as team_ids
     from api_tokens t join users u on u.id = t.user_id
     where t.token_hash = ${hashToken(token)} and t.revoked_at is null
       and (t.expires_at is null or t.expires_at > now())`;
-  return row?.active ? toAuthUser(row) : null;
+  if (!row?.active) return null;
+  await db`update api_tokens set last_used_at = now() where id = ${row.token_id}
+    and (last_used_at is null or last_used_at < now() - interval '1 minute')`;
+  const user = toAuthUser(row);
+  if (!row.permissions) return { ...user, apiToken: {} };
+  return {
+    ...user,
+    globalRoleId: null,
+    isMaster: false,
+    apiToken: {
+      scope: {
+        globalRoleId: row.role_id,
+        permissions: row.permissions,
+        teamIds: row.team_ids ?? [],
+      },
+    },
+  };
 }
 
 /** Resolve o usuário da sessão; sessões expiradas são removidas e usuário inativo é recusado. */

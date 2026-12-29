@@ -1,0 +1,40 @@
+.token-perm-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.token-perm-tools input {
+  flex: 1;
+  min-width: 160px;
+}
+
+.token-perm-group {
+  border-top: 1px solid var(--border);
+  padding: 8px 0;
+}
+
+.token-perm-row,
+.token-perm-detail label,
+.token-checks label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.token-perm-name {
+  flex: 1;
+}
+
+.token-perm-detail {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 6px;
+  padding: 8px 0 0 40px;
+}
+
+.token-checks {
+  display: grid;
+  gap: 6px;
+}

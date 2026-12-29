@@ -2,7 +2,7 @@ import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
 import { z } from 'zod';
-import { requireAuth } from '../auth/authz.js';
+import { requireAuth, requireSession } from '../auth/authz.js';
 import type { AuthEnv } from '../auth/types.js';
 import type { Sql } from '../db.js';
 import { requireMcp, type McpStatus } from '../parameters/index.js';
@@ -246,7 +246,7 @@ export function createOAuthConsentRouter({
     router.use(path, requireMcp(status));
   }
 
-  router.get('/oauth/requests/:id', requireAuth(), async (c) => {
+  router.get('/oauth/requests/:id', requireAuth(), requireSession(), async (c) => {
     const request = await getPendingRequest(db, c.req.param('id'));
     if (!request) return expired(c);
     return c.json({
@@ -256,7 +256,7 @@ export function createOAuthConsentRouter({
     });
   });
 
-  router.post('/oauth/requests/:id', requireAuth(), async (c) => {
+  router.post('/oauth/requests/:id', requireAuth(), requireSession(), async (c) => {
     const body = z
       .object({ approve: z.boolean(), allowWrite: z.boolean().default(false) })
       .safeParse(await c.req.json().catch(() => null));
@@ -277,7 +277,7 @@ export function createOAuthConsentRouter({
     c.json(await listConnections(db, c.get('user')!.id)),
   );
 
-  router.delete('/me/connections/:id', requireAuth(), async (c) => {
+  router.delete('/me/connections/:id', requireAuth(), requireSession(), async (c) => {
     const id = z.uuid().safeParse(c.req.param('id'));
     if (!id.success || !(await revokeConnection(db, id.data, c.get('user')!.id))) {
       return c.json({ error: 'not_found', message: 'Conexão não encontrada.' }, 404);

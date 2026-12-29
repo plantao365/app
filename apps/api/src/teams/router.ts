@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { requireAuth, requirePermission } from '../auth/authz.js';
+import { requireAuth, requirePermission, requireSession } from '../auth/authz.js';
 import type { AuthEnv } from '../auth/types.js';
 import type { Sql } from '../db.js';
 import type { Logger } from '../logger.js';
@@ -92,7 +92,7 @@ export function createTeamsRouter({
     ['accept', true],
     ['decline', false],
   ] as const) {
-    router.post(`/me/invitations/:teamId/${action}`, requireAuth(), async (c) => {
+    router.post(`/me/invitations/:teamId/${action}`, requireAuth(), requireSession(), async (c) => {
       const teamId = uuid.safeParse(c.req.param('teamId'));
       if (!teamId.success) {
         return c.json({ error: 'invalid_request', message: 'Dados inválidos' }, 400);
