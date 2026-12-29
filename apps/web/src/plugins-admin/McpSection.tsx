@@ -116,13 +116,13 @@ export function McpSection({
     >
       {tools.length + writeTools.length === 0 ? (
         <p className="muted ui-field--wide">Este plugin não oferece ferramentas MCP.</p>
+      ) : !serverOn ? (
+        <p className="plugins-warning ui-field--wide">
+          As configurações de MCP deste plugin não estão sendo carregadas porque o Servidor MCP está
+          desativado em Configurações &gt; Parâmetros.
+        </p>
       ) : (
         <>
-          {!serverOn && (
-            <p className="muted ui-field--wide">
-              O servidor MCP está desligado nesta instalação; a escolha vale quando ele for ligado.
-            </p>
-          )}
           <label className="ui-field ui-field--wide">
             <span>
               <input
@@ -140,15 +140,18 @@ export function McpSection({
             </p>
           )}
           {tools.length > 0 && <ToolList title="Consultas" tools={tools} {...list} />}
-          {writeTools.length > 0 && (
+          {writeTools.length > 0 && !writeOn && (
+            <p className="plugins-warning ui-field--wide">
+              As ferramentas de alteração deste plugin não estão sendo carregadas porque Alterações
+              via MCP está desativado em Configurações &gt; Parâmetros.
+            </p>
+          )}
+          {writeTools.length > 0 && writeOn && (
             <>
               <ToolList title="Alterações" tools={writeTools} {...list} />
               <p className="muted ui-field--wide">
                 Alterações começam desligadas e só valem para quem as liberou ao conectar o
                 assistente.
-                {serverOn &&
-                  !writeOn &&
-                  ' Elas estão desligadas nesta instalação; a escolha vale quando forem ligadas.'}
               </p>
             </>
           )}
