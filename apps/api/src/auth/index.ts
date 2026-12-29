@@ -6,6 +6,7 @@ export {
   FORBIDDEN,
   requireAuth,
   requirePermission,
+  requireSession,
 } from './authz.js';
 export { MASTER_EMAIL, syncMasterUser } from './master.js';
 export { CSRF_HEADER, CSRF_HEADER_VALUE, csrfProtection, type CsrfOptions } from './csrf.js';

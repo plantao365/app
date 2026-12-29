@@ -3,6 +3,8 @@ import { Link } from 'react-router';
 import {
   EmptyState,
   FilterBar,
+  formatDate,
+  formatDateTime,
   normalizeSearch,
   PageHeader,
   Pagination,
@@ -11,7 +13,14 @@ import {
 import { usePermissions } from '../auth/usePermissions';
 import { useLoad } from '../plugins-admin/useLoad';
 import { API_TOKENS_NEW_PATH, apiTokenPath } from './paths';
-import { formatTokenDate, STATUS_LABEL, statusOf, type ApiToken, type ApiTokenRole } from './types';
+import { parseTokenDate, STATUS_LABEL, statusOf, type ApiToken } from './types';
+
+const scopeOf = (t: ApiToken) =>
+  t.permissions === null
+    ? `Papel ${t.roleName ?? 'removido'} (antigo)`
+    : `${t.teamNames.join(', ') || 'Sem equipe'}: ${t.permissions.length} ${
+        t.permissions.length === 1 ? 'permissão' : 'permissões'
+      }`;
 
 /** Aba "Integrações" do perfil: tokens de API. O cadastro e a revogação ficam em rotas próprias. */
 export function ApiTokensList() {
@@ -19,7 +28,6 @@ export function ApiTokensList() {
   const { data: all, error } = useLoad<ApiToken[]>('/api/api-tokens');
   // Excluído = revogado: o registro fica só no banco, para a auditoria.
   const data = useMemo(() => all?.filter((t) => !t.revokedAt) ?? null, [all]);
-  const { data: roles } = useLoad<ApiTokenRole[]>('/api/api-tokens/roles');
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
 
@@ -33,7 +41,8 @@ export function ApiTokensList() {
     const term = normalizeSearch(search);
     return (data ?? []).filter(
       (t) =>
-        (!term || normalizeSearch(t.name).includes(term)) && (!status || statusOf(t) === status),
+        (!term || normalizeSearch(`${t.name} ${t.ownerName ?? ''}`).includes(term)) &&
+        (!status || statusOf(t) === status),
     );
   }, [data, search, status]);
 
@@ -66,7 +75,7 @@ export function ApiTokensList() {
           <FilterBar
             search={search}
             onSearch={setSearch}
-            placeholder="Buscar por nome"
+            placeholder="Buscar por nome ou dono"
             onClear={clear}
             clearable={Boolean(search || status)}
           >
@@ -91,8 +100,9 @@ export function ApiTokensList() {
                 <thead>
                   <tr>
                     <th scope="col">Nome</th>
-                    <th scope="col">Papel</th>
-                    <th scope="col">Criado em</th>
+                    <th scope="col">Dono</th>
+                    <th scope="col">Alcance</th>
+                    <th scope="col">Último uso</th>
                     <th scope="col">Expira em</th>
                     <th scope="col">Situação</th>
                     <th scope="col">
@@ -103,10 +113,18 @@ export function ApiTokensList() {
                 <tbody>
                   {pager.slice.map((t) => (
                     <tr key={t.id}>
-                      <td>{t.name}</td>
-                      <td>{roles?.find((r) => r.id === t.roleId)?.name ?? '—'}</td>
-                      <td>{formatTokenDate(t.createdAt)}</td>
-                      <td>{t.expiresAt ? formatTokenDate(t.expiresAt) : 'Nunca'}</td>
+                      <td>
+                        {t.name}
+                        {t.hint && <span className="muted">{` …${t.hint}`}</span>}
+                      </td>
+                      <td>{t.ownerName ?? '—'}</td>
+                      <td>{scopeOf(t)}</td>
+                      <td>
+                        {t.lastUsedAt
+                          ? formatDateTime(parseTokenDate(t.lastUsedAt))
+                          : 'Sem registro'}
+                      </td>
+                      <td>{t.expiresAt ? formatDate(parseTokenDate(t.expiresAt)) : 'Nunca'}</td>
                       <td>{STATUS_LABEL[statusOf(t)]}</td>
                       <td className="ui-col-actions">
                         <Link

@@ -67,7 +67,10 @@ export interface TeamAccess extends TeamDto {
   managerProfiles: ManagerProfile[];
 }
 
-export type AccessUser = Pick<AuthUser, 'id' | 'globalRoleId' | 'participatesInRotation'>;
+export type AccessUser = Pick<
+  AuthUser,
+  'id' | 'globalRoleId' | 'participatesInRotation' | 'apiToken'
+>;
 
 export interface TeamInput {
   name: string;
@@ -130,6 +133,12 @@ export async function resolveTeamAccess(
       and m.status = 'accepted'
     order by lower(t.name), t.id`;
 
+  // Token pessoal: só as equipes escolhidas, e nelas o que o dono ainda tem e o token pede.
+  const scope = user.apiToken?.scope;
+  const globalRoleId = scope ? scope.globalRoleId : user.globalRoleId;
+  const limit = (keys: string[]) =>
+    scope ? keys.filter((k) => scope.permissions.includes(k)) : keys;
+
   const cache = new Map<string, Promise<string[]>>();
   const permissionsOf = (roleIds: (string | null)[]) => {
     const ids = roleIds.filter((id): id is string => id !== null);
@@ -138,15 +147,17 @@ export async function resolveTeamAccess(
     return cache.get(key)!;
   };
   // Sem vínculo e sem papel global, `permissionsOfRoles` responde com o papel padrão.
-  const fallbackRoleId = user.globalRoleId ?? (await defaultRoleId(db));
-  const unlinked = await permissionsOf([user.globalRoleId]);
+  const fallbackRoleId = globalRoleId ?? (await defaultRoleId(db));
+  // Sem equipe no escopo, o token não pode nada.
+  const unlinked = scope ? [] : await permissionsOf([globalRoleId]);
 
   const teams: TeamAccess[] = [];
   for (const { linkRoleId, participates, ...team } of rows) {
+    if (scope && !scope.teamIds.includes(team.id)) continue;
     teams.push({
       ...team,
       roleId: linkRoleId ?? fallbackRoleId,
-      permissions: await permissionsOf([linkRoleId, user.globalRoleId]),
+      permissions: limit(await permissionsOf([linkRoleId, globalRoleId])),
       linked: linkRoleId !== null,
       participatesInRotation: participates ?? user.participatesInRotation,
     });

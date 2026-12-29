@@ -1,11 +1,14 @@
 import { useId, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
-import { ConfirmDialog, FormActions, FormPage, FormSection } from '@plantao365/web-sdk';
+import { ConfirmDialog, formatDate, FormActions, FormPage, FormSection } from '@plantao365/web-sdk';
 import { api } from '../api/client';
+import { useAuth } from '../auth/AuthContext';
 import { usePermissions } from '../auth/usePermissions';
 import { useLoad } from '../plugins-admin/useLoad';
 import { API_TOKENS_PATH } from './paths';
-import { formatTokenDate, MAX_EXPIRES_DAYS, type ApiToken, type ApiTokenRole } from './types';
+import { PermissionPicker } from './PermissionPicker';
+import { EXPIRY_DAYS, isRead, parseTokenDate, type ApiToken, type ApiTokenOptions } from './types';
+import './api-tokens.css';
 
 const crumbs = (label: string) => [
   { label: 'Perfil', to: '/profile' },
@@ -13,26 +16,29 @@ const crumbs = (label: string) => [
   { label },
 ];
 
-/** Prazo na edição: manter o atual, contar um novo a partir de hoje ou tirar o prazo. */
-type Expiry = 'keep' | 'days' | 'never';
-
 /** `/profile/api-tokens/new` cria; `/profile/api-tokens/:id` edita e exclui. */
 export function ApiTokenForm() {
   const { id } = useParams<{ id: string }>();
   const isNew = id === undefined;
   const navigate = useNavigate();
   const { can } = usePermissions();
+  const { user } = useAuth();
   const fieldId = useId();
-  const { data: roles, error: rolesError } = useLoad<ApiTokenRole[]>('/api/api-tokens/roles');
+  const mayWrite = isNew || can('api-token:edit');
+  const { data: options, error: optionsError } = useLoad<ApiTokenOptions>(
+    mayWrite ? '/api/api-tokens/options' : null,
+  );
   // A criação não lê a lista: quem só tem `api-token:create` não pode listar.
   const { data: tokens, error: tokensError } = useLoad<ApiToken[]>(
     isNew ? null : '/api/api-tokens',
   );
+  const token = tokens?.find((t) => t.id === id && !t.revokedAt);
   // null = ainda não editado: vale o que veio do registro.
   const [nameInput, setName] = useState<string | null>(null);
-  const [roleInput, setRoleId] = useState<string | null>(null);
-  const [expiry, setExpiry] = useState<Expiry>(isNew ? 'days' : 'keep');
-  const [days, setDays] = useState('90');
+  const [teamInput, setTeams] = useState<string[] | null>(null);
+  const [permissionInput, setPermissions] = useState<Set<string> | null>(null);
+  // 'keep' só existe na edição.
+  const [days, setDays] = useState(isNew ? '90' : 'keep');
   const [invalid, setInvalid] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -40,39 +46,43 @@ export function ApiTokenForm() {
   const [secret, setSecret] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const back = () => void navigate(API_TOKENS_PATH);
-  const token = tokens?.find((t) => t.id === id && !t.revokedAt);
+
   const name = nameInput ?? token?.name ?? '';
-  const roleId = roleInput ?? token?.roleId ?? '';
+  const onlyTeam = isNew && options?.teams.length === 1 ? [options.teams[0]!.id] : [];
+  const teamIds = (teamInput ?? token?.teamIds ?? onlyTeam).filter((t) =>
+    options?.teams.some((o) => o.id === t),
+  );
+  const grantable = new Set(
+    options?.teams.filter((t) => teamIds.includes(t.id)).flatMap((t) => t.permissions),
+  );
+  const available = options?.permissions.filter((p) => grantable.has(p.key)) ?? [];
+  const marked = permissionInput ?? new Set(token?.permissions ?? []);
+  // O que o dono perdeu desde a criação sai do token ao salvar.
+  const selected = new Set(available.filter((p) => marked.has(p.key)).map((p) => p.key));
+  const writes = available.some((p) => selected.has(p.key) && !isRead(p));
 
   const save = async () => {
-    const expires = expiry === 'days' ? Number(days) : null;
     if (!name.trim() || name.trim().length > 100) {
       return setInvalid('Informe um nome com até 100 caracteres.');
     }
-    if (!roleId) return setInvalid('Escolha o papel do token.');
-    if (
-      expires !== null &&
-      !(Number.isInteger(expires) && expires >= 1 && expires <= MAX_EXPIRES_DAYS)
-    ) {
-      return setInvalid(`A validade vai de 1 a ${MAX_EXPIRES_DAYS} dias.`);
-    }
+    if (teamIds.length === 0) return setInvalid('Escolha ao menos uma equipe.');
+    if (selected.size === 0) return setInvalid('Escolha ao menos uma permissão.');
     setInvalid(null);
     setBusy(true);
-    const base = { name: name.trim(), roleId };
+    const body = {
+      name: name.trim(),
+      teamIds,
+      permissions: [...selected],
+      ...(days !== 'keep' && { expiresInDays: Number(days) }),
+    };
     try {
       if (isNew) {
-        const created = await api.post<{ token: string }>(
-          '/api/api-tokens',
-          { ...base, ...(expires !== null && { expiresInDays: expires }) },
-          { successMessage: 'Token criado.' },
-        );
+        const created = await api.post<{ token: string }>('/api/api-tokens', body, {
+          successMessage: 'Token criado.',
+        });
         setSecret(created.token);
       } else {
-        await api.patch(
-          `/api/api-tokens/${id}`,
-          { ...base, ...(expiry !== 'keep' && { expiresInDays: expires }) },
-          { successMessage: 'Token salvo.' },
-        );
+        await api.patch(`/api/api-tokens/${id}`, body, { successMessage: 'Token salvo.' });
         back();
       }
     } catch {
@@ -130,7 +140,7 @@ export function ApiTokenForm() {
   }
 
   const loadError =
-    rolesError ?? tokensError ?? (!isNew && tokens && !token ? 'Token não encontrado.' : null);
+    optionsError ?? tokensError ?? (!isNew && tokens && !token ? 'Token não encontrado.' : null);
   const title = isNew ? 'Novo token de API' : 'Editar token de API';
   const trail = crumbs(isNew ? 'Novo token' : (token?.name ?? 'Editar'));
 
@@ -148,7 +158,7 @@ export function ApiTokenForm() {
       </FormPage>
     );
   }
-  if (!roles || (!isNew && !tokens)) {
+  if ((mayWrite && !options) || (!isNew && !token)) {
     return (
       <p className="status" role="status">
         Carregando…
@@ -156,87 +166,115 @@ export function ApiTokenForm() {
     );
   }
 
+  const own = isNew || token?.ownerId === user?.id;
+  const readOnlyReason = !isNew
+    ? token!.permissions === null
+      ? `Token antigo, com o papel ${token!.roleName ?? 'removido'}. Não pode ser editado: exclua e crie um novo.`
+      : !own
+        ? `Token de ${token!.ownerName}. Só o dono pode editar.`
+        : !mayWrite
+          ? 'Você não tem permissão para editar tokens.'
+          : null
+    : null;
+  // Sem `api-token:delete`, a listagem só traz os próprios.
+  const mayDelete = can('api-token:delete') || (own && can('api-token:edit'));
+  const onDelete = !isNew && mayDelete ? () => setConfirming(true) : undefined;
+
   return (
     <>
       <FormPage crumbs={trail} title={title} onSubmit={() => void save()}>
-        <fieldset disabled={busy} style={{ border: 0, margin: 0, padding: 0 }}>
-          <FormSection title="Identificação" description="O token age com as permissões do papel.">
-            <div className="ui-fields">
-              <label className="ui-field" htmlFor={`${fieldId}-name`}>
-                Nome
-                <input
-                  id={`${fieldId}-name`}
-                  type="text"
-                  autoComplete="off"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                />
-              </label>
-              <label className="ui-field" htmlFor={`${fieldId}-role`}>
-                Papel
-                <select
-                  id={`${fieldId}-role`}
-                  value={roleId}
-                  onChange={(e) => setRoleId(e.target.value)}
-                >
-                  <option value="">Selecione…</option>
-                  {roles.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-          </FormSection>
-          <FormSection title="Validade" description="Depois do prazo o token deixa de funcionar.">
-            <div className="ui-fields">
-              <label className="ui-field" htmlFor={`${fieldId}-expiry`}>
-                Prazo
-                <select
-                  id={`${fieldId}-expiry`}
-                  value={expiry}
-                  onChange={(e) => setExpiry(e.target.value as Expiry)}
-                >
-                  {token && (
-                    <option value="keep">
-                      Manter (
-                      {token.expiresAt
-                        ? `expira em ${formatTokenDate(token.expiresAt)}`
-                        : 'não expira'}
-                      )
-                    </option>
-                  )}
-                  <option value="days">Definir em dias a partir de hoje</option>
-                  <option value="never">Não expira</option>
-                </select>
-              </label>
-              {expiry === 'days' && (
-                <label className="ui-field" htmlFor={`${fieldId}-days`}>
-                  Dias
+        {readOnlyReason ? (
+          <p className="alert" role="status">
+            {readOnlyReason}
+          </p>
+        ) : (
+          <fieldset disabled={busy} style={{ border: 0, margin: 0, padding: 0 }}>
+            <FormSection
+              title="Identificação"
+              description="O token age em seu nome. Se você perder um acesso, ele também perde."
+            >
+              <div className="ui-fields">
+                <label className="ui-field" htmlFor={`${fieldId}-name`}>
+                  Nome
                   <input
-                    id={`${fieldId}-days`}
-                    type="number"
-                    min={1}
-                    max={MAX_EXPIRES_DAYS}
-                    value={days}
-                    onChange={(e) => setDays(e.target.value)}
+                    id={`${fieldId}-name`}
+                    type="text"
+                    autoComplete="off"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
                   />
                 </label>
+                <label className="ui-field" htmlFor={`${fieldId}-days`}>
+                  Validade
+                  <select
+                    id={`${fieldId}-days`}
+                    value={days}
+                    onChange={(e) => setDays(e.target.value)}
+                  >
+                    {token?.expiresAt && (
+                      <option value="keep">
+                        Manter (expira em {formatDate(parseTokenDate(token.expiresAt))})
+                      </option>
+                    )}
+                    {EXPIRY_DAYS.map((n) => (
+                      <option key={n} value={n}>
+                        {n === 365 ? '1 ano' : `${n} dias`}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            </FormSection>
+            <FormSection title="Onde vale" description="O token só age nas equipes marcadas.">
+              <div className="token-checks">
+                {options!.teams.map((team) => (
+                  <label key={team.id}>
+                    <input
+                      type="checkbox"
+                      checked={teamIds.includes(team.id)}
+                      onChange={(e) =>
+                        setTeams(
+                          e.target.checked
+                            ? [...teamIds, team.id]
+                            : teamIds.filter((t) => t !== team.id),
+                        )
+                      }
+                    />
+                    {team.name}
+                    <span className="muted">você é {team.roleName}</span>
+                  </label>
+                ))}
+              </div>
+            </FormSection>
+            <FormSection title="Permissões" description="Aparece só o que você pode conceder.">
+              {teamIds.length === 0 ? (
+                <p className="muted">Escolha uma equipe para ver as permissões.</p>
+              ) : (
+                <PermissionPicker
+                  available={available}
+                  selected={selected}
+                  onChange={setPermissions}
+                />
               )}
-            </div>
-            {invalid && (
-              <p className="ui-field-error" role="alert">
-                {invalid}
+              <p className="muted" role="status">
+                {selected.size === 1 ? '1 permissão' : `${selected.size} permissões`} em{' '}
+                {teamIds.length === 1 ? '1 equipe' : `${teamIds.length} equipes`}
+                {selected.size > 0 &&
+                  (writes ? '. Inclui ações de escrita.' : '. Somente leitura.')}
               </p>
-            )}
-          </FormSection>
-        </fieldset>
+              {invalid && (
+                <p className="ui-field-error" role="alert">
+                  {invalid}
+                </p>
+              )}
+            </FormSection>
+          </fieldset>
+        )}
         <FormActions
           busy={busy}
-          saveDisabled={!isNew && !can('api-token:edit')}
+          saveDisabled={readOnlyReason !== null}
           onCancel={back}
-          onDelete={!isNew && can('api-token:delete') ? () => setConfirming(true) : undefined}
+          onDelete={onDelete}
         />
       </FormPage>
       {confirming && token && (
