@@ -7,6 +7,7 @@ export type {
   ScheduleGuard,
 } from './publish.js';
 export type { RotationAdjustersProvider } from './generate.js';
+export { analyzeImport, commitImport } from './external-import.js';
 export {
   MAX_RANGE_DAYS,
   countPublishedShiftsOnDates,

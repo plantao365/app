@@ -2,7 +2,7 @@ import type { Hono, MiddlewareHandler } from 'hono';
 import type postgres from 'postgres';
 
 /*
- * Contrato v2.12.0 do kernel (KERNEL_API_VERSION em apps/api/src/plugins/types.ts). O manifesto
+ * Contrato v2.13.0 do kernel (KERNEL_API_VERSION em apps/api/src/plugins/types.ts). O manifesto
  * declara `kernelApi: "^MAJOR.MINOR.PATCH"`; o kernel recusa outro major ou minor/patch mais novo.
  * `plantao365` (opcional) limita a versão do app (ex.: `">=1.33.0 <2.0.0"`) e `requires` lista os
  * acessos ao core que o administrador autoriza na instalação.
@@ -20,6 +20,7 @@ export { checkPluginStyles, type StyleViolation } from './style-check.js';
  */
 export const CORE_SCOPES = [
   'schedule:read',
+  'schedule:import',
   'members:read',
   'members:email',
   'members:identity',
@@ -35,6 +36,61 @@ export interface PluginCoreAccessDeclaration {
   scope: CoreScope;
   /** Por que o plugin precisa deste acesso; mostrado ao administrador na revisão. */
   reason: string;
+}
+
+/** Linha já interpretada pelo plugin (arquivo lido e responsável resolvido). */
+export interface CoreImportRow {
+  /** Linha de origem no arquivo, para apontar problemas. */
+  line: number;
+  /** AAAA-MM-DD. */
+  date: string;
+  /** Membro da equipe; `null` = sem responsável. */
+  userId: string | null;
+  hours?: number | null;
+  /** HH:mm no fuso do sistema; só vale com `hoursSource: 'file'`. */
+  startTime?: string | null;
+  endTime?: string | null;
+}
+
+export interface CoreImportInput {
+  teamId: string;
+  /** Quem importa; o core confere `schedule:create` (e `schedule:publish`) dele na equipe. */
+  actorId: string;
+  rows: CoreImportRow[];
+  options: {
+    /** Situação da escala das datas anteriores a hoje e das demais. */
+    pastStatus: 'draft' | 'published';
+    futureStatus: 'draft' | 'published';
+    /** Datas passadas disparam eventos (e-mail e plugins); as futuras sempre disparam. */
+    emitPastEvents: boolean;
+    /** Horas e horários da configuração da equipe ou do arquivo. */
+    hoursSource: 'team' | 'file';
+  };
+}
+
+export interface CoreImportIssue {
+  line: number | null;
+  message: string;
+}
+
+export interface CoreImportSegment {
+  from: string;
+  to: string;
+  past: boolean;
+  status: 'draft' | 'published';
+  shifts: number;
+  emitsEvents: boolean;
+}
+
+export interface CoreImportAnalysis {
+  errors: CoreImportIssue[];
+  warnings: CoreImportIssue[];
+  segments: CoreImportSegment[];
+}
+
+export interface CoreImportCommit extends CoreImportAnalysis {
+  /** Uma por segmento, na mesma ordem; vazio quando há erros. */
+  scheduleIds: string[];
 }
 
 export interface CoreShift {
@@ -316,6 +372,14 @@ export interface PluginContext {
         to: string;
         userId?: string;
       }): Promise<CoreShift[]>;
+    };
+    /**
+     * `schedule:import`: cria escalas a partir de linhas lidas pelo plugin (kernel 2.13.0).
+     * `commit` roda na transação informada; com erros nada é gravado.
+     */
+    scheduleImport?: {
+      analyze(input: CoreImportInput): Promise<CoreImportAnalysis>;
+      commit(tx: PluginSql, input: CoreImportInput): Promise<CoreImportCommit>;
     };
     /**
      * `members:read`: membros da equipe (sem telefone; o e-mail só com `members:email`).

@@ -12,7 +12,12 @@ import {
 } from '@plantao365/plugin-sdk';
 import { z } from 'zod';
 import type { Sql } from '../db.js';
-import { listShiftsInRange, myShiftsQuerySchema } from '../schedules/index.js';
+import {
+  analyzeImport,
+  commitImport,
+  listShiftsInRange,
+  myShiftsQuerySchema,
+} from '../schedules/index.js';
 import type { PluginCoreAccessSummary, PluginManifest } from './types.js';
 
 export { CORE_SCOPES, type CoreScope };
@@ -22,6 +27,11 @@ export const CORE_ACCESS: Record<CoreScope, { label: string; description: string
   'schedule:read': {
     label: 'Consultar a escala',
     description: 'Ler os plantões publicados (data, horário e responsável) das equipes.',
+  },
+  'schedule:import': {
+    label: 'Importar escalas',
+    description:
+      'Criar escalas (rascunho ou publicada), inclusive em datas passadas e sem disparar e-mails nem eventos. Só grava em nome de quem pode criar e publicar escala.',
   },
   'members:read': {
     label: 'Consultar membros',
@@ -126,6 +136,12 @@ export function createCoreContext(
           userName: s.userName,
         }));
       },
+    };
+  }
+  if (has.has('schedule:import')) {
+    core.scheduleImport = {
+      analyze: (input) => analyzeImport(sql, input),
+      commit: (tx, input) => commitImport(tx as unknown as Sql, input),
     };
   }
   if (has.has('email:transport') && registerEmailTransport) {
