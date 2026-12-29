@@ -1,3 +1,8 @@
+# [v2.27.0](https://github.com/plantao365/app/compare/v2.26.0...v2.27.0) (2026-12-29)
+
+## ✨ New Features
+- [`38db55e`](https://github.com/plantao365/app/commit/38db55e)  feat(plugins): acesso schedule:import para importar escalas
+
 # [v2.26.0](https://github.com/plantao365/app/compare/v2.25.1...v2.26.0) (2026-12-29)
 
 ## ✨ New Features
