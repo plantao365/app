@@ -1,3 +1,8 @@
+# [v2.25.1](https://github.com/plantao365/app/compare/v2.25.0...v2.25.1) (2026-12-29)
+
+## 🐛 Bug Fixes
+- [`b731db0`](https://github.com/plantao365/app/commit/b731db0)  fix(plugins): esconde opções de MCP desligado nos parâmetros
+
 # [v2.25.0](https://github.com/plantao365/app/compare/v2.24.1...v2.25.0) (2026-12-28)
 
 ## ✨ New Features
