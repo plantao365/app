@@ -6,13 +6,14 @@ import { buildTestApp, csrfHeaders, loginAs, TEST_ORIGIN, type TestUser } from '
 import { createTestDb, type TestDb } from '../test-utils.js';
 import { createHolidaysRouter } from './router.js';
 import { listHolidayDates, type ImpactChecker } from './service.js';
+import { ADMIN_ROLE_ID } from '../permissions/index.js';
 
 const migrationsDir = path.resolve(import.meta.dirname, '../../migrations');
 
 describe.skipIf(!process.env['TEST_DATABASE_URL'])('holidays (PostgreSQL)', () => {
   let t: TestDb;
   let sql: Sql;
-  let manager: TestUser;
+  let admin: TestUser;
   let member: TestUser;
   let impacts: Array<{ date: string; count: number }>;
   let checked: string[][];
@@ -47,7 +48,10 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('holidays (PostgreSQL)', () =
   beforeAll(async () => {
     t = await createTestDb();
     sql = t.sql;
-    manager = await loginAs(sql, { email: 'gestor@example.com', role: 'manager' });
+    // Feriado afeta escalas de todas as equipes: mutação é Admin-only (#214). O ator de escrita dos
+    // testes é Admin global; o teste de papéis cobre que um gestor comum recebe 403.
+    admin = await loginAs(sql, { email: 'admin@example.com', role: 'manager' });
+    await sql`update users set role_id = ${ADMIN_ROLE_ID} where id = ${admin.id}`;
     member = await loginAs(sql, { email: 'membro@example.com', role: 'member' });
   });
   afterAll(async () => {
@@ -89,7 +93,7 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('holidays (PostgreSQL)', () =
   });
 
   it('creates, updates and removes a holiday with audit', async () => {
-    const created = await call('POST', '/holidays', manager, {
+    const created = await call('POST', '/holidays', admin, {
       date: '2026-06-24',
       name: 'Teste São João',
       scope: 'state',
@@ -99,15 +103,15 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('holidays (PostgreSQL)', () =
     expect(c).toMatchObject({ date: '2026-06-24', name: 'Teste São João', scope: 'state' });
     expect(c.warnings).toEqual([]);
 
-    const updated = await call('PATCH', `/holidays/${c.id}`, manager, { name: 'Teste Junino' });
+    const updated = await call('PATCH', `/holidays/${c.id}`, admin, { name: 'Teste Junino' });
     expect(updated.status).toBe(200);
     expect(await updated.json()).toMatchObject({ id: c.id, name: 'Teste Junino', scope: 'state' });
 
-    const removed = await call('DELETE', `/holidays/${c.id}`, manager);
+    const removed = await call('DELETE', `/holidays/${c.id}`, admin);
     expect(removed.status).toBe(200);
     expect(await removed.json()).toMatchObject({ id: c.id, date: '2026-06-24' });
-    expect((await call('DELETE', `/holidays/${c.id}`, manager)).status).toBe(404);
-    expect((await call('PATCH', `/holidays/${c.id}`, manager, { name: 'x' })).status).toBe(404);
+    expect((await call('DELETE', `/holidays/${c.id}`, admin)).status).toBe(404);
+    expect((await call('PATCH', `/holidays/${c.id}`, admin, { name: 'x' })).status).toBe(404);
 
     const audit = await sql<
       { action: string; before: unknown; after: unknown; actor_id: string }[]
@@ -119,11 +123,11 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('holidays (PostgreSQL)', () =
     expect(audit[1]!.before).toMatchObject({ name: 'Teste São João' });
     expect(audit[1]!.after).toMatchObject({ name: 'Teste Junino' });
     expect(audit[2]!.after).toBeNull();
-    expect(audit.every((a) => a.actor_id === manager.id)).toBe(true);
+    expect(audit.every((a) => a.actor_id === admin.id)).toBe(true);
   });
 
   it('gets one holiday by id, 404 when unknown or malformed, 401 anonymous', async () => {
-    const created = await call('POST', '/holidays', manager, {
+    const created = await call('POST', '/holidays', admin, {
       date: '2026-06-24',
       name: 'Teste São João',
       scope: 'state',
@@ -145,21 +149,21 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('holidays (PostgreSQL)', () =
   });
 
   it('rejects duplicate date+scope with 409 but allows other scope', async () => {
-    const dup = await call('POST', '/holidays', manager, {
+    const dup = await call('POST', '/holidays', admin, {
       date: '2026-12-25',
       name: 'Teste Natal',
       scope: 'national',
     });
     expect(dup.status).toBe(409);
     expect(await dup.json()).toEqual({ error: 'duplicate_holiday' });
-    const ok = await call('POST', '/holidays', manager, {
+    const ok = await call('POST', '/holidays', admin, {
       date: '2026-12-25',
       name: 'Teste Natal municipal',
       scope: 'municipal',
     });
     expect(ok.status).toBe(201);
     const { id } = (await ok.json()) as { id: string };
-    const clash = await call('PATCH', `/holidays/${id}`, manager, { scope: 'national' });
+    const clash = await call('PATCH', `/holidays/${id}`, admin, { scope: 'national' });
     expect(clash.status).toBe(409);
     const audit = await sql`select 1 from audit_log where entity_id = ${id} and action = 'update'`;
     expect(audit).toHaveLength(0);
@@ -175,6 +179,12 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('holidays (PostgreSQL)', () =
     expect((await call('PATCH', `/holidays/${h!.id}`, member, { name: 'x' })).status).toBe(403);
     expect((await call('DELETE', `/holidays/${h!.id}`, member)).status).toBe(403);
     expect((await call('DELETE', `/holidays/${h!.id}`, null)).status).toBe(401);
+    // Gestor comum não cadastra/edita/exclui feriado (Admin-only, #214); só o Admin.
+    const gestor = await loginAs(sql, { email: 'gestor-rbac@example.com', role: 'manager' });
+    expect((await call('POST', '/holidays', gestor, payload)).status).toBe(403);
+    expect((await call('PATCH', `/holidays/${h!.id}`, gestor, { name: 'x' })).status).toBe(403);
+    expect((await call('DELETE', `/holidays/${h!.id}`, gestor)).status).toBe(403);
+    expect((await call('POST', '/holidays', admin, payload)).status).toBe(201);
   });
 
   it('validates input with 400', async () => {
@@ -187,14 +197,14 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('holidays (PostgreSQL)', () =
       {},
     ];
     for (const b of bad) {
-      const res = await call('POST', '/holidays', manager, b);
+      const res = await call('POST', '/holidays', admin, b);
       expect(res.status, JSON.stringify(b)).toBe(400);
       expect(((await res.json()) as { error: string }).error).toBe('validation_error');
     }
     const [h] = await sql<{ id: string }[]>`select id from holidays limit 1`;
-    expect((await call('PATCH', `/holidays/${h!.id}`, manager, {})).status).toBe(400);
+    expect((await call('PATCH', `/holidays/${h!.id}`, admin, {})).status).toBe(400);
     expect(
-      (await call('PATCH', `/holidays/${h!.id}`, manager, { date: '2026-13-01' })).status,
+      (await call('PATCH', `/holidays/${h!.id}`, admin, { date: '2026-13-01' })).status,
     ).toBe(400);
     expect((await call('GET', '/holidays?from=2026-12-01&to=2026-01-01', member)).status).toBe(400);
     expect((await call('GET', '/holidays?year=abc', member)).status).toBe(400);
@@ -206,7 +216,7 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('holidays (PostgreSQL)', () =
       { date: '2026-06-25', count: 1 },
       { date: '2026-06-26', count: 0 },
     ];
-    const created = await call('POST', '/holidays', manager, {
+    const created = await call('POST', '/holidays', admin, {
       date: '2026-06-24',
       name: 'Teste',
       scope: 'state',
@@ -216,19 +226,19 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('holidays (PostgreSQL)', () =
       { type: 'published_shifts_affected', date: '2026-06-24', count: 2 },
     ]);
 
-    const moved = await call('PATCH', `/holidays/${c.id}`, manager, { date: '2026-06-25' });
+    const moved = await call('PATCH', `/holidays/${c.id}`, admin, { date: '2026-06-25' });
     expect(((await moved.json()) as { warnings: unknown[] }).warnings).toEqual([
       { type: 'published_shifts_affected', date: '2026-06-24', count: 2 },
       { type: 'published_shifts_affected', date: '2026-06-25', count: 1 },
     ]);
     expect(checked.at(-1)).toEqual(['2026-06-24', '2026-06-25']);
 
-    const renamed = await call('PATCH', `/holidays/${c.id}`, manager, { name: 'Teste 2' });
+    const renamed = await call('PATCH', `/holidays/${c.id}`, admin, { name: 'Teste 2' });
     expect(((await renamed.json()) as { warnings: unknown[] }).warnings).toEqual([
       { type: 'published_shifts_affected', date: '2026-06-25', count: 1 },
     ]);
 
-    const removed = await call('DELETE', `/holidays/${c.id}`, manager);
+    const removed = await call('DELETE', `/holidays/${c.id}`, admin);
     expect(((await removed.json()) as { warnings: unknown[] }).warnings).toEqual([
       { type: 'published_shifts_affected', date: '2026-06-25', count: 1 },
     ]);
@@ -239,7 +249,7 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('holidays (PostgreSQL)', () =
     const res = await plain.request('/holidays', {
       method: 'POST',
       headers: {
-        cookie: manager.cookie,
+        cookie: admin.cookie,
         ...csrfHeaders,
         origin: TEST_ORIGIN,
         'content-type': 'application/json',
@@ -263,7 +273,7 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('holidays (PostgreSQL)', () =
   });
 
   it('listHolidayDates returns distinct sorted date strings', async () => {
-    await call('POST', '/holidays', manager, {
+    await call('POST', '/holidays', admin, {
       date: '2026-04-21',
       name: 'Teste Tiradentes municipal',
       scope: 'municipal',

@@ -191,15 +191,17 @@ describe.skipIf(!TEST_DATABASE_URL)('E2E de API: fluxo principal', () => {
     const ana = MEMBERS[0].email;
     const bruno = MEMBERS[1].email;
 
-    // 2) feriado dentro do período futuro
+    // 2) feriado dentro do período futuro (criar feriado é Admin-only, #214)
     const from = isoDay(30);
     const to = addDays(from, 6);
     const holidayDate = addDays(from, 2);
+    const holidayAdmin = await login('admin-holiday@example.test');
+    await t.sql`update users set role_id = ${ADMIN_ROLE_ID} where email = 'admin-holiday@example.test'`;
     await t.sql`delete from holidays where date = ${holidayDate}::date`;
     await json(
       await call('/api/holidays', {
         method: 'POST',
-        cookie: manager,
+        cookie: holidayAdmin,
         body: { date: holidayDate, name: 'Feriado E2E', scope: 'state' },
       }),
       201,

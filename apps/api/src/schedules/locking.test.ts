@@ -5,6 +5,7 @@ import { createSwapsRouter } from '../swaps/router.js';
 import { buildTestApp, csrfHeaders, loginAs, TEST_ORIGIN, type TestUser } from '../test-app.js';
 import { createTestDb, type TestDb } from '../test-utils.js';
 import { createSchedulesRouter } from './router.js';
+import { ADMIN_ROLE_ID } from '../permissions/index.js';
 
 const NOW = new Date('2026-11-23T12:00:00Z');
 const D1 = '2027-03-10';
@@ -16,6 +17,7 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('ordem canônica de locks (Po
   let sql: Sql;
   let app: ReturnType<typeof buildTestApp>;
   let manager: TestUser;
+  let admin: TestUser;
   let ana: TestUser;
   let bia: TestUser;
   let caio: TestUser;
@@ -41,6 +43,9 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('ordem canônica de locks (Po
       a.route('/', createHolidaysRouter({ db: sql }));
     });
     manager = await loginAs(sql, { email: 'g@x.com', role: 'manager', name: 'Gestor' });
+    // Recalcular feriados é Admin-only (#214); o recálculo concorrente roda como Admin.
+    admin = await loginAs(sql, { email: 'adm@x.com', role: 'manager', name: 'Admin' });
+    await sql`update users set role_id = ${ADMIN_ROLE_ID} where id = ${admin.id}`;
     ana = await loginAs(sql, { email: 'ana@x.com', name: 'Ana' });
     bia = await loginAs(sql, { email: 'bia@x.com', name: 'Bia' });
     caio = await loginAs(sql, { email: 'caio@x.com', name: 'Caio' });
@@ -84,7 +89,7 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('ordem canônica de locks (Po
           reason: 'ajuste',
         }),
         call('POST', `/swaps/${swapId}/approve`, manager),
-        call('POST', '/holidays/recalculate', manager, { dates: [D1, D2] }),
+        call('POST', '/holidays/recalculate', admin, { dates: [D1, D2] }),
         call('PATCH', `/schedules/${s!.id}/shifts/${b2}`, manager, {
           userId: ana.id,
           reason: 'ajuste',
