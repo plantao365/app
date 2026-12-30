@@ -121,6 +121,7 @@ const app = createApp({
   db,
   authOptions,
   corsOrigins: config.CORS_ALLOWED_ORIGINS,
+  trustedProxyHops: config.TRUSTED_PROXY_HOPS,
   configWarnings: computeConfigWarnings(config),
   plugins,
   mcp: { publicUrl: config.MCP_PUBLIC_URL ?? config.APP_BASE_URL },

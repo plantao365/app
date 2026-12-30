@@ -78,6 +78,12 @@ const schema = z
     CORS_ALLOWED_ORIGINS: originList,
     /** Força o atributo Secure do cookie de sessão; sem valor, vale true só em produção. */
     COOKIE_SECURE: optional(strictBool),
+    /**
+     * Proxies confiáveis à frente da API, cada um anexando um IP ao X-Forwarded-For: 1 = só o
+     * nginx; 2 = ALB/CDN + nginx; etc. Usado para extrair o IP real do cliente nos limitadores por
+     * IP (rotas anônimas). Ajuste ao nº real de hops do ambiente; errar aqui degrada o limite.
+     */
+    TRUSTED_PROXY_HOPS: z.coerce.number().int().min(1).default(1),
     /** Aplica as migrações pendentes na subida da API (com lock entre réplicas); false desliga. */
     AUTO_MIGRATE: z.preprocess(emptyToUndefined, strictBool.default(true)),
     /** Master key: usuário/senha de bootstrap para o primeiro acesso (ambos ou nenhum). */

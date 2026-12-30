@@ -11,6 +11,10 @@ data:
   APP_BASE_URL: https://plantao.example.com
   MANAGER_EMAILS: gestor@example.com
   SESSION_TTL_SECONDS: '28800'
+  # Proxies confiáveis anexando ao X-Forwarded-For, para o IP real nos limitadores por IP das rotas
+  # anônimas. Conte os hops do SEU ambiente: cliente → CDN → ingress-nginx → API costuma ser 2.
+  # Alternativa mais robusta: configurar real_ip no ingress-nginx e manter 1 (ver nginx.conf.template).
+  TRUSTED_PROXY_HOPS: '1'
   OIDC_ISSUER: https://login.microsoftonline.com/TENANT_ID/v2.0
   OIDC_CLIENT_ID: CLIENT_ID
   OIDC_REDIRECT_URI: https://plantao.example.com/auth/callback

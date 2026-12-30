@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { recordAudit } from '../audit/index.js';
 import type { Sql } from '../db.js';
 import { ADMIN_ROLE_ID } from '../permissions/index.js';
+import { createMemoryRateLimitStore, type RateLimitStore } from '../rate-limit-store.js';
 import type { MasterKeyOptions } from './types.js';
 
 /** E-mail interno da linha do usuário master; nunca é usado para login SSO. */
@@ -79,49 +80,34 @@ export interface LoginLimiterOptions {
   maxFailures?: number;
   windowMs?: number;
   now?: () => number;
+  /** Store do estado; padrão: memória por processo. Em produção, injetar o store compartilhado. */
+  store?: RateLimitStore;
+  bucket?: string;
 }
 
-/** Teto de chaves (IPs) guardadas, para um flood de IPs distintos não inchar a memória. */
-const MAX_KEYS = 10_000;
-
 /**
- * Limitador em memória das tentativas de login master, por IP de origem: após `maxFailures` falhas
- * na janela, bloqueia novas tentativas daquele IP até a janela esvaziar (#218). Por IP — não global
- * — para um atacante anônimo não conseguir travar o login do master legítimo. Atrás do nginx, o IP
- * real é o último de X-Forwarded-For; o SSO não é afetado.
- * shortcut: estado em memória por processo e IP via último XFF (1 proxy). Com múltiplas réplicas o
- * lock vale só na réplica que recebeu as falhas, e atrás de ALB+nginx o IP vira o do ALB. Ao escalar,
- * usar store compartilhado e resolver o IP por hops confiáveis. Ver issue de rate limit distribuído.
+ * Limitador das tentativas de login master, por IP de origem: após `maxFailures` falhas na janela,
+ * bloqueia novas tentativas daquele IP até a janela esvaziar (#218). Por IP — não global — para um
+ * atacante anônimo não conseguir travar o login do master legítimo. O estado vive no `store`
+ * injetado (compartilhado entre réplicas em produção); o SSO não é afetado. O IP real é resolvido
+ * por quem chama, via `clientIp` (hops confiáveis).
  */
 export function createLoginLimiter({
   maxFailures = 5,
   windowMs = 15 * 60_000,
   now = Date.now,
+  store = createMemoryRateLimitStore(),
+  bucket = 'master_login',
 }: LoginLimiterOptions = {}) {
-  const byKey = new Map<string, number[]>();
-  const prune = (key: string): number[] => {
-    const limit = now() - windowMs;
-    const kept = (byKey.get(key) ?? []).filter((t) => t > limit);
-    if (kept.length) byKey.set(key, kept);
-    else byKey.delete(key);
-    return kept;
-  };
   return {
-    blocked(key: string): boolean {
-      return prune(key).length >= maxFailures;
+    async blocked(key: string): Promise<boolean> {
+      return (await store.count(bucket, key, windowMs, now())) >= maxFailures;
     },
-    fail(key: string): void {
-      const kept = prune(key);
-      // Map preserva ordem de inserção: ao estourar o teto, descarta a chave mais antiga.
-      if (!byKey.has(key) && byKey.size >= MAX_KEYS) {
-        const oldest = byKey.keys().next().value;
-        if (oldest !== undefined) byKey.delete(oldest);
-      }
-      kept.push(now());
-      byKey.set(key, kept);
+    async fail(key: string): Promise<void> {
+      await store.add(bucket, key, now());
     },
-    reset(key: string): void {
-      byKey.delete(key);
+    async reset(key: string): Promise<void> {
+      await store.clear(bucket, key);
     },
   };
 }
