@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Sql } from '../db.js';
+import { loginAs } from '../test-app.js';
+import { createTestDb, TEST_DATABASE_URL, type TestDb } from '../test-utils.js';
 import {
   createCoreContext,
   describeRequires,
@@ -189,6 +191,42 @@ describe('ctx.core', () => {
       await expect(
         core.members!.listIdentities!('00000000-0000-0000-0000-000000000001'),
       ).resolves.toEqual(rows);
+    });
+  });
+});
+
+describe.skipIf(!TEST_DATABASE_URL)('members:identity e convites', () => {
+  const team = '00000000-0000-0000-0000-000000000001';
+  const ids: Record<string, string> = {};
+  let t: TestDb;
+
+  beforeAll(async () => {
+    t = await createTestDb();
+    for (const status of ['accepted', 'pending', 'declined']) {
+      const { id } = await loginAs(t.sql, { email: `${status}@x.com` });
+      await t.sql`update team_members set status = ${status} where user_id = ${id}`;
+      ids[status] = id;
+    }
+  });
+
+  afterAll(async () => {
+    await t?.drop();
+  });
+
+  const members = () => createCoreContext(t.sql, ['members:read', 'members:identity']).members!;
+
+  it('listIdentities só devolve quem aceitou o convite', async () => {
+    await expect(members().listIdentities!(team)).resolves.toEqual([
+      { id: ids['accepted'], email: 'accepted@x.com', badgeNumber: null },
+    ]);
+  });
+
+  it('list segue devolvendo todos os vínculos com o status', async () => {
+    const rows = await members().list(team);
+    expect(Object.fromEntries(rows.map((r) => [r.id, r.status]))).toEqual({
+      [ids['accepted']!]: 'accepted',
+      [ids['pending']!]: 'pending',
+      [ids['declined']!]: 'declined',
     });
   });
 });

@@ -124,7 +124,7 @@ Plugin que precisa consultar dados do core declara em `requires` o que quer; o a
 | `schedule:import`  | `ctx.core.scheduleImport.analyze(input)` e `.commit(tx, input)`: criar escalas a partir de linhas lidas pelo plugin, com datas passadas opcionalmente sem eventos; confere `schedule:create`/`schedule:publish` de quem importa                                                         |
 | `members:read`     | `members.list(teamId)`: id, nome, ativo, participa da escala, convite e `joinedAt` (sem e-mail); `members.listOnRotation(teamId, date)`: quem está no rodízio em `date` pela regra do core (ativo, convite aceito ou pendente se a equipe considera pendentes, participa, já ingressou) |
 | `members:email`    | Com `members:read`, acrescenta `email` aos membros devolvidos. Sem `members:read` não libera nada                                                                                                                                                                                       |
-| `members:identity` | Com `members:read`, libera `members.listIdentities(teamId)`: `{ id, email, badgeNumber }` dos mesmos membros de `members.list` (sem o usuário master), ordenados por nome. Dado pessoal: a revisão avisa o administrador. `members:read` e `members:email` não mudam                    |
+| `members:identity` | Com `members:read`, libera `members.listIdentities(teamId)`: `{ id, email, badgeNumber }` só dos membros de `members.list` com convite aceito (sem o usuário master), ordenados por nome. Dado pessoal: a revisão avisa o administrador. `members:read` e `members:email` não mudam     |
 | `teams:read`       | `teams.get(teamId)`: `{ id, name }` da equipe, ou `null` se não existir                                                                                                                                                                                                                 |
 | `crypto:encrypt`   |                                                                                                                                                                                                                                                                                         | Libera `ctx.crypto.encrypt`: cifrar segredos do plugin com a chave do servidor (`ENCRYPTION_KEY`) |
 | `crypto:decrypt`   | Libera `ctx.crypto.decrypt`: decifrar os segredos que o plugin gravou                                                                                                                                                                                                                   |
@@ -209,7 +209,7 @@ Depois de atualizar o plugin, o Admin concede as permissões novas aos papéis e
 
 ## Versionamento do contrato (`KERNEL_API_VERSION`)
 
-O contrato do kernel tem versão própria, `KERNEL_API_VERSION` em `apps/api/src/plugins/types.ts` (hoje `2.13.0`), independente da versão do app. O plugin declara a faixa aceita em `kernelApi`, sempre no formato `^MAJOR.MINOR.PATCH`.
+O contrato do kernel tem versão própria, `KERNEL_API_VERSION` em `apps/api/src/plugins/types.ts` (hoje `2.13.1`), independente da versão do app. O plugin declara a faixa aceita em `kernelApi`, sempre no formato `^MAJOR.MINOR.PATCH`.
 
 - O kernel instala o plugin se o **major** for o mesmo e o kernel for **igual ou mais novo** que o pedido. Exemplo: kernel `1.1.0` aceita `^1.0.0` e `^1.1.0`, recusa `^1.2.0` e `^2.0.0`.
 - **Patch**: correção sem mudar o contrato.
@@ -227,6 +227,7 @@ O contrato do kernel tem versão própria, `KERNEL_API_VERSION` em `apps/api/src
 - **2.9.0**: novo acesso `teams:read` e `ctx.core.teams.get(teamId)` (`{ id, name }`), para plugins que citam a equipe em e-mails e integrações sem ler a tabela `teams`. Compatível: plugin `^2.0.0` continua funcionando; quem usa deve pedir `kernelApi` `^2.9.0`.
 - **2.12.0**: `mcpWriteTools` no manifesto: rotas de alteração do plugin oferecidas a assistentes de IA, desligadas até o administrador ligar. Compatível: apps anteriores ignoram a chave inteira, então não é preciso subir o `kernelApi`.
 - **2.13.0**: novo acesso `schedule:import` (`ctx.core.scheduleImport`). Segmento passado sem eventos não publica `schedule.generated`/`schedule.published`; plugin que reconcilia periodicamente ainda enxerga a escala publicada. Compatível: quem usa o acesso deve pedir `kernelApi` `^2.13.0`.
+- **2.13.1**: `members.listIdentities` passa a devolver só vínculos com convite aceito (pendentes e recusados ficam de fora); `members.list` não muda. Assinatura igual: plugin `^2.0.0` continua funcionando, mas não deve supor identidade para todo membro de `list`. Quem depende do filtro deve pedir `kernelApi` `^2.13.1`.
 - Mudou o contrato? Atualize `KERNEL_API_VERSION`, o comentário de versão em `packages/plugin-sdk/src/index.ts`, o `kernelApi` do template da CLI e o do plugin de referência, juntos.
 
 Eventos do core que plugins assinam (`team.member_added` etc.) fazem parte do contrato: o payload só ganha campos em minor.
