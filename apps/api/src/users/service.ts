@@ -7,6 +7,7 @@ import type { AuthUser } from '../auth/index.js';
 import type { Sql } from '../db.js';
 import {
   compatRole,
+  permissionsOfRoles,
   permissionsOfUser,
   rolesGrant,
   TEAM_ADMIN_PERMISSION,
@@ -394,7 +395,20 @@ export async function updateUser(
     const roleChanged = roleId !== before.role_id;
     if (roleChanged) {
       await assertCanChangeRoleFrom(sql, actor, before.role_id);
-      if (roleId !== null) await assertCanAssignRole(sql, actor, roleId);
+      if (roleId !== null) {
+        // Promover a si mesmo vale só pelas permissões do próprio papel global (não as da equipe ativa):
+        // senão um gestor de equipe se daria um papel global, que vale em todas as equipes (auto-escalada).
+        const authority =
+          actor.id === userId
+            ? {
+                ...actor,
+                permissions: actor.globalRoleId
+                  ? await permissionsOfRoles(sql, [actor.globalRoleId])
+                  : [],
+              }
+            : actor;
+        await assertCanAssignRole(sql, authority, roleId);
+      }
       await assertNotLastAdmin(sql, userId, 'Não é possível remover o papel do último Admin ativo');
     }
 
