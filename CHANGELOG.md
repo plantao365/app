@@ -1,3 +1,8 @@
+# [v2.28.0](https://github.com/plantao365/app/compare/v2.27.3...v2.28.0) (2026-12-30)
+
+## ✨ New Features
+- [`ccb9737`](https://github.com/plantao365/app/commit/ccb9737)  feat(api): rate limit distribuído (store compartilhado + IP real) (#225) (Issues: [`#225`](https://github.com/plantao365/app/issues/225) [`#218`](https://github.com/plantao365/app/issues/218) [`#219`](https://github.com/plantao365/app/issues/219) [`#225`](https://github.com/plantao365/app/issues/225))
+
 # [v2.27.3](https://github.com/plantao365/app/compare/v2.27.2...v2.27.3) (2026-12-30)
 
 ## 🐛 Bug Fixes
