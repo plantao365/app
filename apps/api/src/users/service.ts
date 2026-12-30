@@ -6,6 +6,7 @@ import { publishEvent } from '../events/publisher.js';
 import type { AuthUser } from '../auth/index.js';
 import type { Sql } from '../db.js';
 import {
+  ADMIN_ROLE_ID,
   compatRole,
   permissionsOfUser,
   rolesGrant,
@@ -27,7 +28,7 @@ type Tx = postgres.TransactionSql;
 
 export class UsersError extends Error {
   constructor(
-    readonly status: 400 | 404 | 409,
+    readonly status: 400 | 403 | 404 | 409,
     readonly code: string,
     message: string,
     readonly details?: Record<string, unknown>,
@@ -384,6 +385,25 @@ export async function updateUser(
     }
     const active = input.active ?? before.active;
     const deactivating = before.active && !active;
+    const nameChanged = input.name !== undefined && input.name !== before.name;
+    if ((before.active !== active || nameChanged) && actor.globalRoleId !== ADMIN_ROLE_ID) {
+      // Ativar/desativar ou renomear é escopado (o id vem de uma listagem global): não-Admin nunca
+      // mexe em Admin, e só em quem compartilha equipe aceita com o ator — ou em quem ainda não tem
+      // equipe nenhuma (usuário recém-criado), nunca em membros exclusivos de outras equipes.
+      await assertCanChangeRoleFrom(sql, actor, before.role_id);
+      const [reachable] = await tx`
+        select 1 where
+          exists (
+            select 1 from team_members alvo
+            join team_members meu on meu.team_id = alvo.team_id
+              and meu.user_id = ${actor.id} and meu.status = 'accepted'
+            where alvo.user_id = ${userId} and alvo.status = 'accepted')
+          or not exists (
+            select 1 from team_members where user_id = ${userId} and status = 'accepted')`;
+      if (!reachable) {
+        throw new UsersError(403, 'out_of_scope', 'Você só altera usuários das suas equipes.');
+      }
+    }
     if (deactivating) {
       await assertNotLastAdmin(sql, userId);
       await assertNotSoleTeamAdmin(sql, userId);
