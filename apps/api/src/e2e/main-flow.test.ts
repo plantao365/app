@@ -20,6 +20,7 @@ import { createTestIdp, csrfHeaders, setGenerationWindow, TEST_ORIGIN } from '..
 import { createEventHandlers } from '../notifications/handlers.js';
 import { processDomainEvents } from '../events/index.js';
 import { createTestDb, TEST_DATABASE_URL, type TestDb } from '../test-utils.js';
+import { ADMIN_ROLE_ID } from '../permissions/index.js';
 
 const logger = createLogger({ level: 'silent' });
 const MANAGER_EMAIL = 'gestor@example.test';
@@ -393,8 +394,12 @@ describe.skipIf(!TEST_DATABASE_URL)('E2E de API: fluxo principal', () => {
     });
     expect(forbiddenGenerate.status).toBe(403);
     expect((await call('/api/audit')).status).toBe(401);
+    // gestor também não acessa: auditoria é log global, só Admin
+    expect((await call('/api/audit', { cookie: manager })).status).toBe(403);
+    const adminCookie = await login('admin@example.test');
+    await t.sql`update users set role_id = ${ADMIN_ROLE_ID} where email = 'admin@example.test'`;
     const audit = await json<{ items: { action: string }[] }>(
-      await call('/api/audit', { cookie: manager }),
+      await call('/api/audit', { cookie: adminCookie }),
     );
     expect(audit.items.map((i) => i.action)).toEqual(
       expect.arrayContaining(['schedule.generate', 'schedule.publish']),
