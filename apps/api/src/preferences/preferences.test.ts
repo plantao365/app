@@ -5,6 +5,7 @@ import type { Sql } from '../db.js';
 import { buildTestApp, csrfHeaders, loginAs, TEST_ORIGIN, type TestUser } from '../test-app.js';
 import { createTestDb, type TestDb } from '../test-utils.js';
 import { createPreferencesRouter, listPreferences } from './index.js';
+import { ADMIN_ROLE_ID, MEMBER_ROLE_ID } from '../permissions/index.js';
 
 const migrationsDir = path.resolve(import.meta.dirname, '../../migrations');
 
@@ -140,6 +141,20 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('preferences (PostgreSQL)', (
         .status,
     ).toBe(404);
     expect((await call('GET', '/users/abc/preferences', manager)).status).toBe(404);
+  });
+
+  it('gestor não lê preferências de membro de outra equipe; Admin lê qualquer um', async () => {
+    const [stranger] = await sql<{ id: string }[]>`
+      insert into users (email, name) values ('pref-ex@x.com', 'Externa') returning id`;
+    const [team] = await sql<{ id: string }[]>`
+      insert into teams (name) values ('Externa pref 215') returning id`;
+    await sql`insert into team_members (team_id, user_id, role_id, status)
+      values (${team!.id}, ${stranger!.id}, ${MEMBER_ROLE_ID}, 'accepted')`;
+    // Gestor sem equipe compartilhada: 404.
+    expect((await call('GET', `/users/${stranger!.id}/preferences`, manager)).status).toBe(404);
+    // Admin global vê qualquer um.
+    await sql`update users set role_id = ${ADMIN_ROLE_ID} where id = ${manager.id}`;
+    expect((await call('GET', `/users/${stranger!.id}/preferences`, manager)).status).toBe(200);
   });
 
   it('audita a alteração na mesma transação com before e after', async () => {

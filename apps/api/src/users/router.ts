@@ -11,6 +11,7 @@ import type { FutureShiftsFinder } from './types.js';
 import {
   PROTECTED_PROFILE_FIELDS,
   UsersError,
+  canViewUser,
   createUser,
   createUserSchema,
   getProfile,
@@ -149,19 +150,21 @@ export function createUsersRouter({ db, futureShiftsFinder, now }: UsersRouterDe
   // Cartão de visita de quem está de plantão: nome, e-mail, telefone e crachá.
   router.get('/users/:id/contact', requirePermission('member:view-contact'), async (c) => {
     const id = c.req.param('id');
-    const [row] = UUID.test(id)
-      ? await db<
-          {
-            id: string;
-            name: string;
-            email: string;
-            phone: string | null;
-            badgeNumber: string | null;
-          }[]
-        >`
-          select id, name, email, phone, badge_number as "badgeNumber" from users where id = ${id} and active`
-      : [];
-    if (!row) return c.json({ error: 'not_found', message: 'Usuário não encontrado' }, 404);
+    const notFound = () => c.json({ error: 'not_found', message: 'Usuário não encontrado' }, 404);
+    // Contato (e-mail, telefone, crachá) só de colega: Admin vê todos, os demais só quem
+    // compartilha equipe aceita. 404 em vez de 403 para não revelar quem existe.
+    if (!UUID.test(id) || !(await canViewUser(db, c.get('user')!, id))) return notFound();
+    const [row] = await db<
+      {
+        id: string;
+        name: string;
+        email: string;
+        phone: string | null;
+        badgeNumber: string | null;
+      }[]
+    >`
+      select id, name, email, phone, badge_number as "badgeNumber" from users where id = ${id} and active`;
+    if (!row) return notFound();
     return c.json(row);
   });
 

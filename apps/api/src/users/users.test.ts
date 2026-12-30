@@ -525,6 +525,25 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('users module (PostgreSQL)', 
       expect((await call2('GET', `/users/${other.id}/contact`, '')).status).toBe(401);
     });
 
+    it('nega contato de quem não é colega (outra equipe); Admin vê qualquer um', async () => {
+      const me = await loginAs(sql, { email: 'sc-me@x.com' });
+      const [stranger] = await sql<{ id: string }[]>`
+        insert into users (email, name, phone) values ('sc-ex@x.com', 'Externa', '+5547111112222')
+        returning id`;
+      const [team] = await sql<{ id: string }[]>`
+        insert into teams (name) values ('Externa 215') returning id`;
+      await sql`insert into team_members (team_id, user_id, role_id, status)
+        values (${team!.id}, ${stranger!.id}, ${MEMBER_ROLE_ID}, 'accepted')`;
+      // Não-colega: 404, sem revelar que existe.
+      expect((await call2('GET', `/users/${stranger!.id}/contact`, me.cookie)).status).toBe(404);
+      // Admin global vê qualquer um.
+      const admin = await loginAs(sql, { email: 'sc-adm@x.com' });
+      await sql`update users set role_id = ${ADMIN_ROLE_ID} where id = ${admin.id}`;
+      const res = await call2('GET', `/users/${stranger!.id}/contact`, admin.cookie);
+      expect(res.status).toBe(200);
+      expect(((await res.json()) as { email: string }).email).toBe('sc-ex@x.com');
+    });
+
     it('serves a colleague photo to any member, 404 when absent', async () => {
       const me = await loginAs(sql, { email: 'foto-me@x.com' });
       const other = await loginAs(sql, { email: 'foto-a@x.com' });
