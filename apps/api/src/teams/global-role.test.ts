@@ -4,8 +4,8 @@ import { createSession, loadSessionUser } from '../auth/sessions.js';
 import {
   ADMIN_ROLE_ID,
   compatRole,
+  GUEST_ROLE_ID,
   MANAGER_ROLE_ID,
-  MEMBER_ROLE_ID,
   permissionsOfUser,
 } from '../permissions/index.js';
 import { DEFAULT_TEAM_ID } from '../test-app.js';
@@ -81,7 +81,7 @@ describe.skipIf(!TEST_DATABASE_URL)('papel global (users.role_id) conforme os v�
     expect(await role(id)).toBe('guest');
   });
 
-  it('quem ganha equipe passa a depender do vínculo; ao sair da última vira Membro', async () => {
+  it('quem ganha equipe passa a depender do vínculo; ao sair da última vira Convidado', async () => {
     const actor = await master();
     const id = await addUser('ana@x.com');
     expect(await role(id)).toBe('guest');
@@ -90,12 +90,13 @@ describe.skipIf(!TEST_DATABASE_URL)('papel global (users.role_id) conforme os v�
     expect(await globalRole(id)).toBeNull();
     expect(await role(id)).toBe('member');
 
+    // Sem equipe, vira Convidado: perde leitura e contatos entre equipes (#216).
     await unlinkTeamMember(t.sql, actor, DEFAULT_TEAM_ID, id);
-    expect(await globalRole(id)).toBe(MEMBER_ROLE_ID);
-    expect(await role(id)).toBe('member');
+    expect(await globalRole(id)).toBe(GUEST_ROLE_ID);
+    expect(await role(id)).toBe('guest');
   });
 
-  it('excluir equipe rebaixa ex-membro ao papel padrão (Membro), nunca ao papel da equipe', async () => {
+  it('excluir equipe rebaixa ex-membro a Convidado, nunca ao papel da equipe', async () => {
     const actor = await master();
     const boss = await addUser('chefe@x.com');
     const both = await addUser('duas@x.com');
@@ -106,10 +107,10 @@ describe.skipIf(!TEST_DATABASE_URL)('papel global (users.role_id) conforme os v�
 
     await deleteTeam(t.sql, actor, team.id);
 
-    // Quem só tinha a equipe excluída vira Membro global (como ao sair da última equipe),
+    // Quem só tinha a equipe excluída vira Convidado (como ao sair da última equipe),
     // e não Manager: o papel por-equipe nunca vira papel global (escalada de privilégio).
-    expect(await globalRole(boss)).toBe(MEMBER_ROLE_ID);
-    expect(await role(boss)).toBe('member');
+    expect(await globalRole(boss)).toBe(GUEST_ROLE_ID);
+    expect(await role(boss)).toBe('guest');
     expect(await globalRole(both)).toBeNull();
     expect(await role(both)).toBe('member');
   });

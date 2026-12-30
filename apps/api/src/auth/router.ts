@@ -5,6 +5,7 @@ import { purgeExpiredAudit, recordAudit } from '../audit/index.js';
 import type { Sql } from '../db.js';
 import type { Logger } from '../logger.js';
 import { compatRole, permissionsOfUser } from '../permissions/index.js';
+import { perIpRateLimit } from '../rate-limit.js';
 import { resolveTeamAccess, TEAM_HEADER } from '../teams/index.js';
 import { createLoginLimiter, syncMasterUser, verifyMasterCredentials } from './master.js';
 import { sessionMiddleware } from './middleware.js';
@@ -87,6 +88,9 @@ export function createAuthRouter({ db, logger, options, provider }: AuthRouterDe
   const cookieOptions = { secure: cookieSecure };
   const router = new Hono<AuthEnv>();
   const limiter = createLoginLimiter();
+  // Início do login SSO insere oidc_login_states anônimo: cap por IP alto (não trava NAT) só
+  // para barrar flood de linhas anônimas (#219).
+  const loginLimit = perIpRateLimit(600, 3_600_000);
 
   /** Limpeza da auditoria vencida após o login, sem atrasar nem derrubar a resposta. */
   const purgeAuditInBackground = (): void => {
@@ -146,7 +150,7 @@ export function createAuthRouter({ db, logger, options, provider }: AuthRouterDe
     });
   };
 
-  router.get('/auth/login', async (c) => {
+  router.get('/auth/login', loginLimit, async (c) => {
     if (!idp) {
       return c.json(
         { error: 'sso_not_configured', message: 'Login SSO não configurado neste ambiente.' },
@@ -256,7 +260,9 @@ export function createAuthRouter({ db, logger, options, provider }: AuthRouterDe
   router.post('/auth/master-login', async (c) => {
     const master = options.master;
     if (!master) return c.json({ error: 'master_disabled' }, 404);
-    if (limiter.blocked()) {
+    // Atrás do nginx, o IP real é o último de X-Forwarded-For (ele anexa o do cliente ao fim).
+    const clientIp = c.req.header('x-forwarded-for')?.split(',').pop()?.trim() || 'unknown';
+    if (limiter.blocked(clientIp)) {
       logger.warn('master login blocked: too many failures');
       return c.json(
         { error: 'too_many_attempts', message: 'Muitas tentativas. Aguarde alguns minutos.' },
@@ -275,11 +281,11 @@ export function createAuthRouter({ db, logger, options, provider }: AuthRouterDe
       typeof password !== 'string' ||
       !verifyMasterCredentials(master, username, password)
     ) {
-      limiter.fail();
+      limiter.fail(clientIp);
       logger.warn('master login denied');
       return c.json({ error: 'invalid_credentials', message: 'Usuário ou senha inválidos.' }, 401);
     }
-    limiter.reset();
+    limiter.reset(clientIp);
     const userId = await syncMasterUser(db, master);
     if (!userId) return c.json({ error: 'master_disabled' }, 404);
     await recordAudit(db, {

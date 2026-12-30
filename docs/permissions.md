@@ -67,10 +67,10 @@ código fica inativa. Permissão de plugin não tem concessão padrão: só o Ad
 | `member:view-contact`           | Ver e-mail, telefone e crachá de outra pessoa.             |   ✔   |   ✔    |   ✔    |     —     |
 | `profile:edit`                  | Alterar o próprio telefone, crachá e lembretes.            |   ✔   |   ✔    |   ✔    |     —     |
 | `holiday:view`                  | Ver os feriados.                                           |   ✔   |   ✔    |   ✔    |     ✔     |
-| `holiday:create`                | Cadastrar um feriado.                                      |   ✔   |   ✔    |   —    |     —     |
-| `holiday:edit`                  | Alterar um feriado.                                        |   ✔   |   ✔    |   —    |     —     |
-| `holiday:delete`                | Excluir um feriado.                                        |   ✔   |   ✔    |   —    |     —     |
-| `holiday:recalculate`           | Recalcular os plantões publicados afetados por feriados.   |   ✔   |   ✔    |   —    |     —     |
+| `holiday:create`                | Cadastrar um feriado.                                      |   ✔   |   —    |   —    |     —     |
+| `holiday:edit`                  | Alterar um feriado.                                        |   ✔   |   —    |   —    |     —     |
+| `holiday:delete`                | Excluir um feriado.                                        |   ✔   |   —    |   —    |     —     |
+| `holiday:recalculate`           | Recalcular os plantões publicados afetados por feriados.   |   ✔   |   —    |   —    |     —     |
 | `unavailability:view-own`       | Ver as próprias férias e exceções e as férias coletivas.   |   ✔   |   ✔    |   ✔    |     —     |
 | `unavailability:view-team`      | Ver as férias e exceções de todos os membros.              |   ✔   |   ✔    |   —    |     —     |
 | `unavailability:create-own`     | Cadastrar férias e exceções para si.                       |   ✔   |   ✔    |   ✔    |     —     |

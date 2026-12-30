@@ -463,6 +463,30 @@ describe.skipIf(!TEST_DATABASE_URL)('auth', () => {
       expect((await post(app, master)).status).toBe(429);
     });
 
+    it('limita por IP: falhas de um IP não travam o login de outro (#218)', async () => {
+      const app = buildApp(undefined, withMaster);
+      const postFrom = (ip: string, body: unknown) =>
+        app.request('/auth/master-login', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-forwarded-for': ip },
+          body: JSON.stringify(body),
+        });
+      for (let i = 0; i < 5; i++) await postFrom('1.1.1.1', { username: 'root', password: 'x' });
+      expect((await postFrom('1.1.1.1', master)).status).toBe(429); // IP que falhou, bloqueado
+      expect((await postFrom('2.2.2.2', master)).status).toBe(200); // outro IP, livre
+    });
+
+    it('reinício (troca de senha) derruba sessões master antigas (#218)', async () => {
+      const app = buildApp(undefined, withMaster);
+      const token = cookiesOf(await post(app, master))[SESSION_COOKIE]!;
+      // a senha só vem da config: trocá-la exige reinício, que re-sincroniza o master por aqui.
+      await syncMasterUser(t.sql, master);
+      const me = await app.request('/auth/me', {
+        headers: { cookie: `${SESSION_COOKIE}=${token}` },
+      });
+      expect(me.status).toBe(401);
+    });
+
     it('is deactivated and loses sessions when the config is removed', async () => {
       const app = buildApp(undefined, withMaster);
       const token = cookiesOf(await post(app, master))[SESSION_COOKIE]!;
@@ -542,9 +566,29 @@ describe('oidc helpers', () => {
     expect(
       claimsToIdentity({ preferred_username: 'Ana@Example.com', oid: 'o1', name: 'Ana' }),
     ).toEqual({ email: 'ana@example.com', name: 'Ana', oid: 'o1' });
-    expect(claimsToIdentity({ email: 'b@example.com', sub: 's1' })).toMatchObject({ oid: 's1' });
+    // E-mail verificado (email_verified ou xms_edov do Entra) é aceito.
+    expect(
+      claimsToIdentity({ email: 'b@example.com', email_verified: true, sub: 's1' }),
+    ).toMatchObject({ email: 'b@example.com', oid: 's1' });
+    expect(claimsToIdentity({ email: 'c@example.com', xms_edov: true, sub: 's2' })).toMatchObject({
+      email: 'c@example.com',
+      oid: 's2',
+    });
     expect(() => claimsToIdentity({ oid: 'o1' })).toThrow(OidcError);
     expect(() => claimsToIdentity({ email: 'a@b.c' })).toThrow(OidcError);
+  });
+
+  it('nOAuth: ignora o claim email não verificado e usa preferred_username/upn', () => {
+    // E-mail não verificado não pode vincular conta: cai no preferred_username do tenant.
+    expect(
+      claimsToIdentity({
+        email: 'vitima@alvo.com',
+        preferred_username: 'ator@tenant.com',
+        oid: 'o9',
+      }),
+    ).toEqual({ email: 'ator@tenant.com', name: undefined, oid: 'o9' });
+    // Sem identificador alternativo, e-mail não verificado sozinho é rejeitado.
+    expect(() => claimsToIdentity({ email: 'vitima@alvo.com', oid: 'o9' })).toThrow(OidcError);
   });
 
   it('fetches the Graph photo without ever failing the login', async () => {

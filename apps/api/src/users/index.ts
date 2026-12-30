@@ -1,5 +1,5 @@
 export { createUsersRouter, type UsersRouterDeps } from './router.js';
-export { assertCanDeactivate, listFutureShifts, UsersError } from './service.js';
+export { assertCanDeactivate, canViewUser, listFutureShifts, UsersError } from './service.js';
 export type {
   CreateUserInput,
   FutureShiftDto,

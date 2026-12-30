@@ -213,6 +213,21 @@ export async function listUsers(db: Sql): Promise<UserListItemDto[]> {
 }
 
 /**
+ * Quem o ator pode ver em detalhe (contato, preferências): o Admin global vê qualquer um; os demais
+ * só quem compartilha uma equipe aceita — um colega —, nunca membros exclusivos de outras equipes.
+ */
+export async function canViewUser(sql: Sql, actor: AuthUser, targetId: string): Promise<boolean> {
+  if (actor.globalRoleId === ADMIN_ROLE_ID) return true;
+  const [row] = await sql`
+    select 1 where exists (
+      select 1 from team_members alvo
+      join team_members meu on meu.team_id = alvo.team_id
+        and meu.user_id = ${actor.id} and meu.status = 'accepted'
+      where alvo.user_id = ${targetId} and alvo.status = 'accepted')`;
+  return Boolean(row);
+}
+
+/**
  * Pré-cadastro: nome, e-mail e, opcionalmente, as equipes (com papel e rodízio). O vínculo vale
  * antes do primeiro acesso, então ao entrar a pessoa já vê o papel da equipe, não o de convidado.
  * Publica `user.invited` (o e-mail de convite sai pelo consumidor). Tudo na mesma transação: equipe inválida desfaz o cadastro.

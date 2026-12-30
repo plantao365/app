@@ -4,6 +4,7 @@ import { recordAudit } from '../audit/index.js';
 import { requirePermission } from '../auth/authz.js';
 import type { AuthEnv } from '../auth/types.js';
 import type { Sql } from '../db.js';
+import { canViewUser } from '../users/index.js';
 import { getPreferences, upsertPreferences } from './service.js';
 import { MAX_CONSECUTIVE_LIMIT, type PreferencesDto, type UserPreferencesDto } from './types.js';
 
@@ -81,6 +82,8 @@ export function createPreferencesRouter({ db }: PreferencesRouterDeps): Hono<Aut
     const notFound = () => c.json({ error: 'not_found', message: 'Usuário não encontrado' }, 404);
     const id = z.uuid().safeParse(c.req.param('id'));
     if (!id.success) return notFound();
+    // Preferências só de colega (ou Admin): escopar por equipe aceita, como o contato.
+    if (!(await canViewUser(db, c.get('user')!, id.data))) return notFound();
     const [exists] = await db`select 1 from users where id = ${id.data}`;
     if (!exists) return notFound();
     return c.json({ preferences: dto(id.data, await getPreferences(db, id.data)) });

@@ -4,6 +4,7 @@ import { createOnShiftsRecalculated } from './recalc.js';
 import { buildTestApp, csrfHeaders, loginAs, TEST_ORIGIN, type TestUser } from '../test-app.js';
 import { createTestDb, drainEvents, type TestDb } from '../test-utils.js';
 import { createHolidaysRouter } from './router.js';
+import { ADMIN_ROLE_ID } from '../permissions/index.js';
 
 const DATE = '2026-03-04';
 const DRAFT_DATE = '2026-04-08';
@@ -11,7 +12,7 @@ const DRAFT_DATE = '2026-04-08';
 describe.skipIf(!process.env['TEST_DATABASE_URL'])('recálculo por feriado (PostgreSQL)', () => {
   let t: TestDb;
   let sql: Sql;
-  let manager: TestUser;
+  let admin: TestUser;
   let member: TestUser;
   let published: string;
   let draft: string;
@@ -59,7 +60,7 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('recálculo por feriado (Post
   async function insertSchedule(status: 'draft' | 'published', date: string): Promise<string> {
     const [s] = await sql<{ id: string }[]>`
       insert into schedules (start_date, end_date, status, created_by, published_at)
-      values (${date}::date, ${date}::date, ${status}, ${manager.id},
+      values (${date}::date, ${date}::date, ${status}, ${admin.id},
         ${status === 'published' ? sql`now()` : null}) returning id`;
     await sql`
       insert into shifts (schedule_id, date, day_type, hours, starts_at, ends_at, user_id,
@@ -72,7 +73,9 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('recálculo por feriado (Post
   beforeAll(async () => {
     t = await createTestDb();
     sql = t.sql;
-    manager = await loginAs(sql, { email: 'gestor@example.com', role: 'manager' });
+    // Recalcular feriados afeta escalas de todas as equipes: Admin-only (#214).
+    admin = await loginAs(sql, { email: 'admin@example.com', role: 'manager' });
+    await sql`update users set role_id = ${ADMIN_ROLE_ID} where id = ${admin.id}`;
     member = await loginAs(sql, { email: 'membro@example.com', role: 'member' });
   });
   afterAll(async () => {
@@ -90,7 +93,7 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('recálculo por feriado (Post
   it('feriado criado vira 24h, audita, notifica e é idempotente', async () => {
     await sql`insert into holidays (date, name, scope) values (${DATE}::date, 'Teste', 'national')`;
     await sql`insert into holidays (date, name, scope) values (${DRAFT_DATE}::date, 'Teste2', 'national')`;
-    const res = await recalc(manager, { dates: [DATE, DRAFT_DATE, DATE] });
+    const res = await recalc(admin, { dates: [DATE, DRAFT_DATE, DATE] });
     expect(res.status).toBe(200);
     const body = (await res.json()) as { updated: number; changes: { date: string }[] };
     expect(body.updated).toBe(1);
@@ -114,7 +117,7 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('recálculo por feriado (Post
     const outbox = await sql<{ to_address: string }[]>`select to_address from email_outbox`;
     expect(outbox.map((o) => o.to_address)).toEqual(['membro@example.com']);
 
-    const again = await recalc(manager, { dates: [DATE] });
+    const again = await recalc(admin, { dates: [DATE] });
     expect(((await again.json()) as { updated: number }).updated).toBe(0);
     await drainEvents(sql);
     expect(await sql`select 1 from email_outbox`).toHaveLength(1);
@@ -125,9 +128,9 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('recálculo por feriado (Post
 
   it('feriado removido volta a 14h', async () => {
     await sql`insert into holidays (date, name, scope) values (${DATE}::date, 'Teste', 'national')`;
-    await recalc(manager, { dates: [DATE] });
+    await recalc(admin, { dates: [DATE] });
     await sql`delete from holidays where date = ${DATE}::date`;
-    const res = await recalc(manager, { dates: [DATE] });
+    const res = await recalc(admin, { dates: [DATE] });
     expect(((await res.json()) as { updated: number }).updated).toBe(1);
     expect(await shiftOn(published, DATE)).toMatchObject({
       day_type: 'weekday',
@@ -141,14 +144,14 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('recálculo por feriado (Post
     const holiday = () =>
       sql`insert into holidays (date, name, scope) values (${DATE}::date, 'Teste', 'national')`;
     await holiday();
-    await recalc(manager, { dates: [DATE] });
+    await recalc(admin, { dates: [DATE] });
     await sql`delete from holidays where date = ${DATE}::date`;
-    await recalc(manager, { dates: [DATE] });
+    await recalc(admin, { dates: [DATE] });
     await holiday();
-    await recalc(manager, { dates: [DATE] });
+    await recalc(admin, { dates: [DATE] });
     await drainEvents(sql);
     expect(await sql`select 1 from email_outbox`).toHaveLength(3);
-    const again = await recalc(manager, { dates: [DATE] });
+    const again = await recalc(admin, { dates: [DATE] });
     expect(((await again.json()) as { updated: number }).updated).toBe(0);
     await drainEvents(sql);
     expect(await sql`select 1 from email_outbox`).toHaveLength(3);
@@ -156,8 +159,11 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('recálculo por feriado (Post
 
   it('membro recebe 403, anônimo 401 e corpo inválido 400', async () => {
     expect((await recalc(member, { dates: [DATE] })).status).toBe(403);
+    // Gestor comum também não recalcula (Admin-only, #214).
+    const gestor = await loginAs(sql, { email: 'gestor-rbac@example.com', role: 'manager' });
+    expect((await recalc(gestor, { dates: [DATE] })).status).toBe(403);
     expect((await recalc(null, { dates: [DATE] })).status).toBe(401);
-    expect((await recalc(manager, { dates: [] })).status).toBe(400);
-    expect((await recalc(manager, { dates: ['2026-13-40'] })).status).toBe(400);
+    expect((await recalc(admin, { dates: [] })).status).toBe(400);
+    expect((await recalc(admin, { dates: ['2026-13-40'] })).status).toBe(400);
   });
 });

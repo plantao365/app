@@ -151,12 +151,14 @@ export const CORE_PERMISSIONS = [
   ),
 
   permission('holiday:view', EVERYONE, 'Ver feriados', 'Ver os feriados.'),
-  permission('holiday:create', MANAGERS, 'Cadastrar feriado', 'Cadastrar um feriado.'),
-  permission('holiday:edit', MANAGERS, 'Editar feriado', 'Alterar um feriado.'),
-  permission('holiday:delete', MANAGERS, 'Excluir feriado', 'Excluir um feriado.'),
+  // Feriado afeta escalas publicadas de TODAS as equipes: só Admin cadastra, edita, exclui
+  // ou recalcula (ver auditoria de segurança #214). Ver feriados segue aberto a todos.
+  permission('holiday:create', ADMIN_ONLY, 'Cadastrar feriado', 'Cadastrar um feriado.'),
+  permission('holiday:edit', ADMIN_ONLY, 'Editar feriado', 'Alterar um feriado.'),
+  permission('holiday:delete', ADMIN_ONLY, 'Excluir feriado', 'Excluir um feriado.'),
   permission(
     'holiday:recalculate',
-    MANAGERS,
+    ADMIN_ONLY,
     'Recalcular feriados',
     'Recalcular os plantões publicados afetados por feriados.',
   ),

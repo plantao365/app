@@ -63,10 +63,19 @@ type Claims = Record<string, unknown>;
 const str = (v: unknown): string | undefined =>
   typeof v === 'string' && v.trim() !== '' ? v.trim() : undefined;
 
+const truthy = (v: unknown): boolean => v === true || v === 'true' || v === '1';
+
 /** Mapeia as claims do id_token do Entra ID para a identidade usada no login. */
 export function claimsToIdentity(claims: Claims): OidcIdentity {
+  // nOAuth: o claim `email` é mutável e, em emissor multi-tenant ou com convidados, não é
+  // comprovadamente do dono. Só o aceitamos quando verificado (email_verified do OIDC ou xms_edov
+  // do Entra); senão caímos no preferred_username/upn, que o próprio tenant emite e controla.
+  const verifiedEmail =
+    truthy(claims['email_verified']) || truthy(claims['xms_edov'])
+      ? str(claims['email'])
+      : undefined;
   const email = (
-    str(claims['email']) ??
+    verifiedEmail ??
     str(claims['preferred_username']) ??
     str(claims['upn'])
   )?.toLowerCase();

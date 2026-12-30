@@ -6,6 +6,7 @@ import { requireAuth, requireSession } from '../auth/authz.js';
 import type { AuthEnv } from '../auth/types.js';
 import type { Sql } from '../db.js';
 import { requireMcp, type McpStatus } from '../parameters/index.js';
+import { perIpRateLimit } from '../rate-limit.js';
 import {
   ACCESS_TTL_SECONDS,
   createRequest,
@@ -36,7 +37,10 @@ export const oauthUrls = (publicUrl: string): OAuthUrls => {
   return { issuer, resource: `${issuer}/mcp` };
 };
 
+const HOUR_MS = 3_600_000;
 const MAX_REGISTRATIONS_PER_HOUR = 60;
+/** Fluxo de autorização MCP: poucos por IP; o cap só barra flood anônimo (cria oauth_requests). */
+const MAX_AUTHORIZE_PER_HOUR = 120;
 
 const registration = z.object({
   client_name: z.string().trim().min(1).max(100).default('Cliente MCP'),
@@ -88,8 +92,9 @@ export function createOAuthRouter({
 }): Hono {
   const { issuer, resource } = oauthUrls(publicUrl);
   const router = new Hono();
-  let windowStart = 0;
-  let registrations = 0;
+  // Por IP, não global: um cliente anônimo não trava o cadastro/autorização dos demais (#219).
+  const registerLimit = perIpRateLimit(MAX_REGISTRATIONS_PER_HOUR, HOUR_MS, now);
+  const authorizeLimit = perIpRateLimit(MAX_AUTHORIZE_PER_HOUR, HOUR_MS, now);
 
   const open = cors({ origin: '*', allowMethods: ['GET', 'POST', 'OPTIONS'] });
   router.use('/.well-known/*', open);
@@ -135,17 +140,9 @@ export function createOAuthRouter({
     }),
   );
 
-  router.post('/oauth/register', limit, async (c) => {
-    if (now() - windowStart > 3_600_000) {
-      windowStart = now();
-      registrations = 0;
-    }
-    if (registrations >= MAX_REGISTRATIONS_PER_HOUR) {
-      return c.json({ error: 'too_many_requests' }, 429);
-    }
+  router.post('/oauth/register', registerLimit, limit, async (c) => {
     const body = registration.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json({ error: 'invalid_client_metadata' }, 400);
-    registrations += 1;
     const client = await registerClient(db, {
       name: body.data.client_name,
       redirectUris: body.data.redirect_uris,
@@ -163,7 +160,7 @@ export function createOAuthRouter({
     );
   });
 
-  router.get('/oauth/authorize', async (c) => {
+  router.get('/oauth/authorize', authorizeLimit, async (c) => {
     const query = c.req.query();
     const client = query.client_id ? await getClient(db, query.client_id) : null;
     const redirectUri = query.redirect_uri;

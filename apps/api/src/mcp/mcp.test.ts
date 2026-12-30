@@ -116,6 +116,27 @@ describe('mcpTools no manifesto', () => {
     expect(redact(row, true)).toEqual({ phone: '1' });
     expect(redact(row)).toEqual({});
   });
+
+  it('omite texto livre (note/reason) que pode ter dado sensível, preservando null', () => {
+    expect(redact({ note: 'crise de enxaqueca', reason: 'consulta' })).toEqual({
+      note: '[texto omitido]',
+      reason: '[texto omitido]',
+    });
+    // null (sem nota) continua distinguível de nota omitida; aninhado também é tratado.
+    expect(
+      redact({
+        items: [
+          { id: 'x', note: null },
+          { id: 'y', note: 'HIV' },
+        ],
+      }),
+    ).toEqual({
+      items: [
+        { id: 'x', note: null },
+        { id: 'y', note: '[texto omitido]' },
+      ],
+    });
+  });
 });
 
 describe.skipIf(!TEST_DATABASE_URL)('OAuth e MCP', () => {

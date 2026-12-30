@@ -11,7 +11,7 @@ import type { Holiday } from './types';
 import { formatHolidayDate, warningMessage } from './types';
 
 vi.mock('../auth/AuthContext', () =>
-  import('../test/mock-auth').then((m) => m.authModule('manager')),
+  import('../test/mock-auth').then((m) => m.authModule('admin')),
 );
 
 const json = (body: unknown, status = 200) =>

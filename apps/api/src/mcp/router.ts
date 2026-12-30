@@ -27,6 +27,9 @@ export type InternalRequest = (
 /** Dados pessoais que não saem para o provedor de IA. */
 const PRIVATE_KEYS = new Set(['email', 'phone', 'badgeNumber', 'userBadgeNumber', 'photo']);
 const CONTACT_KEYS = new Set(['email', 'phone']);
+/** Texto livre que pode conter dado sensível (p.ex. saúde, LGPD): sai omitido, nunca o conteúdo. */
+const FREE_TEXT_KEYS = new Set(['note', 'reason']);
+const OMITTED = '[texto omitido]';
 
 export const redact = (value: unknown, contacts = false): unknown => {
   if (Array.isArray(value)) return value.map((item) => redact(item, contacts));
@@ -34,7 +37,11 @@ export const redact = (value: unknown, contacts = false): unknown => {
   return Object.fromEntries(
     Object.entries(value)
       .filter(([key]) => !PRIVATE_KEYS.has(key) || (contacts && CONTACT_KEYS.has(key)))
-      .map(([key, item]) => [key, redact(item, contacts)]),
+      .map(([key, item]) =>
+        FREE_TEXT_KEYS.has(key) && typeof item === 'string' && item !== ''
+          ? [key, OMITTED]
+          : [key, redact(item, contacts)],
+      ),
   );
 };
 
