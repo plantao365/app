@@ -5,7 +5,8 @@ import { purgeExpiredAudit, recordAudit } from '../audit/index.js';
 import type { Sql } from '../db.js';
 import type { Logger } from '../logger.js';
 import { compatRole, permissionsOfUser } from '../permissions/index.js';
-import { perIpRateLimit } from '../rate-limit.js';
+import { clientIp, perIpRateLimit } from '../rate-limit.js';
+import type { RateLimitStore } from '../rate-limit-store.js';
 import { resolveTeamAccess, TEAM_HEADER } from '../teams/index.js';
 import { createLoginLimiter, syncMasterUser, verifyMasterCredentials } from './master.js';
 import { sessionMiddleware } from './middleware.js';
@@ -35,6 +36,10 @@ export interface AuthRouterDeps {
   options: AuthOptions;
   /** Permite injetar um IdP (testes); por padrão usa o mock ou o Entra ID conforme as opções. */
   provider?: OidcProvider;
+  /** Store compartilhado dos limitadores (produção); sem valor, memória por processo. */
+  rateLimitStore?: RateLimitStore;
+  /** Proxies confiáveis à frente da API, para resolver o IP real nos limitadores. */
+  trustedProxyHops?: number;
 }
 
 type Denial = 'invalid_state' | 'idp_error' | 'invalid_token' | 'inactive' | 'identity_mismatch';
@@ -77,7 +82,14 @@ interface UserRow {
   active: boolean;
 }
 
-export function createAuthRouter({ db, logger, options, provider }: AuthRouterDeps): Hono<AuthEnv> {
+export function createAuthRouter({
+  db,
+  logger,
+  options,
+  provider,
+  rateLimitStore,
+  trustedProxyHops = 1,
+}: AuthRouterDeps): Hono<AuthEnv> {
   const { oidc, cookieSecure, sessionTtlSeconds, appBaseUrl } = options;
   const ssoConfigured = Boolean(oidc.issuer && oidc.clientId && oidc.clientSecret);
   const idp: OidcProvider | undefined =
@@ -87,10 +99,14 @@ export function createAuthRouter({ db, logger, options, provider }: AuthRouterDe
       : undefined);
   const cookieOptions = { secure: cookieSecure };
   const router = new Hono<AuthEnv>();
-  const limiter = createLoginLimiter();
+  const limiter = createLoginLimiter(rateLimitStore ? { store: rateLimitStore } : {});
   // Início do login SSO insere oidc_login_states anônimo: cap por IP alto (não trava NAT) só
   // para barrar flood de linhas anônimas (#219).
-  const loginLimit = perIpRateLimit(600, 3_600_000);
+  const loginLimit = perIpRateLimit(600, 3_600_000, {
+    bucket: 'auth_login',
+    trustedProxyHops,
+    ...(rateLimitStore && { store: rateLimitStore }),
+  });
 
   /** Limpeza da auditoria vencida após o login, sem atrasar nem derrubar a resposta. */
   const purgeAuditInBackground = (): void => {
@@ -260,9 +276,8 @@ export function createAuthRouter({ db, logger, options, provider }: AuthRouterDe
   router.post('/auth/master-login', async (c) => {
     const master = options.master;
     if (!master) return c.json({ error: 'master_disabled' }, 404);
-    // Atrás do nginx, o IP real é o último de X-Forwarded-For (ele anexa o do cliente ao fim).
-    const clientIp = c.req.header('x-forwarded-for')?.split(',').pop()?.trim() || 'unknown';
-    if (limiter.blocked(clientIp)) {
+    const ip = clientIp(c.req.header('x-forwarded-for'), trustedProxyHops);
+    if (await limiter.blocked(ip)) {
       logger.warn('master login blocked: too many failures');
       return c.json(
         { error: 'too_many_attempts', message: 'Muitas tentativas. Aguarde alguns minutos.' },
@@ -281,11 +296,11 @@ export function createAuthRouter({ db, logger, options, provider }: AuthRouterDe
       typeof password !== 'string' ||
       !verifyMasterCredentials(master, username, password)
     ) {
-      limiter.fail(clientIp);
+      await limiter.fail(ip);
       logger.warn('master login denied');
       return c.json({ error: 'invalid_credentials', message: 'Usuário ou senha inválidos.' }, 401);
     }
-    limiter.reset(clientIp);
+    await limiter.reset(ip);
     const userId = await syncMasterUser(db, master);
     if (!userId) return c.json({ error: 'master_disabled' }, 404);
     await recordAudit(db, {

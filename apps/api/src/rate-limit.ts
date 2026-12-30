@@ -1,43 +1,54 @@
 import type { MiddlewareHandler } from 'hono';
-
-/** Teto de chaves (IPs) guardadas, para um flood de IPs distintos não inchar a memória. */
-const MAX_KEYS = 50_000;
+import { createMemoryRateLimitStore, type RateLimitStore } from './rate-limit-store.js';
 
 /**
- * IP real do cliente: atrás do nginx é o último de X-Forwarded-For (ele anexa o do cliente ao fim).
- * shortcut: assume 1 proxy (nginx); atrás de ALB+nginx o último XFF é o ALB, não o cliente, e o
- * limite por-IP degenera em global. Resolver por contagem de hops confiáveis quando houver >1 proxy.
+ * IP real do cliente a partir do X-Forwarded-For, contando `trustedProxyHops` proxies confiáveis à
+ * frente da API (cada um anexa um IP ao fim do XFF): 1 pega o último (só o nginx), 2 pega o
+ * penúltimo (ex.: ALB+nginx), e assim por diante. Se o XFF for mais curto que o esperado, cai no
+ * mais à esquerda (fail-safe) — nunca devolve o IP de um proxy. Sem XFF, 'unknown'.
  */
-const clientIp = (xff: string | undefined): string => xff?.split(',').pop()?.trim() || 'unknown';
+export function clientIp(xff: string | undefined, trustedProxyHops = 1): string {
+  const parts =
+    xff
+      ?.split(',')
+      .map((p) => p.trim())
+      .filter(Boolean) ?? [];
+  if (parts.length === 0) return 'unknown';
+  return parts[parts.length - trustedProxyHops] ?? parts[0]!;
+}
+
+export interface PerIpRateLimitOptions {
+  now?: () => number;
+  /** Store do estado; padrão: memória por processo (só dev/teste, não compartilha entre réplicas). */
+  store?: RateLimitStore;
+  /** Namespacing do store entre limitadores distintos. */
+  bucket?: string;
+  /** Proxies confiáveis na cadeia, para resolver o IP real do cliente (ver `clientIp`). */
+  trustedProxyHops?: number;
+}
 
 /**
- * Limite de requisições por IP numa janela deslizante, em memória, para rotas anônimas (pré-sessão):
- * barra flood anônimo sem travar todo mundo com um contador global. Devolve 429 ao estourar.
- * shortcut: estado em memória por processo; com múltiplas réplicas o limite não é global (vira ~R×
- * o cap). Ao escalar horizontalmente, migrar para store compartilhado (Redis/Postgres) ou rate limit
- * na borda (WAF no ALB). Ver issue de melhoria de rate limit distribuído.
+ * Limite de requisições por IP numa janela deslizante, para rotas anônimas (pré-sessão): barra
+ * flood anônimo sem travar todo mundo com um contador global. Devolve 429 ao estourar. O estado
+ * vive no `store` injetado — compartilhado entre réplicas em produção (Postgres); o padrão é
+ * memória por processo, usado só em dev/teste.
  */
 export function perIpRateLimit(
   max: number,
   windowMs: number,
-  now: () => number = Date.now,
+  {
+    now = Date.now,
+    store = createMemoryRateLimitStore(),
+    bucket = 'default',
+    trustedProxyHops = 1,
+  }: PerIpRateLimitOptions = {},
 ): MiddlewareHandler {
-  const hits = new Map<string, number[]>();
   return async (c, next) => {
-    const key = clientIp(c.req.header('x-forwarded-for'));
-    const limit = now() - windowMs;
-    const kept = (hits.get(key) ?? []).filter((t) => t > limit);
-    if (kept.length >= max) {
-      hits.set(key, kept);
+    const key = clientIp(c.req.header('x-forwarded-for'), trustedProxyHops);
+    if ((await store.count(bucket, key, windowMs, now())) >= max) {
       return c.json({ error: 'too_many_requests' }, 429);
     }
-    // Map preserva ordem de inserção: ao estourar o teto de chaves, descarta a mais antiga.
-    if (!hits.has(key) && hits.size >= MAX_KEYS) {
-      const oldest = hits.keys().next().value;
-      if (oldest !== undefined) hits.delete(oldest);
-    }
-    kept.push(now());
-    hits.set(key, kept);
+    await store.add(bucket, key, now());
     await next();
   };
 }

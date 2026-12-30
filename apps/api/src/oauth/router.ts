@@ -7,6 +7,7 @@ import type { AuthEnv } from '../auth/types.js';
 import type { Sql } from '../db.js';
 import { requireMcp, type McpStatus } from '../parameters/index.js';
 import { perIpRateLimit } from '../rate-limit.js';
+import type { RateLimitStore } from '../rate-limit-store.js';
 import {
   ACCESS_TTL_SECONDS,
   createRequest,
@@ -81,6 +82,8 @@ export function createOAuthRouter({
   appBaseUrl,
   status,
   now = Date.now,
+  rateLimitStore,
+  trustedProxyHops = 1,
 }: {
   db: Sql;
   publicUrl: string;
@@ -89,12 +92,27 @@ export function createOAuthRouter({
   /** MCP ligado e se oferece o escopo de escrita. */
   status: McpStatus;
   now?: () => number;
+  /** Store compartilhado dos limitadores (produção); sem valor, memória por processo. */
+  rateLimitStore?: RateLimitStore;
+  /** Proxies confiáveis à frente da API, para resolver o IP real nos limitadores. */
+  trustedProxyHops?: number;
 }): Hono {
   const { issuer, resource } = oauthUrls(publicUrl);
   const router = new Hono();
   // Por IP, não global: um cliente anônimo não trava o cadastro/autorização dos demais (#219).
-  const registerLimit = perIpRateLimit(MAX_REGISTRATIONS_PER_HOUR, HOUR_MS, now);
-  const authorizeLimit = perIpRateLimit(MAX_AUTHORIZE_PER_HOUR, HOUR_MS, now);
+  const store = rateLimitStore ? { store: rateLimitStore } : {};
+  const registerLimit = perIpRateLimit(MAX_REGISTRATIONS_PER_HOUR, HOUR_MS, {
+    now,
+    bucket: 'oauth_register',
+    trustedProxyHops,
+    ...store,
+  });
+  const authorizeLimit = perIpRateLimit(MAX_AUTHORIZE_PER_HOUR, HOUR_MS, {
+    now,
+    bucket: 'oauth_authorize',
+    trustedProxyHops,
+    ...store,
+  });
 
   const open = cors({ origin: '*', allowMethods: ['GET', 'POST', 'OPTIONS'] });
   router.use('/.well-known/*', open);

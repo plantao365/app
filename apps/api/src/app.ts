@@ -3,6 +3,7 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import type { HealthStatus } from '@plantao365/shared';
 import { pingDb, type Sql } from './db.js';
+import { createPgRateLimitStore } from './rate-limit-store.js';
 import {
   createAuthRouter,
   csrfProtection,
@@ -67,6 +68,8 @@ export interface AppDeps {
   pluginStore?: PluginStore;
   /** Servidor MCP em /mcp, com OAuth (ADR 0002); `publicUrl` é a origem pública da API. */
   mcp?: { publicUrl: string };
+  /** Proxies confiáveis à frente da API, para resolver o IP real nos limitadores por IP. */
+  trustedProxyHops?: number;
 }
 
 export function createApp({
@@ -82,6 +85,7 @@ export function createApp({
   pluginInstallToken,
   pluginStore,
   mcp,
+  trustedProxyHops = 1,
 }: AppDeps): Hono {
   const app = new Hono();
 
@@ -113,6 +117,8 @@ export function createApp({
     // Para `mountApi`, que é içada e não herda o estreitamento de tipo.
     const sql = db;
     const options = authOptions;
+    // Store compartilhado dos limitadores por IP: o limite vale entre todas as réplicas.
+    const rateLimitStore = createPgRateLimitStore(sql, logger);
     const csrfOrigins = [
       ...(allowedOrigins ?? [new URL(authOptions.appBaseUrl).origin]),
       ...corsOrigins,
@@ -135,7 +141,14 @@ export function createApp({
       const { publicUrl } = mcp;
       app.route(
         '/',
-        createOAuthRouter({ db, publicUrl, appBaseUrl: authOptions.appBaseUrl, status: mcpStatus }),
+        createOAuthRouter({
+          db,
+          publicUrl,
+          appBaseUrl: authOptions.appBaseUrl,
+          status: mcpStatus,
+          rateLimitStore,
+          trustedProxyHops,
+        }),
       );
       // Rotas REST só para o despacho das ferramentas: o usuário vem do token, nunca da requisição.
       const internal = new Hono<AuthEnv>();
@@ -191,6 +204,8 @@ export function createApp({
         db,
         logger,
         options: authOptions,
+        rateLimitStore,
+        trustedProxyHops,
         ...(oidcProvider && { provider: oidcProvider }),
       }),
     );
