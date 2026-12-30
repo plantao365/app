@@ -350,16 +350,15 @@ export async function deleteTeam(db: Sql, actor: AuthUser, teamId: string): Prom
         'A equipe possui escalas e não pode ser excluída',
       );
     }
-    // Quem só tinha esta equipe mantém o papel como global, em vez de virar convidado.
-    await tx`
-      update users u set role_id = m.role_id, updated_at = now()
-      from team_members m
-      where m.user_id = u.id and m.team_id = ${teamId} and u.role_id is null
-        and m.status = 'accepted'
-        and not exists (
-          select 1 from team_members o
-          where o.user_id = u.id and o.team_id <> ${teamId} and o.status = 'accepted')`;
+    // Guarda quem tinha vínculo aceito antes do cascade para reavaliar o papel global de cada um.
+    const formerMembers = await tx<{ user_id: string }[]>`
+      select user_id from team_members where team_id = ${teamId} and status = 'accepted'`;
     await tx`delete from teams where id = ${teamId}`;
+    // Reavalia o papel global pelo mesmo caminho do desvínculo: quem fica sem equipe vira Membro
+    // (papel padrão), nunca herda o papel da equipe excluída (senão seria escalada para global).
+    for (const { user_id } of formerMembers) {
+      await syncGlobalRole(tx, user_id, true);
+    }
     await recordAudit(tx, {
       actorId: actor.id,
       action: 'delete',
@@ -434,7 +433,7 @@ export async function getTeamMemberProfile(
         m.participates_in_rotation as "participatesInRotation",
         m.status, m.joined_at::text as "joinedAt"
       from users u
-      join team_members m on m.user_id = u.id and m.team_id = ${teamId}
+      join team_members m on m.user_id = u.id and m.team_id = ${teamId} and m.status = 'accepted'
       where u.id = ${userId} and not u.is_master`;
     if (!member) throw new TeamsError(404, 'member_not_found', 'Membro não encontrado na equipe');
     const unavailabilities = await tx<TeamMemberProfileDto['unavailabilities']>`
