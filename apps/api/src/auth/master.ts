@@ -89,6 +89,9 @@ const MAX_KEYS = 10_000;
  * na janela, bloqueia novas tentativas daquele IP até a janela esvaziar (#218). Por IP — não global
  * — para um atacante anônimo não conseguir travar o login do master legítimo. Atrás do nginx, o IP
  * real é o último de X-Forwarded-For; o SSO não é afetado.
+ * shortcut: estado em memória por processo e IP via último XFF (1 proxy). Com múltiplas réplicas o
+ * lock vale só na réplica que recebeu as falhas, e atrás de ALB+nginx o IP vira o do ALB. Ao escalar,
+ * usar store compartilhado e resolver o IP por hops confiáveis. Ver issue de rate limit distribuído.
  */
 export function createLoginLimiter({
   maxFailures = 5,
