@@ -183,6 +183,12 @@ export function PluginUploadForm() {
             title="Acesso aos recursos do core"
             description="O que o plugin pede para consultar no Plantão365. Marque só o que você autoriza."
           >
+            <p className="plugins-warning ui-field--wide">
+              Marcar e desmarcar aqui orienta um plugin bem-comportado, mas não o isola: o código
+              roda sem sandbox e pode ler, alterar ou enviar qualquer dado do servidor de outro
+              jeito. Estes escopos não são uma barreira de segurança — o controle real é só instalar
+              plugins de quem você confia.
+            </p>
             {review.requires.length === 0 ? (
               <p className="muted ui-field--wide">
                 Este plugin não pede acesso a recursos do core.

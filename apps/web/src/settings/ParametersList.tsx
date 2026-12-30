@@ -20,6 +20,7 @@ export function ParametersList() {
   const [search, setSearch] = useState('');
   const { can } = usePermissions();
   const includeMcp = can('mcp:edit');
+  const includeAudit = can('audit:view');
   const defs = useMemo(
     () => PARAMETER_DEFS.filter((d) => !d.permission || can(d.permission)),
     [can],
@@ -27,7 +28,12 @@ export function ParametersList() {
 
   useEffect(() => {
     const controller = new AbortController();
-    fetchParameterValues((url, signal) => api.get(url, signal), controller.signal, includeMcp)
+    fetchParameterValues(
+      (url, signal) => api.get(url, signal),
+      controller.signal,
+      includeMcp,
+      includeAudit,
+    )
       .then(setParams)
       .catch((err: unknown) => {
         if (!controller.signal.aborted) {
@@ -35,7 +41,7 @@ export function ParametersList() {
         }
       });
     return () => controller.abort();
-  }, [includeMcp]);
+  }, [includeMcp, includeAudit]);
 
   const visible = useMemo(() => {
     const term = normalizeSearch(search);

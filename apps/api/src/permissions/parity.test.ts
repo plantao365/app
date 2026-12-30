@@ -149,6 +149,7 @@ describe.skipIf(!TEST_DATABASE_URL)('paridade da matriz com as rotas', () => {
     'preference:edit-own': ['PUT', '/api/me/preferences'],
     'preference:view-team': ['GET', `/api/users/${UNKNOWN}/preferences`],
     'audit:view': ['GET', '/api/audit'],
+    'audit:manage': ['PUT', '/api/parameters/audit-retention', 403, { days: 30 }],
     'parameter:view': ['GET', '/api/parameters'],
     'parameter:edit': ['PUT', '/api/parameters', 403, { allowConsecutiveShifts: true }],
     'mcp:edit': ['PUT', '/api/parameters/mcp', 403, { enabled: false }],

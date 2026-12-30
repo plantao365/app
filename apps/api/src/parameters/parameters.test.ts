@@ -108,28 +108,31 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('parameters (PostgreSQL)', ()
     await call('PUT', '/parameters', manager, { generationWindowDays: 30 });
   });
 
-  it('retenção da auditoria: padrão 90, exige as permissões de parâmetros, 1 a 365, audita', async () => {
-    const res = await call('GET', '/parameters/audit-retention', manager);
-    expect(await res.json()).toEqual({ days: 90 });
+  it('retenção da auditoria: padrão 90, só Admin gerencia (instância), 1 a 365, audita', async () => {
+    const admin = await loginAs(sql, { email: 'adm9@x.com' });
+    await sql`update users set role_id = ${ADMIN_ROLE_ID} where id = ${admin.id}`;
+
+    // Instância: gestor e membro não leem nem alteram a retenção global da auditoria.
+    expect((await call('GET', '/parameters/audit-retention', manager)).status).toBe(403);
     expect((await call('GET', '/parameters/audit-retention', member)).status).toBe(403);
-    expect((await call('PUT', '/parameters/audit-retention', member, { days: 30 })).status).toBe(
+    expect((await call('PUT', '/parameters/audit-retention', manager, { days: 30 })).status).toBe(
       403,
     );
+
+    expect(await (await call('GET', '/parameters/audit-retention', admin)).json()).toEqual({
+      days: 90,
+    });
     for (const days of [0, 366, 1.5, '30', null]) {
-      expect((await call('PUT', '/parameters/audit-retention', manager, { days })).status).toBe(
-        400,
-      );
+      expect((await call('PUT', '/parameters/audit-retention', admin, { days })).status).toBe(400);
     }
-    expect((await call('PUT', '/parameters/audit-retention', manager, { days: 1 })).status).toBe(
+    expect((await call('PUT', '/parameters/audit-retention', admin, { days: 1 })).status).toBe(200);
+    expect((await call('PUT', '/parameters/audit-retention', admin, { days: 365 })).status).toBe(
       200,
     );
-    expect((await call('PUT', '/parameters/audit-retention', manager, { days: 365 })).status).toBe(
+    expect((await call('PUT', '/parameters/audit-retention', admin, { days: 30 })).status).toBe(
       200,
     );
-    expect((await call('PUT', '/parameters/audit-retention', manager, { days: 30 })).status).toBe(
-      200,
-    );
-    expect(await (await call('GET', '/parameters/audit-retention', manager)).json()).toEqual({
+    expect(await (await call('GET', '/parameters/audit-retention', admin)).json()).toEqual({
       days: 30,
     });
     const [last] = await sql<{ before: unknown; after: unknown }[]>`

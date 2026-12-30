@@ -35,6 +35,7 @@ export function ParameterForm() {
   // Sem a permissão, o parâmetro responde como inexistente.
   const def = PARAMETER_DEFS.find((d) => d.key === key && (!d.permission || can(d.permission)));
   const isMcp = def?.permission === 'mcp:edit';
+  const includeAudit = can('audit:view');
   const navigate = useNavigate();
   const [allow, setAllow] = useState<boolean | null>(null);
   const [includePending, setIncludePending] = useState<boolean | null>(null);
@@ -47,7 +48,12 @@ export function ParameterForm() {
   useEffect(() => {
     if (!def) return;
     const controller = new AbortController();
-    fetchParameterValues((url, signal) => api.get(url, signal), controller.signal, isMcp)
+    fetchParameterValues(
+      (url, signal) => api.get(url, signal),
+      controller.signal,
+      isMcp,
+      includeAudit,
+    )
       .then((p: ParameterValues) => {
         setAllow(p.allowConsecutiveShifts);
         setIncludePending(p.includePendingMembers);
@@ -61,7 +67,7 @@ export function ParameterForm() {
         }
       });
     return () => controller.abort();
-  }, [def, isMcp]);
+  }, [def, isMcp, includeAudit]);
 
   const back = () => void navigate(SETTINGS_PATH);
   const crumbs = [

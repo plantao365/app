@@ -11,6 +11,7 @@ import type { AuditItem, AuditPageData } from '../audit/types';
 
 const ANA_ID = '11111111-1111-4111-8111-111111111111';
 
+// audit:view é Admin-only (log global): os testes de render usam Admin; membro continua negado.
 const user = (role: TestRole): AuthUser => meFor(role, { name: 'Gestora' });
 
 const json = (body: unknown, status = 200) =>
@@ -75,7 +76,7 @@ afterEach(() => {
 
 describe('tela de auditoria', () => {
   it('lista os registros com ator, entidade, motivo e data local', async () => {
-    mockApi(user('manager'), () => json(page([item(1)])));
+    mockApi(user('admin'), () => json(page([item(1)])));
     renderAudit();
     expect(await within(await screen.findByRole('table')).findByText('Ana Souza')).toBeTruthy();
     expect(screen.getByText('ana@example.com')).toBeTruthy();
@@ -87,7 +88,7 @@ describe('tela de auditoria', () => {
   });
 
   it('mostra ator removido e sistema', async () => {
-    mockApi(user('manager'), () =>
+    mockApi(user('admin'), () =>
       json(
         page([
           item(1, { actorName: null, actorEmail: null }),
@@ -101,7 +102,7 @@ describe('tela de auditoria', () => {
   });
 
   it('aplica filtros enviando a query esperada e limpa', async () => {
-    const fetchMock = mockApi(user('manager'), () => json(page([item(1)])));
+    const fetchMock = mockApi(user('admin'), () => json(page([item(1)])));
     const ui = userEvent.setup();
     renderAudit();
     await screen.findByRole('table');
@@ -136,7 +137,7 @@ describe('tela de auditoria', () => {
   });
 
   it('pagina com anterior e próxima', async () => {
-    const fetchMock = mockApi(user('manager'), (url) => {
+    const fetchMock = mockApi(user('admin'), (url) => {
       const offset = Number(new URL(url, 'http://localhost').searchParams.get('offset'));
       return json(page([item(offset + 1)], 120, offset));
     });
@@ -159,7 +160,7 @@ describe('tela de auditoria', () => {
   });
 
   it('muda o tamanho da página e volta à primeira página', async () => {
-    const fetchMock = mockApi(user('manager'), (url) => {
+    const fetchMock = mockApi(user('admin'), (url) => {
       const offset = Number(new URL(url, 'http://localhost').searchParams.get('offset'));
       return json(page([item(offset + 1)], 120, offset));
     });
@@ -177,19 +178,19 @@ describe('tela de auditoria', () => {
   });
 
   it('mostra estado vazio', async () => {
-    mockApi(user('manager'), () => json(page([])));
+    mockApi(user('admin'), () => json(page([])));
     renderAudit();
     expect(await screen.findByText('Nenhum registro encontrado.')).toBeTruthy();
   });
 
   it('mostra erro da API', async () => {
-    mockApi(user('manager'), () => json({ message: 'Falha interna' }, 500));
+    mockApi(user('admin'), () => json({ message: 'Falha interna' }, 500));
     renderAudit();
     expect((await screen.findByRole('alert')).textContent).toBe('Falha interna');
   });
 
   it('expande e recolhe antes/depois', async () => {
-    mockApi(user('manager'), () => json(page([item(1, { before: null })])));
+    mockApi(user('admin'), () => json(page([item(1, { before: null })])));
     const ui = userEvent.setup();
     renderAudit();
     const toggle = await screen.findByRole('button', { name: 'Detalhes' });

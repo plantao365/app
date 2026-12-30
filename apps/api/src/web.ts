@@ -19,11 +19,32 @@ const API_PREFIXES = [
 const isApiPath = (path: string) =>
   API_PREFIXES.some((p) => path === p || path.startsWith(`${p}/`));
 
+/**
+ * CSP do documento da SPA. O front dos plugins roda same-origin (Module Federation carrega os
+ * bundles de `/plugins-assets`), então `script-src 'self'` já os cobre e barra script injetado de
+ * outra origem — contenção que os escopos de `ctx.core` não dão. `style-src 'unsafe-inline'` é
+ * preciso para os estilos inline do React/Vite. Mantenha em sincronia com `apps/web/nginx.conf.template`.
+ */
+const CSP = [
+  "default-src 'self'",
+  "base-uri 'self'",
+  "object-src 'none'",
+  "frame-ancestors 'none'",
+  "img-src 'self' data: blob:",
+  "font-src 'self' data:",
+  "style-src 'self' 'unsafe-inline'",
+  "script-src 'self'",
+  "connect-src 'self'",
+  "form-action 'self'",
+].join('; ');
+
 const securityHeaders: MiddlewareHandler = async (c, next) => {
   await next();
   c.header('X-Content-Type-Options', 'nosniff');
   c.header('X-Frame-Options', 'DENY');
   c.header('Referrer-Policy', 'strict-origin-when-cross-origin');
+  c.header('Content-Security-Policy', CSP);
+  c.header('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
 };
 
 /**

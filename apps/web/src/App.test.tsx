@@ -101,8 +101,10 @@ describe('menu por permissão', () => {
     mockApi(user('manager'));
     renderAt('/profile');
     const nav = await screen.findByRole('navigation', { name: 'Principal' });
-    for (const label of ['Equipes', 'Membros', 'Feriados', 'Férias', 'Auditoria'])
+    for (const label of ['Equipes', 'Membros', 'Feriados', 'Férias'])
       expect(nav.textContent).toContain(label);
+    // Auditoria é Admin-only (log global com dados de todas as equipes).
+    expect(nav.textContent).not.toContain('Auditoria');
     expect(nav.textContent).not.toContain('Férias coletivas');
   });
 

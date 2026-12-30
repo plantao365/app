@@ -60,6 +60,7 @@ export const CORE_PERMISSIONS = [
   'preference:edit-own',
   'preference:view-team',
   'audit:view',
+  'audit:manage',
   'parameter:view',
   'parameter:edit',
   'mcp:edit',

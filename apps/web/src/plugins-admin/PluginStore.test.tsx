@@ -207,6 +207,8 @@ describe('instalar de arquivo', () => {
     await user.click(hint);
     expect(screen.queryByText(/Mostrar quem está de plantão/)).toBeNull();
     expect(screen.getByText(/contacts.contact:view/)).toBeTruthy();
+    // #213: deixa claro que marcar/desmarcar escopo não isola o plugin.
+    expect(screen.getByText(/não são uma barreira de segurança/)).toBeTruthy();
     // Autorização é explícita: nada vem marcado.
     expect(
       (screen.getByRole('checkbox', { name: /Consultar a escala/ }) as HTMLInputElement).checked,

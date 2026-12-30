@@ -101,13 +101,14 @@ export function createParametersRouter({ db }: ParametersRouterDeps): Hono<AuthE
     return c.json(after);
   });
 
-  // Retenção da auditoria é global (audit_log não é separado por equipe), mas segue as mesmas
-  // permissões dos demais parâmetros.
-  router.get('/parameters/audit-retention', requirePermission('parameter:view'), async (c) =>
+  // Retenção da auditoria é global (audit_log não é separado por equipe): ver segue `audit:view` e
+  // alterar segue `audit:manage` (ambos Admin por padrão), não as permissões de parâmetro da equipe —
+  // senão qualquer gestor cortaria a retenção de toda a instância e destruiria evidências.
+  router.get('/parameters/audit-retention', requirePermission('audit:view'), async (c) =>
     c.json({ days: await getAuditRetentionDays(db) }),
   );
 
-  router.put('/parameters/audit-retention', requirePermission('parameter:edit'), async (c) => {
+  router.put('/parameters/audit-retention', requirePermission('audit:manage'), async (c) => {
     const parsed = retentionBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) {
       return c.json(
