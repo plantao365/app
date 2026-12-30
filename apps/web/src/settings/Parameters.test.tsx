@@ -131,6 +131,7 @@ describe('configurações > parâmetros: listagem', () => {
   });
 
   it('lista a retenção da auditoria com o valor atual', async () => {
+    permissions = ['audit:view', 'audit:manage'];
     mockApi(true, 30);
     renderApp('/settings');
     expect(await screen.findByText('30 dias')).toBeTruthy();
@@ -213,6 +214,7 @@ describe('configurações > parâmetros: formulário', () => {
   });
 
   it('retenção da auditoria: salva os dias informados', async () => {
+    permissions = ['audit:view', 'audit:manage'];
     const fetchMock = mockApi(true, 90);
     const user = userEvent.setup();
     renderApp('/settings/parameters/audit-retention');
@@ -252,6 +254,7 @@ describe('configurações > parâmetros: formulário', () => {
   });
 
   it('retenção da auditoria: valor fora de 1 a 365 bloqueia o salvar', async () => {
+    permissions = ['audit:view', 'audit:manage'];
     const fetchMock = mockApi(true, 90);
     const user = userEvent.setup();
     renderApp('/settings/parameters/audit-retention');

@@ -247,7 +247,15 @@ export const CORE_PERMISSIONS = [
     'Ver as preferências de outras pessoas.',
   ),
 
-  permission('audit:view', MANAGERS, 'Ver auditoria', 'Consultar o registro de auditoria.'),
+  // Auditoria é global (um só log para toda a instância, com dados de todas as equipes): ver e
+  // gerenciar são Admin por padrão. Pode ser concedida a um papel de auditor pelo cadastro de papéis.
+  permission('audit:view', ADMIN_ONLY, 'Ver auditoria', 'Consultar o registro de auditoria.'),
+  permission(
+    'audit:manage',
+    ADMIN_ONLY,
+    'Gerenciar auditoria',
+    'Alterar a retenção do histórico de auditoria da instância.',
+  ),
 
   permission(
     'parameter:view',

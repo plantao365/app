@@ -33,18 +33,23 @@ export const AUDIT_RETENTION_KEY = 'audit-retention';
 export const MCP_SERVER_KEY = 'mcp-server';
 export const MCP_WRITE_KEY = 'mcp-write';
 
-/** Carrega todos os valores de parâmetros; o do MCP só quando `includeMcp`. */
+/** Carrega os valores de parâmetros; a retenção (global) só com `includeAudit` e o MCP só com `includeMcp`. */
 export async function fetchParameterValues(
   get: <T>(url: string, signal?: AbortSignal) => Promise<T>,
   signal?: AbortSignal,
   includeMcp = false,
+  includeAudit = false,
 ): Promise<ParameterValues> {
   const [team, retention, mcp] = await Promise.all([
     get<TeamParameters>('/api/parameters', signal),
-    get<{ days: number }>('/api/parameters/audit-retention', signal),
+    includeAudit ? get<{ days: number }>('/api/parameters/audit-retention', signal) : undefined,
     includeMcp ? get<McpSettings>('/api/parameters/mcp', signal) : undefined,
   ]);
-  return { ...team, auditRetentionDays: retention.days, ...(mcp && { mcp }) };
+  return {
+    ...team,
+    auditRetentionDays: retention?.days ?? AUDIT_RETENTION_DEFAULT_DAYS,
+    ...(mcp && { mcp }),
+  };
 }
 
 export interface ParameterDef {
@@ -84,6 +89,7 @@ export const PARAMETER_DEFS: ParameterDef[] = [
     description:
       'Dias em que o histórico de auditoria (Gestão > Auditoria) é mantido; registros mais antigos são excluídos. Vale para todas as equipes.',
     valueLabel: (p) => `${p.auditRetentionDays} ${p.auditRetentionDays === 1 ? 'dia' : 'dias'}`,
+    permission: 'audit:manage',
   },
   {
     key: MCP_SERVER_KEY,

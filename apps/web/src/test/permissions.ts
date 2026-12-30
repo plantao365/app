@@ -66,7 +66,6 @@ const MANAGER = [
   'collective-vacation:edit',
   'collective-vacation:delete',
   'preference:view-team',
-  'audit:view',
   'plugin:view',
   'plugin:install',
   'plugin:enable',

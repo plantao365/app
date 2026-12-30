@@ -145,7 +145,8 @@ describe.skipIf(!TEST_DATABASE_URL)('papéis e permissões no banco', () => {
     expect(await permissionsOfRoles(t.sql, [ADMIN_ROLE_ID])).toContain('demo.report:view');
 
     await syncCorePermissions(t.sql);
-    expect(await permissionsOfRoles(t.sql, [MANAGER_ROLE_ID])).toContain('audit:view');
+    // audit:view é Admin-only: ao voltar ao catálogo, o Admin (que calcula todas) volta a tê-la.
+    expect(await permissionsOfRoles(t.sql, [ADMIN_ROLE_ID])).toContain('audit:view');
   });
 
   it('um papel padrão excluído não impede a sincronização', async () => {
