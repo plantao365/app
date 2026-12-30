@@ -1,3 +1,8 @@
+# [v2.28.1](https://github.com/plantao365/app/compare/v2.28.0...v2.28.1) (2026-12-30)
+
+## 🐛 Bug Fixes
+- [`cad50ce`](https://github.com/plantao365/app/commit/cad50ce)  fix(plugins): listIdentities devolve só membros com convite aceito
+
 # [v2.28.0](https://github.com/plantao365/app/compare/v2.27.3...v2.28.0) (2026-12-30)
 
 ## ✨ New Features
