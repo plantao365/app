@@ -1,3 +1,14 @@
+# [v2.27.3](https://github.com/plantao365/app/compare/v2.27.2...v2.27.3) (2026-12-30)
+
+## 🐛 Bug Fixes
+- [`390c2f0`](https://github.com/plantao365/app/commit/390c2f0)  fix(users): escopar contato e preferências a colegas da equipe (#215) (Issues: [`#215`](https://github.com/plantao365/app/issues/215))
+- [`2153afb`](https://github.com/plantao365/app/commit/2153afb)  fix(permissions): feriados e recálculo passam a Admin-only (#214) (Issues: [`#214`](https://github.com/plantao365/app/issues/214))
+- [`9387cc8`](https://github.com/plantao365/app/commit/9387cc8)  fix(auth): OIDC só vincula por e-mail verificado (nOAuth) (#217) (Issues: [`#217`](https://github.com/plantao365/app/issues/217))
+- [`5347a3c`](https://github.com/plantao365/app/commit/5347a3c)  fix(mcp): omitir texto livre (note/reason) nas respostas à IA (#220) (Issues: [`#220`](https://github.com/plantao365/app/issues/220))
+- [`165e406`](https://github.com/plantao365/app/commit/165e406)  fix(teams): sair da última equipe dá papel Convidado, não Membro (#216) (Issues: [`#216`](https://github.com/plantao365/app/issues/216))
+- [`2846c76`](https://github.com/plantao365/app/commit/2846c76)  fix(auth): limitar master-login por IP e invalidar sessões na troca (#218) (Issues: [`#218`](https://github.com/plantao365/app/issues/218))
+- [`87ba81e`](https://github.com/plantao365/app/commit/87ba81e)  fix(oauth): rate limit por IP nas rotas anônimas (#219) (Issues: [`#219`](https://github.com/plantao365/app/issues/219))
+
 # [v2.27.2](https://github.com/plantao365/app/compare/v2.27.1...v2.27.2) (2026-12-30)
 
 ## 🐛 Bug Fixes
