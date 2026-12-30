@@ -1,3 +1,12 @@
+# [v2.27.2](https://github.com/plantao365/app/compare/v2.27.1...v2.27.2) (2026-12-30)
+
+## 🐛 Bug Fixes
+- [`5aab8fc`](https://github.com/plantao365/app/commit/5aab8fc)  fix(permissions): auditoria e sua retenção viram Admin-only (log global) (Issues: [`#209`](https://github.com/plantao365/app/issues/209) [`#210`](https://github.com/plantao365/app/issues/210) [`#209`](https://github.com/plantao365/app/issues/209) [`#210`](https://github.com/plantao365/app/issues/210))
+- [`57c9a20`](https://github.com/plantao365/app/commit/57c9a20)  fix(web): CSP e HSTS no documento da SPA (#212) (Issues: [`#212`](https://github.com/plantao365/app/issues/212) [`#212`](https://github.com/plantao365/app/issues/212) [`#212`](https://github.com/plantao365/app/issues/212))
+- [`daff21b`](https://github.com/plantao365/app/commit/daff21b)  fix(plugins): escopos do core não são barreira de segurança na revisão (#213) (Issues: [`#213`](https://github.com/plantao365/app/issues/213) [`#213`](https://github.com/plantao365/app/issues/213) [`#213`](https://github.com/plantao365/app/issues/213))
+- [`2d396e7`](https://github.com/plantao365/app/commit/2d396e7)  fix(permissions): menu — gestor não vê mais Auditoria (#209) (Issues: [`#209`](https://github.com/plantao365/app/issues/209) [`#209`](https://github.com/plantao365/app/issues/209))
+- [`d26c43c`](https://github.com/plantao365/app/commit/d26c43c)  fix(permissions): testes de /api/audit assumiam gestor (#209) (Issues: [`#209`](https://github.com/plantao365/app/issues/209) [`#209`](https://github.com/plantao365/app/issues/209))
+
 # [v2.27.1](https://github.com/plantao365/app/compare/v2.27.0...v2.27.1) (2026-12-30)
 
 ## 🐛 Bug Fixes
