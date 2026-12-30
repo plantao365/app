@@ -256,7 +256,9 @@ export function createAuthRouter({ db, logger, options, provider }: AuthRouterDe
   router.post('/auth/master-login', async (c) => {
     const master = options.master;
     if (!master) return c.json({ error: 'master_disabled' }, 404);
-    if (limiter.blocked()) {
+    // Atrás do nginx, o IP real é o último de X-Forwarded-For (ele anexa o do cliente ao fim).
+    const clientIp = c.req.header('x-forwarded-for')?.split(',').pop()?.trim() || 'unknown';
+    if (limiter.blocked(clientIp)) {
       logger.warn('master login blocked: too many failures');
       return c.json(
         { error: 'too_many_attempts', message: 'Muitas tentativas. Aguarde alguns minutos.' },
@@ -275,11 +277,11 @@ export function createAuthRouter({ db, logger, options, provider }: AuthRouterDe
       typeof password !== 'string' ||
       !verifyMasterCredentials(master, username, password)
     ) {
-      limiter.fail();
+      limiter.fail(clientIp);
       logger.warn('master login denied');
       return c.json({ error: 'invalid_credentials', message: 'Usuário ou senha inválidos.' }, 401);
     }
-    limiter.reset();
+    limiter.reset(clientIp);
     const userId = await syncMasterUser(db, master);
     if (!userId) return c.json({ error: 'master_disabled' }, 404);
     await recordAudit(db, {

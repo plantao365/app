@@ -463,6 +463,30 @@ describe.skipIf(!TEST_DATABASE_URL)('auth', () => {
       expect((await post(app, master)).status).toBe(429);
     });
 
+    it('limita por IP: falhas de um IP não travam o login de outro (#218)', async () => {
+      const app = buildApp(undefined, withMaster);
+      const postFrom = (ip: string, body: unknown) =>
+        app.request('/auth/master-login', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-forwarded-for': ip },
+          body: JSON.stringify(body),
+        });
+      for (let i = 0; i < 5; i++) await postFrom('1.1.1.1', { username: 'root', password: 'x' });
+      expect((await postFrom('1.1.1.1', master)).status).toBe(429); // IP que falhou, bloqueado
+      expect((await postFrom('2.2.2.2', master)).status).toBe(200); // outro IP, livre
+    });
+
+    it('reinício (troca de senha) derruba sessões master antigas (#218)', async () => {
+      const app = buildApp(undefined, withMaster);
+      const token = cookiesOf(await post(app, master))[SESSION_COOKIE]!;
+      // a senha só vem da config: trocá-la exige reinício, que re-sincroniza o master por aqui.
+      await syncMasterUser(t.sql, master);
+      const me = await app.request('/auth/me', {
+        headers: { cookie: `${SESSION_COOKIE}=${token}` },
+      });
+      expect(me.status).toBe(401);
+    });
+
     it('is deactivated and loses sessions when the config is removed', async () => {
       const app = buildApp(undefined, withMaster);
       const token = cookiesOf(await post(app, master))[SESSION_COOKIE]!;

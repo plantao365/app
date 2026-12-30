@@ -68,6 +68,9 @@ export async function syncMasterUser(
       await tx`update users set active = true, name = ${master.username}, updated_at = now()
         where id = ${existing.id}`;
     }
+    // Trocar MASTER_PASSWORD exige reinício (a senha só vem da config), que passa por aqui: derruba
+    // sessões master antigas para a nova senha valer (#218). No login, invalida as demais sessões.
+    await tx`delete from sessions where user_id = ${existing.id}`;
     return existing.id;
   });
 }
@@ -78,32 +81,44 @@ export interface LoginLimiterOptions {
   now?: () => number;
 }
 
+/** Teto de chaves (IPs) guardadas, para um flood de IPs distintos não inchar a memória. */
+const MAX_KEYS = 10_000;
+
 /**
- * Limitador global em memória das tentativas de login master: após `maxFailures` falhas na
- * janela, bloqueia novas tentativas até a janela esvaziar. Global (não por IP) porque o IP
- * atrás de proxy não é confiável; o SSO não é afetado.
+ * Limitador em memória das tentativas de login master, por IP de origem: após `maxFailures` falhas
+ * na janela, bloqueia novas tentativas daquele IP até a janela esvaziar (#218). Por IP — não global
+ * — para um atacante anônimo não conseguir travar o login do master legítimo. Atrás do nginx, o IP
+ * real é o último de X-Forwarded-For; o SSO não é afetado.
  */
 export function createLoginLimiter({
   maxFailures = 5,
   windowMs = 15 * 60_000,
   now = Date.now,
 }: LoginLimiterOptions = {}) {
-  let failures: number[] = [];
-  const prune = () => {
+  const byKey = new Map<string, number[]>();
+  const prune = (key: string): number[] => {
     const limit = now() - windowMs;
-    failures = failures.filter((t) => t > limit);
+    const kept = (byKey.get(key) ?? []).filter((t) => t > limit);
+    if (kept.length) byKey.set(key, kept);
+    else byKey.delete(key);
+    return kept;
   };
   return {
-    blocked(): boolean {
-      prune();
-      return failures.length >= maxFailures;
+    blocked(key: string): boolean {
+      return prune(key).length >= maxFailures;
     },
-    fail(): void {
-      prune();
-      failures.push(now());
+    fail(key: string): void {
+      const kept = prune(key);
+      // Map preserva ordem de inserção: ao estourar o teto, descarta a chave mais antiga.
+      if (!byKey.has(key) && byKey.size >= MAX_KEYS) {
+        const oldest = byKey.keys().next().value;
+        if (oldest !== undefined) byKey.delete(oldest);
+      }
+      kept.push(now());
+      byKey.set(key, kept);
     },
-    reset(): void {
-      failures = [];
+    reset(key: string): void {
+      byKey.delete(key);
     },
   };
 }
