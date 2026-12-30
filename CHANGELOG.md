@@ -1,3 +1,13 @@
+# [v2.27.1](https://github.com/plantao365/app/compare/v2.27.0...v2.27.1) (2026-12-30)
+
+## 🐛 Bug Fixes
+- [`8913e44`](https://github.com/plantao365/app/commit/8913e44)  fix(plugins): instalar/ativar/configurar/remover plugin vira exclusivo de Admin (Issues: [`#73`](https://github.com/plantao365/app/issues/73) [`#205`](https://github.com/plantao365/app/issues/205))
+- [`9bb9114`](https://github.com/plantao365/app/commit/9bb9114)  fix(users): barra auto-escalada de papel global via PATCH /users/:id (Issues: [`#206`](https://github.com/plantao365/app/issues/206))
+- [`99873f5`](https://github.com/plantao365/app/commit/99873f5)  fix(plugins): corrige rollback da 0039 e instalador Admin nos testes (Issues: [`#205`](https://github.com/plantao365/app/issues/205))
+- [`250363f`](https://github.com/plantao365/app/commit/250363f)  fix(teams): barra escalada por exclusão de equipe e vazamento de perfil pendente (Issues: [`#207`](https://github.com/plantao365/app/issues/207) [`#211`](https://github.com/plantao365/app/issues/211) [`#207`](https://github.com/plantao365/app/issues/207) [`#211`](https://github.com/plantao365/app/issues/211))
+- [`49bb225`](https://github.com/plantao365/app/commit/49bb225)  fix(users): escopa desativação e renome de usuário (não derruba Admin nem outra equipe) (Issues: [`#208`](https://github.com/plantao365/app/issues/208) [`#208`](https://github.com/plantao365/app/issues/208))
+- [`40d599b`](https://github.com/plantao365/app/commit/40d599b)  fix(users): ajusta teste do último Admin ao escopo de desativação (Issues: [`#208`](https://github.com/plantao365/app/issues/208) [`#208`](https://github.com/plantao365/app/issues/208))
+
 # [v2.27.0](https://github.com/plantao365/app/compare/v2.26.0...v2.27.0) (2026-12-29)
 
 ## ✨ New Features
