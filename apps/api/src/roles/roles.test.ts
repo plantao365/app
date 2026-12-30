@@ -6,7 +6,12 @@ import { createApp } from '../app.js';
 import { SESSION_COOKIE, type AuthOptions } from '../auth/index.js';
 import { createSession } from '../auth/sessions.js';
 import { createLogger } from '../logger.js';
-import { ADMIN_ROLE_ID, GUEST_ROLE_ID, MEMBER_ROLE_ID } from '../permissions/index.js';
+import {
+  ADMIN_ROLE_ID,
+  GUEST_ROLE_ID,
+  MANAGER_ROLE_ID,
+  MEMBER_ROLE_ID,
+} from '../permissions/index.js';
 import { PluginRegistry } from '../plugins/index.js';
 import { csrfHeaders, DEFAULT_TEAM_ID, loginAs, type TestUser } from '../test-app.js';
 import { createTestDb, TEST_DATABASE_URL, type TestDb } from '../test-utils.js';
@@ -677,6 +682,15 @@ describe.skipIf(!TEST_DATABASE_URL)('cadastro de papéis e permissões', () => {
       expect(res.status).toBe(409);
       expect(await res.json()).toMatchObject({ error: 'last_admin' });
       expect(await globalRole(admin.id)).toBe(ADMIN_ROLE_ID);
+    });
+
+    it('gestor de equipe não se promove a um papel global (auto-escalada)', async () => {
+      // Tem member:edit na equipe, mas o papel global vale em todas: a checagem usa o papel global dele (nenhum).
+      const attacker = await loginAs(t.sql, { email: 'auto-escalada@x.com', role: 'manager' });
+      const res = await patchUser(attacker, attacker.id, { roleId: MANAGER_ROLE_ID });
+      expect(res.status).toBe(403);
+      expect(await res.json()).toMatchObject({ error: 'privilege_escalation' });
+      expect(await globalRole(attacker.id)).toBeNull();
     });
 
     it('cadastra o usuário já com o papel da equipe e aplica a mesma checagem', async () => {

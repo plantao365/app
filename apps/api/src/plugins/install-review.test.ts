@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AuthEnv } from '../auth/index.js';
 import type { Sql } from '../db.js';
 import { createLogger } from '../logger.js';
+import { ADMIN_ROLE_ID } from '../permissions/index.js';
 import { buildTestApp, csrfHeaders, loginAs, TEST_ORIGIN, type TestUser } from '../test-app.js';
 import { createTestDb, TEST_DATABASE_URL, type TestDb } from '../test-utils.js';
 import { encodePackage } from './package.js';
@@ -79,7 +80,9 @@ describe.skipIf(!TEST_DATABASE_URL)(
         appVersion: '1.33.0-rc.2',
       });
       app = buildTestApp(sql, (a) => a.route('/', createPluginsRouter({ registry })));
+      // Instalar/revisar/configurar/autorizar plugin é exclusivo de Admin; o instalador age como Admin.
       manager = await loginAs(sql, { email: 'gestor@example.com', role: 'manager' });
+      await sql`update users set role_id = ${ADMIN_ROLE_ID} where id = ${manager.id}`;
       member = await loginAs(sql, { email: 'membro@example.com', role: 'member' });
     });
 
