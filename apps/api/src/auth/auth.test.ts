@@ -542,9 +542,25 @@ describe('oidc helpers', () => {
     expect(
       claimsToIdentity({ preferred_username: 'Ana@Example.com', oid: 'o1', name: 'Ana' }),
     ).toEqual({ email: 'ana@example.com', name: 'Ana', oid: 'o1' });
-    expect(claimsToIdentity({ email: 'b@example.com', sub: 's1' })).toMatchObject({ oid: 's1' });
+    // E-mail verificado (email_verified ou xms_edov do Entra) é aceito.
+    expect(
+      claimsToIdentity({ email: 'b@example.com', email_verified: true, sub: 's1' }),
+    ).toMatchObject({ email: 'b@example.com', oid: 's1' });
+    expect(claimsToIdentity({ email: 'c@example.com', xms_edov: true, sub: 's2' })).toMatchObject({
+      email: 'c@example.com',
+      oid: 's2',
+    });
     expect(() => claimsToIdentity({ oid: 'o1' })).toThrow(OidcError);
     expect(() => claimsToIdentity({ email: 'a@b.c' })).toThrow(OidcError);
+  });
+
+  it('nOAuth: ignora o claim email não verificado e usa preferred_username/upn', () => {
+    // E-mail não verificado não pode vincular conta: cai no preferred_username do tenant.
+    expect(
+      claimsToIdentity({ email: 'vitima@alvo.com', preferred_username: 'ator@tenant.com', oid: 'o9' }),
+    ).toEqual({ email: 'ator@tenant.com', name: undefined, oid: 'o9' });
+    // Sem identificador alternativo, e-mail não verificado sozinho é rejeitado.
+    expect(() => claimsToIdentity({ email: 'vitima@alvo.com', oid: 'o9' })).toThrow(OidcError);
   });
 
   it('fetches the Graph photo without ever failing the login', async () => {
