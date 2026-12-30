@@ -9,10 +9,10 @@ Os limitadores anônimos do PR #224 guardam estado **em memória, por processo**
 do cliente pelo **último `X-Forwarded-For`**. Em produção com **múltiplas réplicas** + proxies em
 cadeia, os dois pressupostos quebram:
 
-| Falha | Efeito |
-|---|---|
+| Falha                       | Efeito                                                                                                                                                          |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Estado por processo (`Map`) | Com R réplicas, o teto efetivo vira ~R× o configurado; o lock do master-login vale só na réplica que recebeu as falhas — o atacante cai noutra réplica e segue. |
-| IP = último hop do XFF | Numa cadeia `cliente → … → nginx → API`, o último XFF é o do proxy mais próximo, não do cliente. O "por-IP" degenera em **global**: todos caem no mesmo bucket. |
+| IP = último hop do XFF      | Numa cadeia `cliente → … → nginx → API`, o último XFF é o do proxy mais próximo, não do cliente. O "por-IP" degenera em **global**: todos caem no mesmo bucket. |
 
 Código afetado (todos marcados com `shortcut:`), já no branch do #224:
 
@@ -31,11 +31,11 @@ Verificado em `plantao365/app` (este repo):
 
 **A cadeia de proxies — e logo o número de hops no XFF — muda por ambiente:**
 
-| Ambiente | Cadeia (quem anexa ao XFF) | Último XFF visto pela API |
-|---|---|---|
-| `docker-compose` / imagem única | cliente → web-nginx → API | IP do cliente (web-nginx anexa 1 vez) ✓ às vezes certo |
-| k8s | cliente → **CDN** → **ingress-nginx** → Service → API | IP do ingress-nginx (ou do CDN), **não** o do cliente ✗ |
-| k8s atrás de ALB/NLB (nuvem) | cliente → ALB → CDN/ingress → API | idem, pior ✗ |
+| Ambiente                        | Cadeia (quem anexa ao XFF)                            | Último XFF visto pela API                               |
+| ------------------------------- | ----------------------------------------------------- | ------------------------------------------------------- |
+| `docker-compose` / imagem única | cliente → web-nginx → API                             | IP do cliente (web-nginx anexa 1 vez) ✓ às vezes certo  |
+| k8s                             | cliente → **CDN** → **ingress-nginx** → Service → API | IP do ingress-nginx (ou do CDN), **não** o do cliente ✗ |
+| k8s atrás de ALB/NLB (nuvem)    | cliente → ALB → CDN/ingress → API                     | idem, pior ✗                                            |
 
 Ou seja: um `TRUSTED_PROXY_HOPS` fixo **tem que casar com a cadeia de cada ambiente**, e a cadeia
 difere entre compose, k8s e k8s+ALB. É o cerne da falha de IP.
@@ -48,6 +48,7 @@ placeholders). A infra de nuvem (cluster, Ingress Controller real, ALB/NLB, WAF,
 provavelmente vive num repositório de infraestrutura separado** (Terraform). **Não foi acessado.**
 
 O que precisa ser confirmado lá antes de decidir/implementar:
+
 1. Existe ALB/NLB na frente do ingress-nginx? Há CloudFront/CDN? → define o **nº de hops** reais.
 2. O ingress-nginx está com `use-forwarded-headers`/`proxy-real-ip-cidr` configurado? Ele reescreve o XFF?
 3. Já existe AWS WAF associado a algum ALB? (viabiliza a opção A quase de graça)
@@ -87,10 +88,10 @@ X-Forwarded-For; real_ip_recursive on;`) para que o proxy entregue **um header j
 
 **(b2) Store compartilhado** para substituir o `Map`:
 
-| Store | Prós | Contras |
-|---|---|---|
-| **Redis** (`INCR`+`EXPIRE`, ou sliding window com `ZADD`/`ZREMRANGEBYSCORE`) | padrão para rate limit; atômico; TTL nativo; rápido | **nova dependência** de infra (ElastiCache/Redis em todo ambiente, compose e k8s); novo segredo/URL; ponto de falha a tratar (fail-open?) |
-| **Tabela no Postgres** (já é a única dependência) | zero infra nova; transacional; há precedente no projeto (`email_outbox` — tabela + índice parcial + cleanup) | carga de escrita no banco a cada request anônima; cleanup periódico; menos "natural" que Redis para TTL/janela |
+| Store                                                                        | Prós                                                                                                         | Contras                                                                                                                                   |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| **Redis** (`INCR`+`EXPIRE`, ou sliding window com `ZADD`/`ZREMRANGEBYSCORE`) | padrão para rate limit; atômico; TTL nativo; rápido                                                          | **nova dependência** de infra (ElastiCache/Redis em todo ambiente, compose e k8s); novo segredo/URL; ponto de falha a tratar (fail-open?) |
+| **Tabela no Postgres** (já é a única dependência)                            | zero infra nova; transacional; há precedente no projeto (`email_outbox` — tabela + índice parcial + cleanup) | carga de escrita no banco a cada request anônima; cleanup periódico; menos "natural" que Redis para TTL/janela                            |
 
 - Trade-off central: **Redis = nova dependência; Postgres = carga no banco.** Como as rotas são
   **anônimas e de baixo volume** (register/authorize/login), o acréscimo de escrita no Postgres é
@@ -111,6 +112,7 @@ X-Forwarded-For; real_ip_recursive on;`) para que o proxy entregue **um header j
 ### Parte 1 — IP real (b1), independente do store, entregável sozinho
 
 Arquivos:
+
 - `apps/api/src/config.ts` — nova env `TRUSTED_PROXY_HOPS` (zod `coerce.number().int().min(0).default(1)`; doc no mesmo estilo dos outros campos). `0` = sem proxy (dev), `1` = um proxy, etc.
 - `apps/api/src/rate-limit.ts` — trocar `clientIp(xff)` por `clientIp(xff, hops)`: `const parts = xff.split(',').map(trim).filter(Boolean); return parts[parts.length - hops] ?? parts[0] ?? 'unknown'`. Validar `hops >= 1`; se `parts.length < hops`, cair para o primeiro (mais à esquerda) — fail-safe que não vira global. `perIpRateLimit(max, windowMs, now, hops)` recebe `hops` por injeção (fábrica), não lê env direto.
 - `apps/api/src/auth/router.ts` e `apps/api/src/oauth/router.ts` — passar `config.TRUSTED_PROXY_HOPS` ao criar os limiters; no master-login, o mesmo parsing de `clientIp`.
@@ -143,12 +145,12 @@ Arquivos:
 
 ### O que fica em cada repo
 
-| Item | Repo |
-|---|---|
-| `clientIp`/`TRUSTED_PROXY_HOPS`, store Postgres, migração, fiação, testes | **plantao365/app** (este) |
-| `real_ip`/`use-forwarded-headers` no ingress-nginx | infra (ou values do chart) — doc aqui |
-| Regra rate-based do AWS WAF no ALB (opção A) | **repo de infra (Terraform)** |
-| Confirmar nº de hops/ALB/CDN/Redis por ambiente | infra |
+| Item                                                                      | Repo                                  |
+| ------------------------------------------------------------------------- | ------------------------------------- |
+| `clientIp`/`TRUSTED_PROXY_HOPS`, store Postgres, migração, fiação, testes | **plantao365/app** (este)             |
+| `real_ip`/`use-forwarded-headers` no ingress-nginx                        | infra (ou values do chart) — doc aqui |
+| Regra rate-based do AWS WAF no ALB (opção A)                              | **repo de infra (Terraform)**         |
+| Confirmar nº de hops/ALB/CDN/Redis por ambiente                           | infra                                 |
 
 ## 6. Ordem de entrega sugerida
 
