@@ -123,8 +123,18 @@ describe('mcpTools no manifesto', () => {
       reason: '[texto omitido]',
     });
     // null (sem nota) continua distinguível de nota omitida; aninhado também é tratado.
-    expect(redact({ items: [{ id: 'x', note: null }, { id: 'y', note: 'HIV' }] })).toEqual({
-      items: [{ id: 'x', note: null }, { id: 'y', note: '[texto omitido]' }],
+    expect(
+      redact({
+        items: [
+          { id: 'x', note: null },
+          { id: 'y', note: 'HIV' },
+        ],
+      }),
+    ).toEqual({
+      items: [
+        { id: 'x', note: null },
+        { id: 'y', note: '[texto omitido]' },
+      ],
     });
   });
 });

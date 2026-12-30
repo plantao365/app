@@ -581,7 +581,11 @@ describe('oidc helpers', () => {
   it('nOAuth: ignora o claim email não verificado e usa preferred_username/upn', () => {
     // E-mail não verificado não pode vincular conta: cai no preferred_username do tenant.
     expect(
-      claimsToIdentity({ email: 'vitima@alvo.com', preferred_username: 'ator@tenant.com', oid: 'o9' }),
+      claimsToIdentity({
+        email: 'vitima@alvo.com',
+        preferred_username: 'ator@tenant.com',
+        oid: 'o9',
+      }),
     ).toEqual({ email: 'ator@tenant.com', name: undefined, oid: 'o9' });
     // Sem identificador alternativo, e-mail não verificado sozinho é rejeitado.
     expect(() => claimsToIdentity({ email: 'vitima@alvo.com', oid: 'o9' })).toThrow(OidcError);

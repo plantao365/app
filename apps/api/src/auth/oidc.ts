@@ -71,7 +71,9 @@ export function claimsToIdentity(claims: Claims): OidcIdentity {
   // comprovadamente do dono. Só o aceitamos quando verificado (email_verified do OIDC ou xms_edov
   // do Entra); senão caímos no preferred_username/upn, que o próprio tenant emite e controla.
   const verifiedEmail =
-    truthy(claims['email_verified']) || truthy(claims['xms_edov']) ? str(claims['email']) : undefined;
+    truthy(claims['email_verified']) || truthy(claims['xms_edov'])
+      ? str(claims['email'])
+      : undefined;
   const email = (
     verifiedEmail ??
     str(claims['preferred_username']) ??

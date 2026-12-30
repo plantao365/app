@@ -203,9 +203,9 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('holidays (PostgreSQL)', () =
     }
     const [h] = await sql<{ id: string }[]>`select id from holidays limit 1`;
     expect((await call('PATCH', `/holidays/${h!.id}`, admin, {})).status).toBe(400);
-    expect(
-      (await call('PATCH', `/holidays/${h!.id}`, admin, { date: '2026-13-01' })).status,
-    ).toBe(400);
+    expect((await call('PATCH', `/holidays/${h!.id}`, admin, { date: '2026-13-01' })).status).toBe(
+      400,
+    );
     expect((await call('GET', '/holidays?from=2026-12-01&to=2026-01-01', member)).status).toBe(400);
     expect((await call('GET', '/holidays?year=abc', member)).status).toBe(400);
   });
