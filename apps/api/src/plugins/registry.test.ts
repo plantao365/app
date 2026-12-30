@@ -113,7 +113,8 @@ describe.skipIf(!TEST_DATABASE_URL)('kernel de plugins', () => {
     });
     app = buildTestApp(sql, (a) => a.route('/', createPluginsRouter({ registry })));
     master = await loginAs(sql, { email: 'master@example.com', role: 'manager' });
-    await sql`update users set is_master = true where id = ${master.id}`;
+    // Instalar/ativar/configurar/remover plugin é exclusivo de Admin: o master age como Admin.
+    await sql`update users set is_master = true, role_id = ${ADMIN_ROLE_ID} where id = ${master.id}`;
     manager = await loginAs(sql, { email: 'gestor@example.com', role: 'manager' });
     member = await loginAs(sql, { email: 'membro@example.com', role: 'member' });
   });
@@ -124,11 +125,12 @@ describe.skipIf(!TEST_DATABASE_URL)('kernel de plugins', () => {
     await rm(dir, { recursive: true, force: true });
   });
 
-  it('só gestor instala, e só com o aceite do risco', async () => {
+  it('só admin instala (gestor e membro não), e só com o aceite do risco', async () => {
     expect((await call('POST', '/plugins', member, demoPackage())).status).toBe(403);
+    expect((await call('POST', '/plugins', manager, demoPackage())).status).toBe(403);
     const { archive } = demoPackage();
     for (const body of [{ archive }, { archive, acceptRisk: false }]) {
-      const res = await call('POST', '/plugins', manager, body);
+      const res = await call('POST', '/plugins', master, body);
       expect(res.status).toBe(400);
       expect(await res.json()).toMatchObject({ error: 'invalid_body' });
     }
@@ -204,7 +206,7 @@ describe.skipIf(!TEST_DATABASE_URL)('kernel de plugins', () => {
     expect((await call('GET', '/plugins/catalog', manager)).status).toBe(503);
     expect((await request('GET', '/plugins/catalog', member)).status).toBe(403);
     const install = (id: string) =>
-      request('POST', `/plugins/catalog/${id}/install`, manager, { version: '1.0.0' });
+      request('POST', `/plugins/catalog/${id}/install`, master, { version: '1.0.0' });
     expect((await install('trocado')).status).toBe(400);
     expect((await install('loja')).status).toBe(201);
     const list = await (await request('GET', '/plugins/catalog', manager)).json();
@@ -214,7 +216,7 @@ describe.skipIf(!TEST_DATABASE_URL)('kernel de plugins', () => {
       latest: '1.0.0',
       updateAvailable: false,
     });
-    await call('DELETE', '/plugins/loja', manager);
+    await call('DELETE', '/plugins/loja', master);
   });
 
   it('recusa kernelApi incompatível', async () => {
@@ -429,26 +431,27 @@ describe.skipIf(!TEST_DATABASE_URL)('kernel de plugins', () => {
     const update = (id: string, user: TestUser, body: unknown) =>
       call('POST', `/plugins/${id}/update`, user, body);
     expect((await update('demo', member, demoPackage('1.2.0', 'v3'))).status).toBe(403);
+    expect((await update('demo', manager, demoPackage('1.2.0', 'v3'))).status).toBe(403);
 
     // Mesma versão, versão menor e pacote de outro plugin são recusados sem gravar nada.
-    const same = await update('demo', manager, demoPackage('1.1.0', 'v2'));
+    const same = await update('demo', master, demoPackage('1.1.0', 'v2'));
     expect(same.status).toBe(409);
     expect(await same.json()).toMatchObject({ error: 'not_newer' });
-    expect((await update('demo', manager, demoPackage('1.0.5', 'v0'))).status).toBe(409);
+    expect((await update('demo', master, demoPackage('1.0.5', 'v0'))).status).toBe(409);
     const other = await update(
       'demo',
-      manager,
+      master,
       upload(manifest('outro-id', '9.0.0'), { 'server/index.js': '' }),
     );
     expect(other.status).toBe(400);
     expect(await other.json()).toMatchObject({ error: 'invalid_package' });
     expect(
-      (await update('nope', manager, upload(manifest('nope', '1.0.0'), { 'server/index.js': '' })))
+      (await update('nope', master, upload(manifest('nope', '1.0.0'), { 'server/index.js': '' })))
         .status,
     ).toBe(404);
-    expect((await update('demo', manager, { archive: 'x' })).status).toBe(400);
+    expect((await update('demo', master, { archive: 'x' })).status).toBe(400);
 
-    const res = await update('demo', manager, demoPackage('1.2.0', 'v3'));
+    const res = await update('demo', master, demoPackage('1.2.0', 'v3'));
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({
       message: 'Plugin Plugin demo atualizado para 1.2.0.',

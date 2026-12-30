@@ -91,10 +91,10 @@ código fica inativa. Permissão de plugin não tem concessão padrão: só o Ad
 | `mcp:edit`                      | Ligar o servidor MCP e as alterações por assistentes.    |   ✔   |   —    |   —    |     —     |
 | `plugin:use`                    | Usar as telas e rotas dos plugins ativos.                |   ✔   |   ✔    |   ✔    |     —     |
 | `plugin:view`                   | Ver os plugins instalados e a loja.                      |   ✔   |   ✔    |   —    |     —     |
-| `plugin:install`                | Instalar e atualizar plugins.                            |   ✔   |   ✔    |   —    |     —     |
-| `plugin:enable`                 | Habilitar e desabilitar plugins.                         |   ✔   |   ✔    |   —    |     —     |
-| `plugin:edit`                   | Alterar a configuração de um plugin.                     |   ✔   |   ✔    |   —    |     —     |
-| `plugin:delete`                 | Desinstalar um plugin.                                   |   ✔   |   ✔    |   —    |     —     |
+| `plugin:install`                | Instalar e atualizar plugins.                            |   ✔   |   —    |   —    |     —     |
+| `plugin:enable`                 | Habilitar e desabilitar plugins.                         |   ✔   |   —    |   —    |     —     |
+| `plugin:edit`                   | Alterar a configuração de um plugin.                     |   ✔   |   —    |   —    |     —     |
+| `plugin:delete`                 | Desinstalar um plugin.                                   |   ✔   |   —    |   —    |     —     |
 | `role:view`                     | Ver os papéis e o catálogo de permissões.                |   ✔   |   —    |   —    |     —     |
 | `role:create`                   | Cadastrar um papel.                                      |   ✔   |   —    |   —    |     —     |
 | `role:edit`                     | Alterar um papel e suas permissões.                      |   ✔   |   —    |   —    |     —     |
