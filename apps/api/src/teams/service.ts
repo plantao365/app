@@ -202,16 +202,17 @@ const memberRole = (sql: Sql) => sql`
 
 /**
  * Papel global (users.role_id) de quem muda de vínculo: com equipe aceita, o acesso vem dos
- * vínculos e o papel global fica vazio; ao sair da última (`leftTeam`), a pessoa segue como Membro
- * (não vira convidada). Convite pendente, recusado ou cancelado não muda o papel global: senão um
- * convidado ganharia acesso sem aceitar. Admin e papéis personalizados não são tocados.
+ * vínculos e o papel global fica vazio; ao sair da última (`leftTeam`), a pessoa vira Convidada —
+ * sem equipe não deve manter leitura nem contatos entre equipes (auditoria de segurança #216).
+ * Convite pendente, recusado ou cancelado não muda o papel global: senão um convidado ganharia
+ * acesso sem aceitar. Admin e papéis personalizados não são tocados.
  */
 async function syncGlobalRole(tx: Sql, userId: string, leftTeam = false): Promise<void> {
   const linked = tx`exists (
     select 1 from team_members where user_id = ${userId} and status = 'accepted')`;
   await tx`
     update users set updated_at = now(),
-      role_id = case when ${linked} then null else ${MEMBER_ROLE_ID}::uuid end
+      role_id = case when ${linked} then null else ${GUEST_ROLE_ID}::uuid end
     where id = ${userId} and not is_master
       and (${linked} or ${leftTeam})
       and (role_id is null
