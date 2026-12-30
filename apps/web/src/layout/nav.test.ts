@@ -38,8 +38,10 @@ describe('menu por permissão', () => {
 
   it('gestor vê as seções de gestão; membro e convidado não', () => {
     expect(paths(permissionsFor('manager'))).toEqual(
-      expect.arrayContaining(['/schedule-admin', '/teams', '/members', '/vacations', '/audit']),
+      expect.arrayContaining(['/schedule-admin', '/teams', '/members', '/vacations']),
     );
+    // Auditoria é Admin-only (log global): o gestor não a vê.
+    expect(paths(permissionsFor('manager'))).not.toContain('/audit');
     expect(paths(permissionsFor('member'))).toEqual([
       '/my-schedule',
       '/schedule',
