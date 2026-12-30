@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AuthEnv } from '../auth/index.js';
 import { createLogger } from '../logger.js';
 import { buildTestApp, csrfHeaders, loginAs, TEST_ORIGIN, type TestUser } from '../test-app.js';
+import { ADMIN_ROLE_ID } from '../permissions/index.js';
 import { createTestDb, TEST_DATABASE_URL, type TestDb } from '../test-utils.js';
 import { createPluginAssetsRouter } from './assets.js';
 import { encodePackage } from './package.js';
@@ -44,7 +45,7 @@ describe.skipIf(!TEST_DATABASE_URL)('front dos plugins (/plugins-assets)', () =>
       a.route('/', createPluginAssetsRouter({ registry }));
     });
     master = await loginAs(t.sql, { email: 'master@example.com', role: 'manager' });
-    await t.sql`update users set is_master = true where id = ${master.id}`;
+    await t.sql`update users set is_master = true, role_id = ${ADMIN_ROLE_ID} where id = ${master.id}`;
 
     const archive = encodePackage(
       {

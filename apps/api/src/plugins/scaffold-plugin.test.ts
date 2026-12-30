@@ -7,7 +7,7 @@ import { create, main } from '@plantao365/plugin-sdk/cli';
 import { createApp } from '../app.js';
 import type { Sql } from '../db.js';
 import { createLogger } from '../logger.js';
-import { MEMBER_ROLE_ID } from '../permissions/index.js';
+import { ADMIN_ROLE_ID, MEMBER_ROLE_ID } from '../permissions/index.js';
 import { csrfHeaders, loginAs, TEST_ORIGIN, type TestUser } from '../test-app.js';
 import { createTestDb, TEST_DATABASE_URL, type TestDb } from '../test-utils.js';
 import { PluginRegistry } from './registry.js';
@@ -62,7 +62,7 @@ describe.skipIf(!TEST_DATABASE_URL)('plugin gerado pela CLI', () => {
       pluginInstallToken: TOKEN,
     });
     master = await loginAs(sql, { email: 'master@example.com', role: 'manager' });
-    await sql`update users set is_master = true where id = ${master.id}`;
+    await sql`update users set is_master = true, role_id = ${ADMIN_ROLE_ID} where id = ${master.id}`;
     member = await loginAs(sql, { email: 'membro@example.com' });
 
     vi.spyOn(console, 'log').mockImplementation(() => undefined);

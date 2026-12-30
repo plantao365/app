@@ -9,6 +9,7 @@ import { createSecretCipher, parseKeyring } from '../crypto/index.js';
 import type { Sql } from '../db.js';
 import { createLogger } from '../logger.js';
 import { buildTestApp, csrfHeaders, loginAs, TEST_ORIGIN, type TestUser } from '../test-app.js';
+import { ADMIN_ROLE_ID } from '../permissions/index.js';
 import { createTestDb, TEST_DATABASE_URL, type TestDb } from '../test-utils.js';
 import { encodePackage } from './package.js';
 import { PluginRegistry } from './registry.js';
@@ -69,7 +70,7 @@ describe.skipIf(!TEST_DATABASE_URL)('ctx.crypto do plugin', () => {
     });
     app = buildTestApp(sql, (a) => a.route('/api', createPluginsRouter({ registry })));
     master = await loginAs(sql, { email: 'master@example.com', role: 'manager' });
-    await sql`update users set is_master = true where id = ${master.id}`;
+    await sql`update users set is_master = true, role_id = ${ADMIN_ROLE_ID} where id = ${master.id}`;
   });
 
   afterAll(async () => {
