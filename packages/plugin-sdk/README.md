@@ -31,7 +31,7 @@ npx plantao-plugin install contacts-0.1.0.p365 --url https://plantao.exemplo --t
 ## Servidor (variáveis da API)
 
 - `ENCRYPTION_KEY`: chave de criptografia de segredos do core, usada por `ctx.crypto` (`"1:<base64 de 32 bytes>"`). Sem ela `ctx.crypto.available` é `false`. `encrypt`/`decrypt` exigem os acessos `crypto:encrypt`/`crypto:decrypt` em `requires`.
-- `PLUGIN_INSTALL_TOKEN`: token aceito pela CLI (mínimo 32 caracteres). Vazio: só um gestor logado instala.
+- `PLUGIN_INSTALL_TOKEN`: token aceito pela CLI (mínimo 32 caracteres). Vazio: só um Admin logado instala.
 - `PLUGINS_DIR`: cache dos pacotes extraídos (o original fica no banco). Vazio: diretório temporário do SO.
 - Proxy na frente da API: encaminhe `/plugins-assets/` e aceite corpo de até 16 MB no install (o nginx e o Ingress do repositório já fazem isso).
 - Com várias réplicas, install/enable/disable/configuração feitos em uma chegam às outras por `NOTIFY plugins_changed`; as migrações do plugin rodam uma vez, sob advisory lock.

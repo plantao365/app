@@ -17,7 +17,7 @@ npx plantao-plugin install meu-plugin-0.1.0.p365 --url https://plantao.exemplo -
 
 O `install` mostra a revisão só na tela; pela CLI, `--grant-all` autoriza todos os acessos ao core que o pacote pede em `requires` (sem ele, nenhum é autorizado).
 
-Depois do install, um gestor habilita e configura em **Configuração › Plugins** (`/plugins`). Detalhes da CLI, do projeto e das variáveis do servidor no [README do plugin-sdk](../packages/plugin-sdk/README.md).
+Depois do install, um Admin habilita e configura em **Configuração › Plugins** (`/plugins`). Detalhes da CLI, do projeto e das variáveis do servidor no [README do plugin-sdk](../packages/plugin-sdk/README.md).
 
 Plugins não moram neste repositório: cada um tem o seu e é instalado como pacote. No core, `apps/api/src/plugins/scaffold-plugin.test.ts` testa o caminho do autor sobre o projeto que a CLI gera (create → build → pack → install por token → enable → rota, migração e front) contra o Postgres do CI. O navegador fica com o job `e2e`, a regressão visual do plugin de referência (ver [CONTRIBUTING](../CONTRIBUTING.md#e2e-de-navegador-playwright)).
 
@@ -25,7 +25,7 @@ O `plugin-sdk` e o `web-sdk` são publicados no GitHub Packages a cada release (
 
 ## Instalação
 
-Nesta versão a instalação é só manual: pela CLI ou em **Instalar de arquivo**, com o pacote `.p365`. Na tela, o arquivo passa antes por uma **revisão** (`POST /api/plugins/inspect`, que não grava nada): compatibilidade com a versão do app e do kernel, os acessos ao core que o plugin pede (cada um é marcado ou não pelo administrador) e as permissões que ele oferece aos papéis. Pacote incompatível não instala (422 `incompatible_app` / `incompatible_kernel`). **Não há assinatura nem chave de publicador**: a única barreira é o aceite do risco, exigido na tela (diálogo de confirmação), na CLI (`--accept-risk`) e na API (`acceptRisk: true`). A tela tem a opção **Habilitar após instalar** (sem ela, um plugin novo fica só instalado até ser habilitado). Qualquer gestor instala, habilita, configura e remove; todo gestor, portanto, consegue executar código no servidor. Assinatura, chaves confiáveis e restrição de papel serão tratadas no milestone "Marketplace de plugins" ([#88](https://github.com/plantao365/app/issues/88)).
+Nesta versão a instalação é só manual: pela CLI ou em **Instalar de arquivo**, com o pacote `.p365`. Na tela, o arquivo passa antes por uma **revisão** (`POST /api/plugins/inspect`, que não grava nada): compatibilidade com a versão do app e do kernel, os acessos ao core que o plugin pede (cada um é marcado ou não pelo administrador) e as permissões que ele oferece aos papéis. Pacote incompatível não instala (422 `incompatible_app` / `incompatible_kernel`). **Não há assinatura nem chave de publicador**: a única barreira é o aceite do risco, exigido na tela (diálogo de confirmação), na CLI (`--accept-risk`) e na API (`acceptRisk: true`). A tela tem a opção **Habilitar após instalar** (sem ela, um plugin novo fica só instalado até ser habilitado). Só o Admin instala, habilita, configura e remove, porque instalar um plugin executa código no servidor. Assinatura e chaves confiáveis serão tratadas no milestone "Marketplace de plugins" ([#88](https://github.com/plantao365/app/issues/88)).
 
 ## Loja (desligada até a v3)
 
