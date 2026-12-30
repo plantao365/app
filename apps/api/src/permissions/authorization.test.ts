@@ -203,14 +203,16 @@ describe.skipIf(!TEST_DATABASE_URL)('autorização por permissão', () => {
   });
 
   it('não desativa o último Admin ativo', async () => {
-    const manager = await loginAs(t.sql, { email: 'gestor@x.com', role: 'manager' });
+    // Desativar Admin é coisa de Admin (ver escopo em updateUser): o ator aqui é Admin.
     const first = await loginWithoutTeam('a1@x.com', ADMIN_ROLE_ID);
     const second = await loginWithoutTeam('a2@x.com', ADMIN_ROLE_ID);
-    const deactivate = (id: string) =>
-      call(manager, 'PATCH', `/api/users/${id}`, { active: false });
+    const deactivate = (actor: { cookie: string }, id: string) =>
+      call(actor, 'PATCH', `/api/users/${id}`, { active: false });
 
-    expect((await deactivate(first.id)).status).toBe(200);
-    const last = await deactivate(second.id);
+    // Com dois Admins ativos, desativar um deixa o outro: ok.
+    expect((await deactivate(first, second.id)).status).toBe(200);
+    // Resta só um Admin ativo: não pode se desativar.
+    const last = await deactivate(first, first.id);
     expect(last.status).toBe(409);
     expect(await last.json()).toMatchObject({ error: 'last_admin' });
   });

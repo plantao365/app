@@ -3,7 +3,7 @@ import type { Sql } from '../db.js';
 import { buildTestApp, csrfHeaders, DEFAULT_TEAM_ID, loginAs, TEST_ORIGIN } from '../test-app.js';
 import { createTestDb, drainEvents, type TestDb } from '../test-utils.js';
 import { createUsersRouter } from './router.js';
-import { ADMIN_ROLE_ID, MANAGER_ROLE_ID } from '../permissions/index.js';
+import { ADMIN_ROLE_ID, MANAGER_ROLE_ID, MEMBER_ROLE_ID } from '../permissions/index.js';
 
 describe.skipIf(!process.env['TEST_DATABASE_URL'])('users module (PostgreSQL)', () => {
   let t: TestDb;
@@ -327,6 +327,35 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('users module (PostgreSQL)', 
       expect(audit[0]).toMatchObject({ actor_id: g.id, action: 'update' });
       expect(audit[0]!.before).toMatchObject({ name: 'Fulano' });
       expect(audit[0]!.after).toMatchObject({ name: 'Maria' });
+    });
+
+    it('gestor não desativa Admin nem membro exclusivo de outra equipe (escopo)', async () => {
+      const g = await loginAs(sql, { email: 'g@x.com', role: 'manager' });
+
+      // Admin na mesma equipe: protegido por ser Admin, não pode ser desativado por gestor.
+      const [adm] = await sql<{ id: string }[]>`
+        insert into users (email, name, role_id) values ('adm@x.com', 'Chefe', ${ADMIN_ROLE_ID})
+        returning id`;
+      await sql`insert into team_members (team_id, user_id, role_id, status)
+        values (${DEFAULT_TEAM_ID}, ${adm!.id}, ${ADMIN_ROLE_ID}, 'accepted')`;
+      const admRes = await call('PATCH', `/users/${adm!.id}`, g.cookie, { active: false });
+      expect(admRes.status).toBe(403);
+      expect(((await admRes.json()) as { error: string }).error).toBe('admin_only');
+
+      // Membro exclusivo de outra equipe: fora do alcance do gestor.
+      const [outro] = await sql<{ id: string }[]>`
+        insert into users (email, name) values ('outro@x.com', 'Outro') returning id`;
+      const [team] = await sql<{ id: string }[]>`
+        insert into teams (name) values ('Externa 208') returning id`;
+      await sql`insert into team_members (team_id, user_id, role_id, status)
+        values (${team!.id}, ${outro!.id}, ${MEMBER_ROLE_ID}, 'accepted')`;
+      const res = await call('PATCH', `/users/${outro!.id}`, g.cookie, { active: false });
+      expect(res.status).toBe(403);
+      expect(((await res.json()) as { error: string }).error).toBe('out_of_scope');
+      const [{ active }] = await sql<
+        { active: boolean }[]
+      >`select active from users where id = ${outro!.id}`;
+      expect(active).toBe(true);
     });
 
     it('rejects role and rotation in the user body (they belong to the team)', async () => {

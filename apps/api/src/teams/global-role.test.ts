@@ -95,7 +95,7 @@ describe.skipIf(!TEST_DATABASE_URL)('papel global (users.role_id) conforme os v�
     expect(await role(id)).toBe('member');
   });
 
-  it('excluir a única equipe de alguém mantém o papel que a pessoa tinha nela', async () => {
+  it('excluir equipe rebaixa ex-membro ao papel padrão (Membro), nunca ao papel da equipe', async () => {
     const actor = await master();
     const boss = await addUser('chefe@x.com');
     const both = await addUser('duas@x.com');
@@ -106,8 +106,10 @@ describe.skipIf(!TEST_DATABASE_URL)('papel global (users.role_id) conforme os v�
 
     await deleteTeam(t.sql, actor, team.id);
 
-    expect(await globalRole(boss)).toBe(MANAGER_ROLE_ID);
-    expect(await role(boss)).toBe('manager');
+    // Quem só tinha a equipe excluída vira Membro global (como ao sair da última equipe),
+    // e não Manager: o papel por-equipe nunca vira papel global (escalada de privilégio).
+    expect(await globalRole(boss)).toBe(MEMBER_ROLE_ID);
+    expect(await role(boss)).toBe('member');
     expect(await globalRole(both)).toBeNull();
     expect(await role(both)).toBe('member');
   });
