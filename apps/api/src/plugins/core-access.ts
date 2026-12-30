@@ -169,7 +169,7 @@ export function createCoreContext(
             select u.id, u.email, u.badge_number as "badgeNumber"
             from users u
             join team_members m on m.user_id = u.id and m.team_id = ${team}
-            where not u.is_master
+            where not u.is_master and m.status = 'accepted'
             order by lower(u.name), u.id`;
         },
       }),

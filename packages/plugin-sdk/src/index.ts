@@ -2,7 +2,7 @@ import type { Hono, MiddlewareHandler } from 'hono';
 import type postgres from 'postgres';
 
 /*
- * Contrato v2.13.0 do kernel (KERNEL_API_VERSION em apps/api/src/plugins/types.ts). O manifesto
+ * Contrato v2.13.1 do kernel (KERNEL_API_VERSION em apps/api/src/plugins/types.ts). O manifesto
  * declara `kernelApi: "^MAJOR.MINOR.PATCH"`; o kernel recusa outro major ou minor/patch mais novo.
  * `plantao365` (opcional) limita a versão do app (ex.: `">=1.33.0 <2.0.0"`) e `requires` lista os
  * acessos ao core que o administrador autoriza na instalação.
@@ -402,8 +402,9 @@ export interface PluginContext {
       list(teamId: string): Promise<CoreMember[]>;
       listOnRotation(teamId: string, date: string): Promise<CoreMember[]>;
       /**
-       * `members:identity` (com `members:read`): e-mail e matrícula dos membros, no mesmo conjunto
-       * de `list`. Só existe com o escopo concedido.
+       * `members:identity` (com `members:read`): e-mail e matrícula só dos membros com convite
+       * aceito (kernel 2.13.1), subconjunto de `list`: membro sem entrada aqui não tem identidade
+       * a expor. Só existe com o escopo concedido.
        */
       listIdentities?(teamId: string): Promise<CoreMemberIdentity[]>;
     };
