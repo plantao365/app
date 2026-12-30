@@ -341,6 +341,9 @@ describe.skipIf(!process.env['TEST_DATABASE_URL'])('equipes (PostgreSQL)', () =>
     const path = `/teams/${id}/members/${ana.id}`;
     expect((await call('GET', path, gestor.cookie)).status).toBe(404);
     await call('PUT', path, gestor.cookie);
+    // Convite apenas pendente não expõe o perfil (telefone, crachá, exceções com observação — LGPD).
+    expect((await call('GET', path, gestor.cookie)).status).toBe(404);
+    await sql`update team_members set status = 'accepted' where team_id = ${id} and user_id = ${ana.id}`;
     const res = await call('GET', path, gestor.cookie);
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({

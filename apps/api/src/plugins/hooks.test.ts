@@ -7,6 +7,7 @@ import { SESSION_COOKIE, type AuthEnv } from '../auth/index.js';
 import { createSession } from '../auth/sessions.js';
 import type { Sql } from '../db.js';
 import { createLogger } from '../logger.js';
+import { ADMIN_ROLE_ID } from '../permissions/index.js';
 import { createScheduleImpactNotifier } from '../schedule-impact/index.js';
 import { createSchedulesRouter } from '../schedules/index.js';
 import {
@@ -83,7 +84,7 @@ describe.skipIf(!TEST_DATABASE_URL)('hooks de plugin no core', () => {
       );
     });
     master = await loginAs(sql, { email: 'master@example.com', role: 'manager' });
-    await sql`update users set is_master = true where id = ${master.id}`;
+    await sql`update users set is_master = true, role_id = ${ADMIN_ROLE_ID} where id = ${master.id}`;
     blocked = await loginAs(sql, { email: 'bloqueado@example.com' });
     await loginAs(sql, { email: 'livre@example.com' });
   });

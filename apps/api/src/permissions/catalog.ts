@@ -278,10 +278,16 @@ export const CORE_PERMISSIONS = [
 
   permission('plugin:use', TEAM, 'Usar plugins', 'Usar as telas e rotas dos plugins ativos.'),
   permission('plugin:view', MANAGERS, 'Ver plugins', 'Ver os plugins instalados e a loja.'),
-  permission('plugin:install', MANAGERS, 'Instalar plugin', 'Instalar e atualizar plugins.'),
-  permission('plugin:enable', MANAGERS, 'Ativar plugin', 'Habilitar e desabilitar plugins.'),
-  permission('plugin:edit', MANAGERS, 'Configurar plugin', 'Alterar a configuração de um plugin.'),
-  permission('plugin:delete', MANAGERS, 'Remover plugin', 'Desinstalar um plugin.'),
+  // Instalar/ativar/configurar/remover plugin roda código no processo do core: só Admin (instância), nunca gestor de equipe.
+  permission('plugin:install', ADMIN_ONLY, 'Instalar plugin', 'Instalar e atualizar plugins.'),
+  permission('plugin:enable', ADMIN_ONLY, 'Ativar plugin', 'Habilitar e desabilitar plugins.'),
+  permission(
+    'plugin:edit',
+    ADMIN_ONLY,
+    'Configurar plugin',
+    'Alterar a configuração de um plugin.',
+  ),
+  permission('plugin:delete', ADMIN_ONLY, 'Remover plugin', 'Desinstalar um plugin.'),
 
   permission('role:view', ADMIN_ONLY, 'Ver papéis', 'Ver os papéis e o catálogo de permissões.'),
   permission('role:create', ADMIN_ONLY, 'Criar papel', 'Cadastrar um papel.'),
