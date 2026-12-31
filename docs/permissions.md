@@ -15,7 +15,10 @@ padrão.
 | Membro    | comum   | Reproduz o acesso do membro anterior ao RBAC.                                           |
 
 O papel é por equipe (`team_members.role_id`), com um papel global opcional no usuário
-(`users.role_id`) para o Admin e para quem não tem equipe. Um papel por vínculo.
+(`users.role_id`) para o Admin e para quem não tem equipe. Um papel por vínculo. Quem sai da
+última equipe (ou tem a última equipe excluída) fica sem vínculo e recebe o papel global
+**Convidado**, não mais Membro: sem equipe não deve manter leitura nem contatos entre equipes
+(auditoria de segurança [#216](https://github.com/plantao365/app/issues/216)).
 
 ## Concessões padrão
 

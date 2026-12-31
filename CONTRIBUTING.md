@@ -71,6 +71,11 @@ Um push na branch de milestone (`RC_BRANCH` em [release.config.js](release.confi
 
 A branch atual é `feat/mcp` (milestone "Disponibilização MCP"). Para uma nova milestone, troque a branch nos dois lugares.
 
+## Segurança
+
+Vulnerabilidade de segurança não entra em issue nem PR público: relate em privado pela aba
+**Security › Report a vulnerability** do repositório ([política da organização](https://github.com/plantao365/.github/blob/main/SECURITY.md)).
+
 ## Ambiente local
 
 Veja o [README](README.md). Nunca commite `.env` ou credenciais.
