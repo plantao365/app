@@ -31,7 +31,9 @@ remotos com OAuth (ou sem autenticação): não aceita token fixo.
    as conexões são mantidas e voltam a valer ao religar. `MCP_PUBLIC_URL` segue só no ambiente.
 5. **Leitura por padrão** (escopo `plantao:read`): sem o escopo de escrita, o despacho interno só
    faz `GET`.
-6. E-mail, telefone, matrícula e foto são removidos das respostas entregues ao cliente MCP.
+6. E-mail, telefone, matrícula e foto são removidos das respostas entregues ao cliente MCP;
+   texto livre que pode carregar dado sensível (`note`, `reason`) sai como `[texto omitido]`,
+   nunca o conteúdo.
 7. **Escrita com três travas**, todas fechadas por padrão:
    - a instalação permite alterações (parâmetro na mesma tela);
    - o cliente pede o escopo `plantao:write` e a pessoa marca "Permitir que faça alterações em meu
@@ -77,7 +79,8 @@ o acesso via MCP é sempre de uma pessoa.
 - A instalação precisa ser acessível pelo cliente por HTTPS; o ChatGPT chama a partir da internet.
 - Dados da equipe passam a ser enviados ao provedor de IA do cliente conectado (LGPD): por isso o
   recurso nasce desligado e o consentimento é por pessoa.
-- Texto livre (nomes, motivos) pode carregar injeção de prompt.
+- Texto livre pode carregar injeção de prompt e dado sensível (saúde, LGPD): `note` e `reason`
+  saem omitidos da resposta ao cliente MCP (ver decisão 6); nomes de pessoas ainda vão.
 - **Limite conhecido da escrita:** quem preenche `confirm` e `confirmImpact` é a IA. Eles evitam
   engano, mas não provam que a pessoa confirmou; uma IA enganada por texto malicioso pode enviá-los
   sozinha. O que limita o dano é a permissão da pessoa na rota, a escrita opcional no consentimento,

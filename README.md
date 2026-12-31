@@ -96,6 +96,12 @@ Versionamento automático com [semantic-release](https://semantic-release.gitboo
 
 Regras de commit em [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## Segurança
+
+Encontrou uma vulnerabilidade? **Não abra issue pública.** Use o relato privado na aba **Security ›
+Report a vulnerability** do repositório, conforme a [política de segurança](https://github.com/plantao365/.github/blob/main/SECURITY.md)
+da organização.
+
 ## Licença
 
 Distribuído sob a [GNU Affero General Public License v3.0](LICENSE) (`AGPL-3.0-only`). Quem rodar uma versão modificada como serviço de rede precisa disponibilizar o código-fonte dessa versão aos usuários.
